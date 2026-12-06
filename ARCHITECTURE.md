@@ -65,9 +65,9 @@ All records have an id, created and updated timestamps, and a version number. Mo
 
 | Entity | Purpose |
 | --- | --- |
-| Staff | Name, roles, instructor priority tier, availability status |
+| Staff | Name, roles, instructor priority tier, availability status, media flyer qualification |
 | Restriction | Operational restriction on an instructor, such as maximum passenger weight or no back-to-back loads |
-| Customer | Name, phone, jump type, weight and measurement time, arrival status, waiver-signed checkbox, paid/owes flag |
+| Customer | Name, phone, jump type, reservation or walk-in, scheduled arrival, package, weight and measurement time, arrival status, waiver-signed checkbox, paid/owes flag |
 | Package | Configurable item names and prices in cents |
 | Aircraft | Name and seat capacity, separate from loads |
 | Load | Aircraft, sequence, state, planned time, delay reason, state timestamps |
@@ -76,7 +76,7 @@ All records have an id, created and updated timestamps, and a version number. Mo
 | Readiness entry | Aircraft, fueling, or instructor item with status, estimated ready time, and actual timestamps |
 | Weather hold | Active state, reason, who set it, and when |
 | Setting | Admin-configured values |
-| Audit event | Actor, time, action, and before/after summary |
+| Audit event | Actor, time, action, and before/after summary, including booking schedule and status history |
 
 ### Block nesting
 
@@ -192,7 +192,6 @@ docs/                  demo script, backup and restore, roadmap
 | Unassigned tray at the top | Keeps the palette near the status bar and the load columns |
 | Open flags block boarding | Makes clearing a flag a required step, not an optional one |
 | Weather hold blocks boarding and airborne | A visible hold has to have an operational effect |
-
 | Built-in Node SQLite driver on Node.js 24+ | Keeps the hub free of a separate SQLite driver or database service |
 | Versioned accounts and 12-hour server-side sessions | Use salted scrypt password hashes and store only digests of opaque cookie tokens. The hub checks the current account on protected requests and revokes sessions on sign-out |
 | Assignment identity uses a canonical person ID | Staff and customer references share an ID namespace. If a person has both records, they use the same ID. The active-assignment index covers both reference types |
@@ -202,6 +201,14 @@ docs/                  demo script, backup and restore, roadmap
 | Built assets served by Fastify in development and production | Vite rebuilds assets in development and every browser request uses the same origin and authentication rules |
 | Midnight Denver default for the operating day | Gives the future daily reset a configurable baseline |
 | Local system font stack | Keeps the hub readable without downloading fonts at runtime |
+| Accept measured weights from 40 to 500 lb inclusive | Rejects common entry errors while keeping the settings-based overweight indicator independent of eligibility. These bounds are input validation for the prototype |
+| Timestamp the first recorded or changed weight on the hub | Preserves the measurement time on unrelated checklist edits. Clearing weight also clears its timestamp |
+| Interpret booking times and date filters in Denver | Store UTC instants, reject times skipped by daylight saving, and use the earlier occurrence of a newly selected repeated local time. Date filters use Denver midnight through the next Denver midnight |
+| Booking edits and check-in share one version | A canceled booking stays searchable with its history. Rescheduling preserves the checklist. Active assignments prevent canceling or invalidating a booking until the assignment is removed |
+| Audit booking state and schedule without customer identity details | Summaries include the scheduled time, arrival status, measurement presence, waiver checkbox, and paid status. History uses the booking ID to fetch these events |
+| Keep media flyer qualification on staff | Tray classification is independent of login roles. Dual-qualified staff appear once as an instructor. An eligible customer with the same canonical person ID takes precedence |
+| Scope Today to its Denver calendar date and tray to all eligible unassigned customers | Search and Today use the scheduled date. The tray follows check-in and assignment state, including people who are already on site outside their scheduled date |
+| Set the fictional booking date on first seed | Today is populated for a fresh demo. Rerunning seed keeps all existing bookings and their original schedules |
 
 ## 17. Deferred work
 

@@ -68,7 +68,7 @@ async function signIn(page: Page, origin: string) {
   await page.getByLabel('Username').fill(demoCredentials.username)
   await page.getByLabel('Password').fill(demoCredentials.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'Hub status' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   await expect(page.getByText('Hub connected', { exact: true })).toBeVisible()
 }
 
@@ -80,7 +80,7 @@ test('sign-in, navigation placeholders, protected assets, and sign-out', async (
   await expect(page.getByRole('alert')).toHaveText('The username or password is incorrect.')
 
   await signIn(page, hub.origin)
-  await expect(page.getByRole('list', { name: 'Planned navigation' }).getByRole('listitem')).toHaveCount(5)
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('listitem')).toHaveCount(5)
   await expect(page.getByText('No weather hold')).toBeVisible()
   const bundle = await page.locator('script[type=module]').getAttribute('src')
   expect(bundle).toBeTruthy()
@@ -129,6 +129,8 @@ test('two sessions receive a hub event while external requests are blocked', asy
 
 test('stops accepting actions, retains stale data, then reconnects after the hub restarts', async ({ page, hub }) => {
   await signIn(page, hub.origin)
+  await page.getByRole('link', { name: 'Maya Brooks' }).click()
+  await expect(page.getByRole('heading', { name: 'Maya Brooks' })).toBeVisible()
   hub.setHold()
   await expect(page.getByRole('status')).toContainText('Demo visibility hold')
 
@@ -138,10 +140,83 @@ test('stops accepting actions, retains stale data, then reconnects after the hub
   await expect(stale).toContainText('Data is stale. Last updated')
   await expect(page.getByRole('status')).toContainText('Demo visibility hold')
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeDisabled()
+  await expect(page.getByRole('heading', { name: 'Maya Brooks' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save check-in' })).toBeDisabled()
 
   await hub.restart()
   await expect(page.getByText('Hub connected', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(stale).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('Demo visibility hold')
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled()
+})
+
+async function createBooking(page: Page, name: string, type: 'reservation' | 'walk_in') {
+  await page.getByRole('link', { name: 'New booking' }).click()
+  const form = page.getByRole('form', { name: 'New booking' })
+  await form.getByLabel('Booking type').selectOption(type)
+  await form.getByLabel('Name').fill(name)
+  await form.getByLabel('Phone').fill('303-555-0170')
+  await form.getByLabel('Scheduled arrival (Denver time)').fill('2026-12-05T10:00')
+  await form.getByLabel('Package').selectOption('demo-tandem')
+  await form.getByRole('button', { name: 'Create booking' }).click()
+  await expect(page.getByRole('heading', { name })).toBeVisible()
+}
+
+async function saveChecklist(page: Page, weight: string) {
+  const form = page.getByRole('form', { name: 'Check-in checklist' })
+  await form.getByLabel('Arrived', { exact: true }).check()
+  await form.getByLabel('Measured weight (lb)').fill(weight)
+  await form.getByLabel('Waiver signed').check()
+  await form.getByLabel('Paid status').selectOption('paid')
+  await form.getByRole('button', { name: 'Save check-in' }).click()
+  await expect(page.getByRole('main').getByRole('status')).toContainText('Check-in saved.')
+}
+
+test('creates, checks in, reschedules, and cancels a phone reservation', async ({ page, hub }) => {
+  await signIn(page, hub.origin)
+  const name = 'Jordan Example'
+  await createBooking(page, name, 'reservation')
+  const tray = page.getByRole('region', { name: 'Unassigned tray' })
+  await expect(tray.getByText(name, { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Missing: Arrival, Measured weight, Signed waiver, Paid status')).toBeVisible()
+  await saveChecklist(page, '231')
+  const block = tray.getByRole('listitem').filter({ hasText: name })
+  await expect(block).toContainText('Tandem passenger · 231 lb')
+  await expect(block).toContainText('Ready · Overweight')
+  await expect(block).toHaveClass(/block-flagged/)
+  await expect(page.getByText('Ready for assignment', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Edit booking' }).click()
+  const edit = page.getByRole('form', { name: 'Edit booking' })
+  await edit.getByLabel('Scheduled arrival (Denver time)').fill('2026-12-06T11:30')
+  await edit.getByRole('button', { name: 'Save booking' }).click()
+  await expect(page.getByRole('main').getByRole('status')).toContainText('Booking rescheduled.')
+  const history = page.getByRole('region', { name: 'Booking history' })
+  await expect(history).toContainText('Booking rescheduled')
+  await expect(history).toContainText('Dec 5, 2026')
+  await expect(history).toContainText('Dec 6, 2026')
+
+  await page.getByRole('button', { name: 'Cancel booking' }).click()
+  await page.getByRole('button', { name: 'Confirm cancellation' }).click()
+  await expect(page.getByRole('main').getByRole('status')).toContainText('Booking canceled.')
+  await expect(block).toHaveCount(0)
+  await expect(history).toContainText('Arrived → Canceled')
+})
+
+test('checks in a walk-in and updates a second open session without reloading', async ({ page, browser, hub }) => {
+  const other = await browser.newPage()
+  try {
+    await Promise.all([signIn(page, hub.origin), signIn(other, hub.origin)])
+    const name = 'Robin Example'
+    const observerTray = other.getByRole('region', { name: 'Unassigned tray' })
+    await expect(observerTray.getByText('Ellis Hart', { exact: true })).toBeVisible()
+    await createBooking(page, name, 'walk_in')
+    await expect(page.getByRole('checkbox', { name: 'Arrived', exact: true })).toBeChecked()
+    await expect(observerTray.getByText(name, { exact: true })).toHaveCount(0)
+    await saveChecklist(page, '174')
+    await expect(observerTray.getByRole('listitem').filter({ hasText: name })).toContainText('174 lb')
+    await expect(other).toHaveURL(hub.origin + '/')
+  } finally {
+    await other.close()
+  }
 })

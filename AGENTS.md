@@ -1,6 +1,6 @@
 # Canopy Manifest
 
-Read README.md, ARCHITECTURE.md, and SPEC.md in that order. They define the scope. Stop and ask if ARCHITECTURE.md and SPEC.md conflict. Record material implementation decisions in the architecture decision log. Phase 1 is the hub foundation. Wait for review before starting customer and check-in work.
+Read README.md, ARCHITECTURE.md, and SPEC.md in that order. They define the scope. Stop and ask if ARCHITECTURE.md and SPEC.md conflict. Record material implementation decisions in the architecture decision log. Phase 2 covers bookings, check-in, Today, and the read-only tray. Wait for review before starting the manifest board or assignment workflows.
 
 ## Working rules
 
@@ -10,6 +10,7 @@ Read README.md, ARCHITECTURE.md, and SPEC.md in that order. They define the scop
 - Write the audit event in the same transaction as the operational change. Include only approved audit summary fields. Broadcast a topic over SSE after commit.
 - Store money in integer cents, weight in integer pounds, and times in UTC. Display operational time in America/Denver.
 - Probe the hub directly. Keep the last snapshot labeled stale during an outage and disable edits. Only confirm changes after the hub acknowledges them.
+- Keep booking audits to operational changes and checklist booleans. Exclude customer names, phone numbers, and measured weights.
 - Use fictional seed records. Keep unfinished navigation clearly labeled and omit nonfunctional controls. Leave deferred features on the roadmap.
 - Verify the commands and report only the checks actually run. Never treat seat capacity as aircraft dispatch guidance.
 

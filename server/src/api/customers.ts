@@ -1,0 +1,153 @@
+import { randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import type { FastifyInstance } from 'fastify'
+import { bookingTypes, jumpTypes, paymentStatuses, weightBounds } from '../../../shared/src/customers.js'
+import type { BookingInput, BookingType, CheckInInput, Customer, CustomerAction } from '../../../shared/src/customers.js'
+import { denverDay, denverDayRange, denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
+import { requireVersion } from '../db/changes.js'
+import type { createChangeWriter } from '../db/changes.js'
+import { customerStore, customerSummary } from '../db/customers.js'
+import { assessCheckIn } from '../domain/check-in.js'
+
+export class CustomerRequestError extends Error {
+  constructor(readonly statusCode: 400 | 404 | 409, readonly code: string, message: string) {
+    super(message)
+  }
+}
+
+const id = { type: 'string', minLength: 1, maxLength: 100 } as const
+const version = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } as const
+const booking = {
+  name: { type: 'string', minLength: 1, maxLength: 120, pattern: '\\S' },
+  phone: { type: 'string', minLength: 7, maxLength: 32, pattern: '^\\+?[0-9(). -]+$' },
+  jumpType: { enum: jumpTypes },
+  scheduledLocal: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$' },
+  packageId: id,
+  paymentStatus: { enum: paymentStatuses },
+} as const
+
+function object(properties: object, required = Object.keys(properties)) {
+  return { type: 'object', properties, required, additionalProperties: false }
+}
+
+export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>) {
+  const store = customerStore(db)
+  const params = object({ id })
+
+  function find(customerId: string) {
+    const customer = store.get(customerId)
+    if (!customer) throw new CustomerRequestError(404, 'CUSTOMER_NOT_FOUND', 'This booking could not be found.')
+    return customer
+  }
+
+  function editable(customerId: string, expected: number) {
+    const customer = find(customerId)
+    requireVersion(customer, expected)
+    if (customer.arrivalStatus === 'canceled') {
+      throw new CustomerRequestError(409, 'BOOKING_CANCELED', 'This booking has been canceled.')
+    }
+    return customer
+  }
+
+  function validateBooking(input: BookingInput, current?: Customer) {
+    const phoneDigits = input.phone.replace(/\D/g, '').length
+    if (phoneDigits < 7 || phoneDigits > 15) {
+      throw new CustomerRequestError(400, 'INVALID_PHONE', 'Enter a phone number with 7 to 15 digits.')
+    }
+    if (!store.hasPackage(input.packageId)) {
+      throw new CustomerRequestError(400, 'INVALID_PACKAGE', 'Choose a package from the price list.')
+    }
+    // Keep the original instant when an existing repeated-hour booking keeps its wall time.
+    if (current && denverLocal(current.scheduledAt) === input.scheduledLocal) return current.scheduledAt
+    const scheduledAt = fromDenverLocal(input.scheduledLocal)
+    if (!scheduledAt) {
+      throw new CustomerRequestError(400, 'INVALID_SCHEDULE', 'Choose a valid date and arrival time in Denver.')
+    }
+    return scheduledAt
+  }
+
+  function rejectAssigned() {
+    throw new CustomerRequestError(409, 'ACTIVE_ASSIGNMENT', 'Remove the active load assignment before making this change.')
+  }
+
+  function audit(action: CustomerAction, before: Customer | null, result: Customer) {
+    return { action, topic: 'customers' as const, entityId: result.id,
+      before: before && { ...customerSummary(before) }, after: { ...customerSummary(result) }, result }
+  }
+
+  app.get<{ Querystring: { name?: string; date?: string } }>('/api/customers', {
+    schema: { querystring: object({
+      name: { type: 'string', maxLength: 120 },
+      date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+    }, []) },
+  }, request => {
+    const range = request.query.date ? denverDayRange(request.query.date) : undefined
+    if (range === null) throw new CustomerRequestError(400, 'INVALID_DATE', 'Choose a valid Denver date.')
+    return { customers: store.list(request.query.name ?? '', range) }
+  })
+
+  app.get<{ Params: { id: string } }>('/api/customers/:id', { schema: { params } }, request => ({
+    customer: find(request.params.id),
+    history: store.history(request.params.id),
+  }))
+
+  app.get('/api/packages', () => ({ packages: store.packages() }))
+  app.get('/api/tray', () => ({ people: store.tray() }))
+  app.get('/api/today', () => {
+    const date = denverDay(new Date())
+    return { date, customers: store.list('', denverDayRange(date)!) }
+  })
+
+  app.post<{ Body: BookingInput & { bookingType: BookingType } }>('/api/customers', {
+    schema: { body: object({ ...booking, bookingType: { enum: bookingTypes } }) },
+  }, (request, reply) => {
+    const customerId = randomUUID()
+    const customer = commit(request.session!.staffId, now => {
+      const scheduledAt = validateBooking(request.body)
+      store.insert(customerId, request.body, request.body.bookingType, scheduledAt, now)
+      return audit('created', null, find(customerId))
+    })
+    return reply.code(201).header('Location', `/api/customers/${customer.id}`).send(customer)
+  })
+
+  app.put<{ Params: { id: string }; Body: BookingInput & { version: number } }>('/api/customers/:id', {
+    schema: { params, body: object({ ...booking, version }) },
+  }, request => commit(request.session!.staffId, now => {
+    const current = editable(request.params.id, request.body.version)
+    const scheduledAt = validateBooking(request.body, current)
+    const rescheduled = scheduledAt !== current.scheduledAt
+    if (current.hasActiveAssignment && (rescheduled || request.body.jumpType !== current.jumpType || request.body.paymentStatus === 'owes')) {
+      rejectAssigned()
+    }
+    store.updateBooking(current.id, request.body, scheduledAt, now)
+    return audit(rescheduled ? 'rescheduled' : 'booking_updated', current, find(current.id))
+  }))
+
+  app.patch<{ Params: { id: string }; Body: CheckInInput & { version: number } }>('/api/customers/:id/check-in', {
+    schema: { params, body: object({
+      version,
+      arrived: { type: 'boolean' },
+      weightLb: { type: ['integer', 'null'], minimum: weightBounds.min, maximum: weightBounds.max },
+      waiverSigned: { type: 'boolean' },
+      paymentStatus: { enum: paymentStatuses },
+    }) },
+  }, request => commit(request.session!.staffId, now => {
+    const current = editable(request.params.id, request.body.version)
+    const { arrived, weightLb, waiverSigned, paymentStatus } = request.body
+    const arrivalStatus = arrived ? 'arrived' : 'expected'
+    const weighedAt = weightLb === null ? null : weightLb === current.weightLb ? current.weighedAt : now
+    const check = { arrivalStatus, weightLb, weighedAt, waiverSigned, paymentStatus } as const
+    if (current.hasActiveAssignment && !assessCheckIn(check, current.overweightLimitLb).eligible) rejectAssigned()
+    store.updateChecklist(current.id, check, now)
+    return audit('check_in_updated', current, find(current.id))
+  }))
+
+  app.post<{ Params: { id: string }; Body: { version: number } }>('/api/customers/:id/cancel', {
+    schema: { params, body: object({ version }) },
+  }, request => commit(request.session!.staffId, now => {
+    const current = editable(request.params.id, request.body.version)
+    if (current.hasActiveAssignment) rejectAssigned()
+    store.cancel(current.id, now)
+    return audit('canceled', current, find(current.id))
+  }))
+}

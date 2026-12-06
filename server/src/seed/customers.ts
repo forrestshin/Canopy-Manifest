@@ -1,0 +1,39 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { denverDay, fromDenverLocal } from '../../../shared/src/denver-time.js'
+
+export function seedCustomers(db: DatabaseSync, now: Date) {
+  db.exec(`
+    INSERT INTO packages (id, name, price_cents) VALUES
+      ('demo-tandem', 'Tandem Jump', 23500),
+      ('demo-sport', 'Sport Jump', 3500),
+      ('demo-aff', 'AFF Student Jump', 19500)
+    ON CONFLICT(id) DO NOTHING
+  `)
+  const insert = db.prepare(`
+    INSERT INTO customers (id, name, phone, jump_type, booking_type, scheduled_at, package_id,
+      weight_lb, weighed_at, arrival_status, waiver_signed, payment_status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
+  `)
+  const demoDay = denverDay(now)
+  const measuredAt = now.toISOString()
+  const bookings = [
+    ['Maya Brooks', 'tandem', 'reservation', '08:30', null, 'expected', 0, 'owes'],
+    ['Theo Park', 'tandem', 'reservation', '09:00', 184, 'arrived', 1, 'paid'],
+    ['Nina Wells', 'tandem', 'walk_in', '09:30', 232, 'arrived', 1, 'paid'],
+    ['Jamie Solis', 'fun_jumper', 'walk_in', '10:00', 157, 'arrived', 1, 'paid'],
+    ['Rory Kent', 'aff', 'reservation', '10:15', 143, 'arrived', 1, 'paid'],
+    ['Skyler Fox', 'tandem', 'reservation', '10:30', null, 'expected', 0, 'paid'],
+    ['Parker Dean', 'aff', 'reservation', '11:00', null, 'expected', 0, 'owes'],
+    ['Riley Stone', 'fun_jumper', 'walk_in', '11:15', 172, 'arrived', 0, 'paid'],
+    ['Casey Lane', 'tandem', 'walk_in', '11:30', null, 'arrived', 1, 'owes'],
+    ['Tatum Gray', 'tandem', 'reservation', '12:15', null, 'expected', 0, 'owes'],
+    ['Ari Reed', 'aff', 'reservation', '13:00', 190, 'arrived', 1, 'owes'],
+    ['Devon Lake', 'tandem', 'reservation', '14:00', null, 'expected', 0, 'owes'],
+  ] as const
+  const packageIds = { tandem: 'demo-tandem', fun_jumper: 'demo-sport', aff: 'demo-aff' }
+  for (const [index, [name, jump, type, time, weight, arrival, waiver, payment]] of bookings.entries()) {
+    const scheduledAt = fromDenverLocal(`${demoDay}T${time}`)!
+    insert.run(`demo-customer-${index + 1}`, name, `303-555-01${String(index + 1).padStart(2, '0')}`,
+      jump, type, scheduledAt, packageIds[jump], weight, weight === null ? null : measuredAt, arrival, waiver, payment)
+  }
+}

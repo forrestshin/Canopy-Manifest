@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Phase 1 hub foundation. See [Status and limitations](#status-and-limitations).
+> **Status:** Phase 2 customers and check-in. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -39,7 +39,7 @@ Use Node.js 24 or newer and npm. Run these commands from the repository root.
 ```bash
 npm install            # install dependencies
 npm run db:migrate     # create or update the SQLite database
-npm run db:seed        # add the fictional DZM, aircraft, settings, and staff
+npm run db:seed        # add the fictional account, staff, packages, and bookings
 npm run dev            # start the app with rebuilds for development
 npm run build          # production build
 npm start              # run the built hub (API and frontend)
@@ -52,7 +52,14 @@ For development, run `npm run dev`. Vite rebuilds the frontend as you edit it. R
 
 ### Demonstration account
 
-Sign in with username `dzm` and password `Canopy-Demo-18!`. Use this account with fictional demo data. The seed command can be rerun and preserves existing seeded records.
+Sign in with username `dzm` and password `Canopy-Demo-18!`. Use this account with fictional demo data. The seed schedules its fictional demonstration bookings on the Denver date of their first insertion. Rerunning it preserves existing records and dates.
+
+### Try check-in
+
+1. Open **Today** for expected arrivals, incomplete check-ins, and eligible customers waiting for a load.
+2. Open **Customers** to search by name or scheduled Denver date. Choose **New booking** and select **Phone reservation** or **Walk-in**. Walk-ins are marked arrived when created.
+3. Open a booking, complete the check-in checklist, and save it. Once all four steps are complete, the customer's block appears in the read-only tray in each open session.
+4. Use **Edit booking** to update details or change the scheduled arrival time. Use **Cancel booking** to cancel it and review both events under **Booking history**.
 
 ## Project structure
 
@@ -72,16 +79,16 @@ canopy/
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): system design, data model, rules, and decisions.
-- [Phase 1 demo](docs/demo-script.md): a short walkthrough of the hub.
+- [Demo script](docs/demo-script.md): a walkthrough of the hub and check-in.
 - [Backup and restore](docs/backup-restore.md): how to back up and restore the hub database.
 - [Roadmap](docs/roadmap.md): the build sequence and deferred work.
 
 ## Status and limitations
 
-- Phase 1 includes sign-in, database migrations, fictional seed data, and the live hub status shell. Weather hold is displayed when present in the database. Managing the hold arrives in Phase 5.
-- Customers, check-in, manifest workflows, workload, and admin arrive in later phases.
+- Phase 2 includes bookings, check-in, Today, and a read-only tray. Assignment controls, the manifest board, workload, and admin arrive in later phases.
+- The weather indicator displays the hub’s current state. Managing the hold arrives in Phase 5.
 - Build 1 has a single role: the DZM. Other roles are modeled in the data but have no screens yet.
-- Customer records are a thin layer: name, phone, jump type, weight, arrival status, a waiver-signed checkbox, and a paid/owes flag. There are no payment records, waiver text, or signatures.
+- Customer records include contact, scheduling, package, and check-in details. There are no payment records, waiver text, or signatures.
 - If a browser cannot reach the hub, the app shows stale data with a clear banner and disables all edits.
 - Playwright covers hub workflows with Chromium over loopback. Real tablet and drop zone network checks have yet to be performed.
 

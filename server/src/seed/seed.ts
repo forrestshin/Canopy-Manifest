@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { hashPassword } from '../api/auth.js'
 import { writeTransaction } from '../db/connection.js'
 import { demoCredentials } from './demo.js'
+import { seedCustomers } from './customers.js'
 
 export async function seed(db: DatabaseSync) {
   const passwordHash = await hashPassword(demoCredentials.password)
@@ -20,10 +21,17 @@ export async function seed(db: DatabaseSync) {
       ['demo-instructor-1', 'Ellis Hart', 1],
       ['demo-instructor-2', 'Avery Moss', 2],
       ['demo-instructor-3', 'Rowan Finch', 3],
+      ['demo-instructor-4', 'Drew Bishop', 1],
     ] as const) {
       insertStaff.run(id, name, tier)
       insertRole.run(`${id}-role`, id, 'instructor')
     }
+    db.exec(`
+      INSERT INTO staff (id, name, is_media_flyer) VALUES
+        ('demo-media-1', 'Jules North', 1), ('demo-media-2', 'Sam Mercer', 1)
+      ON CONFLICT(id) DO NOTHING
+    `)
+    seedCustomers(db, new Date())
     db.prepare(`
       INSERT INTO accounts (id, username, password_hash, staff_id, role)
       VALUES ('demo-account', ?, ?, 'demo-dzm', 'dzm') ON CONFLICT(id) DO NOTHING

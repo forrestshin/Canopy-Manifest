@@ -14,6 +14,7 @@ import { Login } from './Login.js'
 import { VersionConflict, createChangeWriter } from '../db/changes.js'
 import { authStore, installPermissions, sessionCookie } from './auth.js'
 import { createEventStream } from './events.js'
+import { CustomerRequestError, registerCustomers } from './customers.js'
 
 const securityPolicy = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -30,9 +31,10 @@ const loginSchema = {
 } as const
 
 export async function createHub(db: DatabaseSync, serveWeb = true) {
-  const app = Fastify({ logger: false, bodyLimit: 16 * 1024 })
+  const app = Fastify({ logger: false, bodyLimit: 16 * 1024, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   const auth = authStore(db)
   const events = createEventStream()
+  const commitChange = createChangeWriter(db, events.publish)
   const { name: cookieName, maxAge, options: cookieOptions } = sessionCookie
   const theme = readFileSync(resolve('web/src/theme.css'), 'utf8')
   const styleHash = createHash('sha256').update(theme).digest('base64')
@@ -55,6 +57,9 @@ export async function createHub(db: DatabaseSync, serveWeb = true) {
   app.addHook('preClose', async () => events.disconnect())
 
   app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof CustomerRequestError) {
+      return reply.code(error.statusCode).send({ code: error.code, message: error.message })
+    }
     if (error instanceof VersionConflict) {
       return reply.code(409).send({ code: 'VERSION_CONFLICT', message: error.message, currentVersion: error.currentVersion })
     }
@@ -127,6 +132,8 @@ export async function createHub(db: DatabaseSync, serveWeb = true) {
     events.subscribe(reply.raw, session.id, () => auth.session(request.cookies[cookieName])?.role === 'dzm')
   })
 
+  registerCustomers(app, db, commitChange)
+
   if (serveWeb) {
     await app.register(staticFiles, {
       root: resolve('dist/web/assets'),
@@ -139,5 +146,5 @@ export async function createHub(db: DatabaseSync, serveWeb = true) {
     })
   }
 
-  return { app, commitChange: createChangeWriter(db, events.publish) }
+  return { app, commitChange }
 }

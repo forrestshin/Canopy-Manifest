@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { HubStatus } from '../../shared/src/hub.js'
 
 export function useHub() {
+  const [revision, setRevision] = useState(0)
+  const invalidate = () => setRevision(value => value + 1)
   const [snapshot, setSnapshot] = useState<HubStatus | null>(null)
   const [reachability, setReachability] = useState<'checking' | 'reachable' | 'unreachable'>('checking')
   const [streamState, setStreamState] = useState<'connecting' | 'open' | 'closed'>('connecting')
@@ -51,7 +53,10 @@ export function useHub() {
       setReachability('unreachable')
       refresh()
     })
-    events.addEventListener('change', refresh)
+    events.addEventListener('change', () => {
+      setRevision(value => value + 1)
+      refresh()
+    })
     refresh()
     const probe = window.setInterval(refresh, 5000)
     return () => {
@@ -63,5 +68,5 @@ export function useHub() {
 
   const connected = reachability === 'reachable' && streamState === 'open'
   const stale = !connected && (snapshot !== null || reachability === 'unreachable' || streamState === 'closed')
-  return { snapshot, connected, stale }
+  return { snapshot, connected, stale, revision, invalidate }
 }

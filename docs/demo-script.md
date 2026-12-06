@@ -1,7 +1,7 @@
-# Phase 1 demo
+# Demo
 
-1. Set up and start the demo hub using the commands and fictional DZM credentials in [README.md](../README.md).
-2. Open the hub address. Sign in and point out the Denver date, connection indicator, weather status, and planned navigation.
-3. Stop the hub while leaving the browser open. Verify that the stale banner shows the last received update time and the sign-out control is disabled.
-4. Restart the hub with the same database. Confirm that the browser reconnects, refreshes the status, and enables sign-out.
-5. Sign out and verify that opening the hub returns to sign-in.
+1. Set up and start the demo hub using the commands and fictional DZM credentials in [README.md](../README.md). Open it in two browser sessions and sign in to both.
+2. On **Today**, find a fictional expected arrival. Open the booking and mark the customer arrived, enter an integer weight in pounds, check the waiver box, and select **Paid**. Save and watch their block appear in both trays.
+3. Create a **Walk-in** from **Customers**. Check that arrival is already set, then complete the other checklist steps. A measured weight above the configured limit displays an overweight label and darker block.
+4. Change a booking’s scheduled arrival through **Edit booking**, then cancel it. Verify both changes under **Booking history** and confirm the canceled customer leaves the tray.
+5. Stop the hub with a booking open. Verify that the banner shows the last received update time and disables edits. Restart the hub with the same database and confirm that the browser reconnects and enables edits again.

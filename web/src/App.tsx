@@ -1,16 +1,28 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { hubTimeZone } from '../../shared/src/hub.js'
 import { useHub } from './useHub.js'
+import { denverDay } from '../../shared/src/denver-time.js'
+import { BookingDetail, Customers, NewBooking } from './Customers.js'
+import { Today, UnassignedTray } from './Operations.js'
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: hubTimeZone, dateStyle: 'long' })
 const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: hubTimeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   second: '2-digit', timeZoneName: 'short',
 })
-const sections = ['Today', 'Customers', 'Manifest', 'Workload', 'Admin']
+const futureSections = ['Manifest', 'Workload', 'Admin']
 
 export function App() {
-  const { snapshot, connected, stale } = useHub()
+  const { snapshot, connected, stale, revision, invalidate } = useHub()
+  const [path, setPath] = useState(() => window.location.hash.slice(1))
+  useEffect(() => {
+    const sync = () => setPath(window.location.hash.slice(1))
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+  const isCustomers = path === 'customers' || path.startsWith('customers/')
+  const customerId = path.startsWith('customers/') ? path.slice('customers/'.length) : ''
+  const live = { connected, revision: `${revision}:${snapshot ? denverDay(snapshot.asOf) : ''}`, refresh: invalidate }
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
   const hold = snapshot?.weatherHold
@@ -55,25 +67,32 @@ export function App() {
               </button>
             </div>
           </div>
-          <ul aria-label="Planned navigation" className="placeholder-list flex flex-wrap gap-x-6 gap-y-2 px-5 py-3 text-sm sm:px-8">
-            {sections.map(name => <li key={name}><strong>{name}</strong> <span>· Coming later</span></li>)}
-          </ul>
+          <nav aria-label="Main navigation">
+            <ul className="main-nav">
+              <li><a href="#today" aria-current={!isCustomers ? 'page' : undefined}>Today</a></li>
+              <li><a href="#customers" aria-current={isCustomers ? 'page' : undefined}>Customers</a></li>
+              {futureSections.map(name => <li key={name} className="coming-later">{name} <span>· Coming later</span></li>)}
+            </ul>
+          </nav>
+          <div className="header-notices">
+            {stale && <div className="notice rounded-r-md p-4" role="alert">
+              <strong>Hub unreachable. Edits are disabled.</strong>
+              <p>{snapshot ? <>Data is stale. Last updated <time dateTime={snapshot.asOf}>{dateTimeFormat.format(date)}</time>.</> : 'Waiting for the first update from the hub.'}</p>
+            </div>}
+            {hold?.active && <div className="notice rounded-r-md p-4" role="status">
+              <strong>Weather hold active</strong>
+              <p>{hold.reason} · Set by {hold.setBy}{hold.setAt && <> at <time dateTime={hold.setAt}>{dateTimeFormat.format(new Date(hold.setAt))}</time></>}</p>
+            </div>}
+            {signOutError && <p className="notice rounded-r-md p-4" role="alert">Could not sign out. Try again when the hub is connected.</p>}
+          </div>
         </div>
       </header>
-      <main className="mx-auto max-w-[90rem] space-y-5 px-5 py-6 sm:px-8">
-        {stale && <div className="notice rounded-r-md p-4" role="alert">
-          <strong>Hub unreachable. Edits are disabled.</strong>
-          <p>{snapshot ? <>Data is stale. Last updated <time dateTime={snapshot.asOf}>{dateTimeFormat.format(date)}</time>.</> : 'Waiting for the first update from the hub.'}</p>
-        </div>}
-        {hold?.active && <div className="notice rounded-r-md p-4" role="status">
-          <strong>Weather hold active</strong>
-          <p>{hold.reason} · Set by {hold.setBy}{hold.setAt && <> at <time dateTime={hold.setAt}>{dateTimeFormat.format(new Date(hold.setAt))}</time></>}</p>
-        </div>}
-        {signOutError && <p className="notice rounded-r-md p-4" role="alert">Could not sign out. Try again when the hub is connected.</p>}
-        <section className="hub-card max-w-2xl rounded-xl px-6 py-6">
-          <h1 className="text-2xl font-bold tracking-tight">Hub status</h1>
-          <p className="mt-2">Signed in as drop zone manager.</p>
-        </section>
+      <UnassignedTray live={live} />
+      <main className="screen-width main-content">
+        {customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
+          : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />
+          : isCustomers ? <Customers live={live} />
+          : <Today live={live} />}
       </main>
     </>
   )

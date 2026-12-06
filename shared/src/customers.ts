@@ -1,0 +1,101 @@
+export const jumpTypes = ['tandem', 'fun_jumper', 'aff'] as const
+export type JumpType = typeof jumpTypes[number]
+export const jumpLabels: Record<JumpType, string> = { tandem: 'Tandem', fun_jumper: 'Fun jumper', aff: 'AFF' }
+
+export const bookingTypes = ['reservation', 'walk_in'] as const
+export type BookingType = typeof bookingTypes[number]
+export const paymentStatuses = ['paid', 'owes'] as const
+export type PaymentStatus = typeof paymentStatuses[number]
+export type ArrivalStatus = 'expected' | 'arrived' | 'canceled'
+
+export const weightBounds = { min: 40, max: 500 } as const
+export const defaultOverweightLimit = 220
+
+export interface BookingInput {
+  name: string
+  phone: string
+  jumpType: JumpType
+  scheduledLocal: string
+  packageId: string
+  paymentStatus: PaymentStatus
+}
+
+export interface CheckInInput {
+  arrived: boolean
+  weightLb: number | null
+  waiverSigned: boolean
+  paymentStatus: PaymentStatus
+}
+
+export interface ScheduleSummary {
+  scheduledAt: string
+  arrivalStatus: ArrivalStatus
+  weightRecorded: boolean
+  waiverSigned: boolean
+  paymentStatus: PaymentStatus
+}
+
+export interface Customer {
+  id: string
+  name: string
+  phone: string
+  jumpType: JumpType
+  bookingType: BookingType
+  scheduledAt: string
+  packageId: string | null
+  packageName: string | null
+  priceCents: number | null
+  arrivalStatus: ArrivalStatus
+  weightLb: number | null
+  weighedAt: string | null
+  waiverSigned: boolean
+  paymentStatus: PaymentStatus
+  eligible: boolean
+  missingPrerequisites: string[]
+  overweight: boolean
+  overweightLimitLb: number
+  hasActiveAssignment: boolean
+  version: number
+}
+
+export interface Package {
+  id: string
+  name: string
+  priceCents: number
+}
+
+export type CustomerAction = 'created' | 'booking_updated' | 'rescheduled' | 'check_in_updated' | 'canceled'
+
+export interface CustomerDetail {
+  customer: Customer
+  history: {
+    id: string
+    action: CustomerAction
+    occurredAt: string
+    actorName: string
+    before: ScheduleSummary | null
+    after: ScheduleSummary
+  }[]
+}
+
+export interface TodayView {
+  date: string
+  customers: Customer[]
+}
+
+export const blockLabels = {
+  instructor: 'Instructor',
+  tandem_passenger: 'Tandem passenger',
+  media_flyer: 'Media flyer',
+  fun_jumper: 'Fun jumper',
+  aff: 'AFF',
+} as const
+
+export interface TrayPerson {
+  id: string
+  name: string
+  blockType: keyof typeof blockLabels
+  source: 'customer' | 'staff'
+  weightLb: number | null
+  overweight: boolean
+}
