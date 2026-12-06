@@ -1,0 +1,225 @@
+# Canopy Manifest: Prototype Spec (Build 1)
+
+Project description for Codex. Prepared December 5, 2026.
+
+## 1. Objective
+
+Build a working prototype of the Canopy manifest system for a tandem-focused skydiving drop zone. The primary user is the DZM (drop zone manager), who builds loads on a block-based manifest screen.
+
+This is a class project. Success means a running, persistent, demonstrable application used by one real drop zone user. A user feedback log is part of the deliverable.
+
+Do not stop at a plan, mockups, or buttons that simulate behavior. Data must persist, workflows must connect, and the rules below must be enforced on the server.
+
+Inspect the existing repository and follow its instructions before changing anything. Make routine implementation decisions independently and document them. Ask only about missing information that blocks implementation.
+
+## 2. Scope
+
+### In scope
+
+- DZM-first manifest screen with block-based loads.
+- Thin customer and check-in layer feeding the manifest.
+- Instructor workload panel and ranked assignment suggestions.
+- Restriction flags that the DZM must clear.
+- Turnaround and readiness estimates, plus a manual weather hold.
+- Admin panel for fixed variables.
+- Live updates across open browser sessions.
+- Seed data, tests, backup and restore notes, and a demo script.
+
+### Deferred (record in the roadmap, do not build)
+
+- Earnings, expenses, payroll, and CSV export.
+- Media capture, editing, and delivery.
+- Payment processing of any kind, including simulated payments.
+- Demonstration waiver text and signature capture.
+- Front desk, instructor, pilot, and accountant screens, and the customer kiosk.
+- PWA, service worker, IndexedDB drafts, outbox sync, and conflict-resolution UI.
+- Public booking, cloud replication, and automated weather alerts.
+- Aircraft weight-and-balance, dispatch, or fuel advice. Never imply the manifest is a certified dispatch tool.
+
+## 3. Architecture
+
+Use a local hub that is a plain web application. The drop zone has unreliable internet, so the manifest must work over the DZ wifi with no internet.
+
+- One Node.js, TypeScript, and Fastify server with one SQLite database, running on a laptop or mini-PC on the DZ network. The same code may also run on a cheap cloud host for the class demo.
+- React, TypeScript, Vite, and Tailwind CSS for the frontend, served from the same origin as the API. Bundle all assets and fonts locally. No runtime CDN requests and no cloud authentication.
+- SQLite with migrations and transactions. The hub is the single authority for all records.
+- Server-sent events push changes to every open session so a move on one screen appears on the others.
+- Plain HTTP on the LAN is acceptable. No PWA, service worker, or trusted-HTTPS requirement.
+- If the browser cannot reach the hub, show a prominent unreachable banner, display the last loaded data labeled as stale with the last-update time, and disable every edit. Never present a change as saved without hub acknowledgment. Test real reachability, not only navigator.onLine.
+- Enforce permissions on the server. Seed and build only the DZM role now, but model roles (DZM, front desk, instructor, pilot) so later screens need no data-model rework.
+- Vitest for domain logic and Playwright for the demo path. Commit the lockfile and use compatible stable dependencies.
+- Do not expose customer or operational records through unauthenticated endpoints, and keep customer data out of logs.
+
+## 4. Data model
+
+Model these as related persistent entities with server-side validation and database constraints for critical invariants:
+
+- **Staff:** name, roles, instructor priority tier, availability status (available, on break, unavailable), and operational restrictions.
+- **Customer:** name, phone, jump type, measured weight in pounds with measurement time, arrival status, waiver-signed checkbox, and paid/owes flag.
+- **Package or price list:** configurable item names and prices in integer cents. Prices are display data only. The booking carries just the paid/owes flag.
+- **Aircraft:** name and seat capacity, kept separate from loads.
+- **Load:** aircraft, sequence number, state, planned time, delay reason, and state timestamps.
+- **Assignment (block):** load, person, block type, optional parent assignment (for tandem passengers under an instructor), and state.
+- **Restriction flag:** assignment, restriction that triggered it, status (open or cleared), cleared by, and cleared at.
+- **Readiness entry:** aircraft, fueling, and instructor items, each with status, optional manual estimated-ready time, and actual milestone timestamps.
+- **Weather hold:** active flag, reason, who set it, and when.
+- **Settings:** all admin-configured values.
+- **Audit event:** actor, timestamp, action, and before/after summary for assignment changes, flag clearing, state transitions, delays, weather holds, and settings changes.
+
+Use integer cents for money and integer pounds for weight. Store timestamps in UTC and render operational dates and times in America/Denver. Use pounds with explicit units in the interface. Each record carries a version number, and the server rejects writes against a stale version with a clear conflict response.
+
+## 5. Manifest rules
+
+### Block types
+
+- **Instructor:** a container block. The tandem passenger is nested inside it.
+- **Tandem passenger:** a child block. It must sit under exactly one instructor.
+- **Media flyer, fun jumper, AFF jumper:** separate top-level blocks in a load. A media flyer is not a child of an instructor.
+- One instructor takes at most one tandem passenger per jump.
+
+### Capacity
+
+Every person takes one seat. An instructor with a passenger and a media flyer uses three seats. The seat limit is configurable per aircraft in the admin panel. The first user's limit is 18. The server rejects an assignment that would exceed capacity and returns the reason. Label capacity as a scheduling aid.
+
+### Load states
+
+Created, boarding, airborne, landed, completed, delayed, and canceled. Enforce a valid transition graph on the server and record every transition with actor and time. A delay requires a reason.
+
+### Integrity
+
+- A person cannot be assigned to two active loads at once.
+- An instructor cannot be assigned to overlapping loads.
+- Assignment changes apply transactionally on the hub, and the UI shows them as confirmed only after hub acknowledgment.
+- Two sessions competing for the same instructor or seat: the loser receives a clear conflict message and the screen refreshes.
+- Completing a jump twice must not double-count workload.
+- Moving or canceling an assignment updates committed workload immediately.
+- A customer is eligible for assignment only when arrived, weighed, waiver signed, and not flagged as owing. Show missing prerequisites on the block and let the DZM see why.
+
+## 6. Manifest screen and design language
+
+### Layout (desktop first, mouse and keyboard)
+
+- **Top status bar:** date, connection status, weather hold toggle and banner, and navigation to Today, Customers, Manifest, Workload, and Admin. A weather hold must be visible on every screen.
+- **Unassigned tray:** a strip directly under the status bar holding every checked-in or available person who is not on a load, shown as blocks in their type color. It works like the Scratch block palette: drag from the tray into a load, and a removed or canceled assignment returns to the tray. The tray also acts as a to-do list.
+- **Load columns:** loads side by side like a board, scrolling horizontally when needed. Each column header shows the load number, state, seats used out of capacity, and estimated readiness.
+- **Workload panel:** always visible on the right for everyone. It lists every instructor with tier, status, jumps completed today, cumulative passenger weight, average passenger weight (zero jumps handled correctly), time since last completed jump, and committed upcoming workload shown separately. Hovering an instructor shows details such as recent passenger weights and restrictions.
+
+### Scratch-style blocks
+
+- The instructor block is a C-shaped container with a header bar and an open mouth. The tandem passenger snaps into the mouth with visible indentation, so the parent-child relationship is unmistakable.
+- Other blocks have notched tops and bottoms that stack in the load column.
+- Drop targets highlight while dragging. Invalid drops snap back and show the reason (for example, capacity reached or customer not ready).
+- Each block shows name, weight with unit, and readiness icons. Every status uses an icon and text label alongside color.
+
+### Color system
+
+High-contrast light theme, readable in sunlight, with a calm operations look and restrained greens. Define color tokens in one place.
+
+- Each block type has its own color family. Tandem passenger uses green. Choose distinct families for instructor, media flyer, fun jumper, and AFF that remain clearly separate.
+- Normal blocks use the regular shade of their family. A flagged block uses a darker shade of the same family, for example a tandem passenger over the weight limit.
+- Flags always carry an icon and a text label, never color alone. Meet WCAG AA contrast for text on every shade.
+
+### Assignment interactions
+
+- Drag and drop between the tray, loads, and instructor containers.
+- Or click an empty slot and start typing. An autofill list suggests matching people. For an instructor slot, the list is the ranked suggestion, with the inputs behind each rank shown inline.
+- All controls must be keyboard-accessible, with large enough click targets.
+
+## 7. Workload suggestions
+
+Workload resets daily at the start of the operating day in America/Denver.
+
+1. Exclude unavailable instructors and those who fail hard scheduling rules (overlapping loads).
+2. Instructor priority uses **strict tiers**, set per instructor in the admin panel. Tier 1 (for example, full-time instructors who rely on steady tandem work) is suggested first. Tier 2 is secondary. Tier 3 is opt-in only: such instructors, for example an owner who prefers not to jump tandem, are never suggested unless the DZM chooses to include them.
+3. Within a tier, rank by completed plus committed passenger weight, then completed plus committed jump count, then longest waiting since last completed jump, then a stable final tie-breaker (staff ID).
+4. The result is a ranked recommendation. The DZM makes the final choice and may override with an optional reason. Never auto-assign.
+5. A tier 1 instructor is passed over only if unavailable, overlapping, or carrying an unresolved restriction flag.
+6. Show the inputs behind each suggestion. Describe this as a prototype workload heuristic, not a validated measure of fatigue.
+
+## 8. Restriction flags
+
+Restrictions are soft preferences because the call belongs to the tandem instructor. Authorized staff enter operational restrictions, such as a maximum passenger weight or no back-to-back loads. Do not collect injury diagnoses or medical details.
+
+When an assignment conflicts with a restriction, the assignment is still allowed and a flag appears on the instructor block. The DZM talks to the instructor, then clicks the flag and confirms with one button. The clear is recorded with actor and time. A load cannot move to boarding while it has open flags. Customer weight over the configured overweight limit also produces a flagged (darker) block and the same clearing flow.
+
+## 9. Turnaround and readiness
+
+- Track readiness blockers for the next load: aircraft, fueling, and instructor.
+- Staff can enter an estimated ready time for each item and record actual milestone timestamps.
+- The estimate combines manual entries with the day's historical averages, such as average landing-to-ready time. Require a minimum number of samples (configurable, default 3). Until then, show unknown and name the missing input. Do not invent precision.
+- Show what is blocking the next load and the earliest estimated readiness time when enough information exists.
+- Fueling is recorded manually only. Do not recommend shutdown thresholds, fuel quantities, reserves, or aircraft procedures.
+- A manual weather hold prevents any load moving to boarding or airborne until it is lifted. It is visible on every screen with the reason and who set it. Automated weather alerts are deferred.
+
+## 10. Admin panel
+
+The DZM edits these fixed variables, each validated on the server and logged in the audit history:
+
+- Aircraft seat capacity (the first user's value is 18).
+- Overweight limit in pounds (default 220), and any related weight thresholds.
+- Package and price list in cents.
+- Instructor priority tier (1, 2, or 3) per instructor.
+- Staff roster, availability, and operational restrictions.
+- Turnaround minimum sample count.
+- Operating day start time for the daily reset.
+
+Sample limits in seed data are fictional and configurable. Never imply any limit came from a real drop zone.
+
+## 11. Customers and check-in (thin layer)
+
+- Create reservations by phone and walk-ins, each with name, phone, jump type, scheduled date and arrival time, and package.
+- Check-in checklist: arrived, weight measured (pounds, with time), waiver signed (checkbox), and paid/owes. The checklist shows whether the customer is ready for assignment.
+- The paid/owes value is a single flag on the booking. There are no payment records or balances in this build.
+- Cancel or reschedule without deleting history.
+
+## 12. Testing and verification
+
+Use Vitest for domain behavior:
+
+- Capacity, nesting, and eligibility rules.
+- Ranking within and across tiers, including ties, zero-jump averages, and tier 3 exclusion.
+- Committed workload after moving or canceling, with no double-counting on repeated completion.
+- Flag creation, clearing, and the boarding block.
+- Daily reset and turnaround estimates, including the unknown case.
+
+Use Playwright for the demo path: check in a reservation and a walk-in, build a load, take a suggestion, clear a flag, progress states, apply a weather hold, and confirm two sessions cannot double-book the same instructor. Also verify that edits are disabled when the hub is unreachable and that the app keeps working with the internet off but the LAN up.
+
+Document a hub database backup and restore procedure and test it on the seed data. Report checks that could not be performed (for example, real tablet or LAN testing) as not performed. Do not claim unperformed checks passed.
+
+## 13. Seed data
+
+Repeatable fictional seed: about 12 customers (reservations and walk-ins, varied weights including one over the limit, mixed paid and owes), 4 instructors across tiers 1 to 3 (one with a restriction), 2 media flyers, a few fun jumpers and AFF students, 4 loads in varied states, and some completed jumps so workload and turnaround averages have data.
+
+## 14. Build sequence for Codex
+
+Document the architecture and sequence first, then build in working increments. Design the record-version and live-update strategy at the start.
+
+1. Hub foundation: repository, migrations, authentication, DZM seed account, app shell, status bar, and SSE plumbing.
+2. Customers and check-in: bookings, walk-ins, checklist, and the tray feed.
+3. Manifest core: loads, block nesting, capacity, drag and drop, type-ahead assignment, conflicts, and state transitions.
+4. Workload and flags: workload panel, tiered ranking, restriction flags, and the admin panel.
+5. Readiness and weather: blockers, turnaround estimates, and the weather hold.
+6. Hardening: tests, hub-unreachable behavior, backup and restore, seed data, README, and demo script.
+
+## 15. Deliverables
+
+- A runnable application with migrations and seed data, plus README.md and ARCHITECTURE.md in the project root.
+- Setup and startup instructions, and the demonstration account.
+- Backup and restore instructions.
+- A short demo script.
+- Test results and honest limitations.
+- A roadmap covering earnings and payroll, media, payments, other roles, PWA offline sync, and remote delivery.
+- A user feedback log for the real drop zone user.
+
+Do not add nonfunctional buttons or pretend unfinished features work. Identify deferred features explicitly.
+
+## 16. Default decisions
+
+These defaults apply where the requirements leave a choice open. Change any of them during review.
+
+- The unassigned tray sits at the top, under the status bar.
+- A load cannot move to boarding while it has open restriction flags.
+- An active weather hold blocks boarding and airborne transitions.
+- Fixed three-tier priority, with the tier count fixed in code.
+- A minimum of three samples before showing a turnaround estimate.
+- Instructors take at most one tandem passenger per load.

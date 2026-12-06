@@ -1,0 +1,100 @@
+# Canopy Manifest
+
+A block-based manifest system for tandem-focused skydiving drop zones. The drop zone manager (DZM) builds loads by arranging blocks on a board: each instructor is a container block, and the tandem passenger snaps inside it, much like a Scratch program.
+
+Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
+
+> **Status:** Phase 1 hub foundation. See [Status and limitations](#status-and-limitations).
+>
+> **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
+
+## Build 1 product scope
+
+- **Block-based manifest.** Loads appear as side-by-side columns. Instructors are container blocks with the tandem passenger nested inside. Media flyers, fun jumpers, and AFF jumpers are separate blocks on the load.
+- **Two ways to assign.** Drag and drop blocks, or click an empty slot and type to search with autofill.
+- **Color-coded blocks.** Each block type has its own color family. A flagged block, such as a passenger over the weight limit, uses a darker shade of the same color, always with an icon and a text label.
+- **Capacity limits.** Every person takes one seat. The seat limit is configurable per aircraft.
+- **Ranked instructor suggestions.** Strict priority tiers, then total passenger weight, then jump count, then wait time. The DZM always makes the final choice.
+- **Restriction flags.** Soft restrictions raise a flag that the DZM clears after speaking with the instructor.
+- **Workload panel.** Always visible on the right, with details on hover. Resets daily.
+- **Turnaround estimates.** Blockers for aircraft, fueling, and instructors, estimated from manual entries and the day's historical averages. Shows "unknown" when data is missing.
+- **Manual weather hold.** Visible on every screen and blocks boarding and airborne transitions.
+- **Admin panel.** Seat capacity, weight limits, prices, instructor priority tiers, and other fixed variables.
+- **Live updates.** Every open browser session updates when something changes.
+
+## Tech stack
+
+- React, TypeScript, Vite, and Tailwind CSS (frontend)
+- Node.js, TypeScript, and Fastify (API)
+- SQLite with migrations and transactions
+- Server-sent events for live updates
+- Vitest and Playwright for tests
+
+The frontend and API are served from the same origin. All assets and fonts are bundled locally, with no CDN requests at runtime.
+
+## Getting started
+
+Use Node.js 24 or newer and npm. Run these commands from the repository root.
+
+```bash
+npm install            # install dependencies
+npm run db:migrate     # create or update the SQLite database
+npm run db:seed        # add the fictional DZM, aircraft, settings, and staff
+npm run dev            # start the app with rebuilds for development
+npm run build          # production build
+npm start              # run the built hub (API and frontend)
+npm test               # unit and integration tests (Vitest)
+npx playwright install chromium  # install the test browser once
+npm run test:e2e       # browser workflows (Playwright)
+```
+
+For development, run `npm run dev`. Vite rebuilds the frontend as you edit it. Refresh the browser to load the new build and restart the hub after server changes. For a production run, use `npm run build` followed by `npm start`. Open `http://localhost:3000` on the hub, or use the LAN address printed on startup from another device on the same network. The default database is `data/canopy.sqlite`. Set `CANOPY_DB_PATH` to use another database, `PORT` to change the port, or `HOST=127.0.0.1` to listen only on the hub computer.
+
+### Demonstration account
+
+Sign in with username `dzm` and password `Canopy-Demo-18!`. Use this account with fictional demo data. The seed command can be rerun and preserves existing seeded records.
+
+## Project structure
+
+The intended layout is below. Update it if the structure changes.
+
+```text
+canopy/
+  README.md
+  ARCHITECTURE.md
+  server/        Fastify API, domain logic, migrations, seed script
+  web/           React frontend
+  shared/        Types and rules shared by server and web
+  tests/e2e/     Playwright workflows
+  docs/          Demo script, backup and restore, roadmap
+```
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): system design, data model, rules, and decisions.
+- [Phase 1 demo](docs/demo-script.md): a short walkthrough of the hub.
+- [Backup and restore](docs/backup-restore.md): how to back up and restore the hub database.
+- [Roadmap](docs/roadmap.md): the build sequence and deferred work.
+
+## Status and limitations
+
+- Phase 1 includes sign-in, database migrations, fictional seed data, and the live hub status shell. Weather hold is displayed when present in the database. Managing the hold arrives in Phase 5.
+- Customers, check-in, manifest workflows, workload, and admin arrive in later phases.
+- Build 1 has a single role: the DZM. Other roles are modeled in the data but have no screens yet.
+- Customer records are a thin layer: name, phone, jump type, weight, arrival status, a waiver-signed checkbox, and a paid/owes flag. There are no payment records, waiver text, or signatures.
+- If a browser cannot reach the hub, the app shows stale data with a clear banner and disables all edits.
+- Playwright covers hub workflows with Chromium over loopback. Real tablet and drop zone network checks have yet to be performed.
+
+## Not in Build 1
+
+Earnings and payroll, expenses, media capture and delivery, payment processing, waiver text and signatures, screens for other roles, a customer kiosk, offline sync and installable app support, public booking, cloud replication, and automated weather alerts. See `docs/roadmap.md`.
+
+## Data and privacy
+
+- All seed data is fictional. Sample limits and prices are configurable examples and do not come from any real drop zone.
+- Customer data is never exposed through unauthenticated endpoints and is kept out of logs.
+- This project is not affiliated with or endorsed by any drop zone.
+
+## License
+
+To be decided.

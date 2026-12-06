@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@import "./theme.css";
+
+.hub-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.header-inner {
+  max-width: 90rem;
+  margin-inline: auto;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.status-warning,
+.notice {
+  color: var(--warning-ink);
+  background: var(--warning-surface);
+}
+
+.notice {
+  border-inline-start: 4px solid var(--warning-line);
+}
+
+.placeholder-list {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.hub-card {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.hub-card p {
+  color: var(--muted);
+}

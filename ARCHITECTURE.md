@@ -1,0 +1,208 @@
+# Architecture
+
+This document describes how Canopy Manifest is designed. Keep it current as decisions change. Where the code and this document disagree, fix whichever is wrong.
+
+## 1. Goals and constraints
+
+- The DZM can build and run a day of loads from one screen.
+- Daily operations work on the drop zone network with no internet.
+- One authoritative record of the manifest. Two writable copies are never allowed.
+- Critical rules are enforced on the server, never only in the interface.
+- The code stays simple. No microservices, no cloud infrastructure, and no speculative features.
+
+## 2. System overview
+
+```text
+  DZM browser   Other browsers (later roles)
+       \              /
+        \  HTTP + SSE /          Local network (no internet needed)
+         v            v
+   +----------------------------------+
+   |  Hub computer at the drop zone   |
+   |                                  |
+   |  Fastify server                  |
+   |   - serves the React app         |
+   |   - REST API (JSON)              |
+   |   - SSE stream of changes        |
+   |   - domain rules + permissions   |
+   |            |                     |
+   |         SQLite database          |
+   +----------------------------------+
+```
+
+- The running hub uses one Node.js process and one SQLite database in WAL mode. It is the single source of truth.
+- Browsers hold no authoritative data. They may keep the last loaded view in memory to show a stale-data state.
+- The frontend and API share one origin. Assets and fonts are bundled, with no runtime CDN calls.
+- Plain HTTP on the local network is acceptable for Build 1. A service worker and installable app are out of scope.
+- The same code can run on a cloud host for demonstrations. Cloud hosting is not part of daily operation.
+
+## 3. Components
+
+### Server (`server/`)
+
+- **API layer:** Fastify routes, request validation, authentication, and permission checks.
+- **Domain layer:** manifest rules, capacity, eligibility, suggestion ranking, flag handling, workload, and turnaround estimates. Pure functions where possible, so Vitest can test them without a database.
+- **Data layer:** SQLite access, migrations, and transactions.
+- **Event stream:** after each committed change, publishes an event over SSE so open sessions refresh.
+- **Audit log:** writes an audit event for every significant change in the same transaction as the change.
+
+### Web (`web/`)
+
+- **Manifest board:** load columns, block components, drag and drop, and type-ahead assignment.
+- **Unassigned tray:** a strip under the status bar holding people not yet on a load.
+- **Workload panel:** a fixed panel on the right listing instructors and their numbers.
+- **Admin panel:** forms for fixed variables.
+- **Status bar:** date, connection status, weather hold, and navigation.
+- **Client state:** the server is the source of truth. The client refetches or patches from SSE events and never confirms a change before the hub acknowledges it.
+
+### Shared (`shared/`)
+
+Types, constants, and any rule that must give identical answers on both sides, such as block type definitions and validation schemas.
+
+## 4. Data model
+
+All records have an id, created and updated timestamps, and a version number. Money, if stored, is in integer cents. Weights are in integer pounds. Timestamps are stored in UTC and displayed in America/Denver.
+
+| Entity | Purpose |
+| --- | --- |
+| Staff | Name, roles, instructor priority tier, availability status |
+| Restriction | Operational restriction on an instructor, such as maximum passenger weight or no back-to-back loads |
+| Customer | Name, phone, jump type, weight and measurement time, arrival status, waiver-signed checkbox, paid/owes flag |
+| Package | Configurable item names and prices in cents |
+| Aircraft | Name and seat capacity, separate from loads |
+| Load | Aircraft, sequence, state, planned time, delay reason, state timestamps |
+| Assignment | A block on a load: person, block type, optional parent assignment, state |
+| Flag | Restriction or weight flag on an assignment, with status, who cleared it, and when |
+| Readiness entry | Aircraft, fueling, or instructor item with status, estimated ready time, and actual timestamps |
+| Weather hold | Active state, reason, who set it, and when |
+| Setting | Admin-configured values |
+| Audit event | Actor, time, action, and before/after summary |
+
+### Block nesting
+
+An assignment has an optional `parent_assignment_id`. A tandem passenger assignment must have an instructor assignment as its parent. Media flyer, fun jumper, and AFF assignments have no parent. A database constraint and a server check both enforce this.
+
+## 5. Manifest rules
+
+- **Capacity:** every assignment is one seat. The server rejects any change that makes a load exceed the aircraft's configured seat limit.
+- **One active load per person:** a partial unique index prevents the same person from holding active assignments on two loads.
+- **Instructor conflicts:** an instructor cannot hold overlapping loads. The check runs inside the assignment transaction.
+- **One tandem passenger per instructor per load.**
+- **Eligibility:** a customer must be arrived, weighed, waiver-signed, and not marked as owing before assignment.
+- **Load states:** created, boarding, airborne, landed, completed, delayed, and canceled. The server enforces the transition graph and records each transition. A delay requires a reason.
+- **Weather hold:** while active, loads cannot move to boarding or airborne.
+- **Open flags:** a load with open flags cannot move to boarding.
+
+## 6. Concurrency and consistency
+
+- Writes run in SQLite transactions. Use immediate write transactions for assignment changes so conflicting checks cannot interleave.
+- Every mutable record carries a version. A client sends the version it last saw. If it is stale, the server returns a conflict response, and the client refreshes and shows a clear message. There is no silent last-write-wins.
+- The UI marks a change as confirmed only after the server responds with success.
+- Completing a jump is idempotent. A tandem completion is unique by assignment and by load and passenger, so retries and alternate assignment records cannot double-count workload.
+
+## 7. Live updates
+
+- The client opens one SSE connection to the hub.
+- After each committed operational write, the server emits a topic without record details. Clients refetch the affected data. Hub reachability uses an authenticated status request and the SSE connection. Clients refresh on reconnect even if they missed events.
+- If the connection drops, the client shows an unreachable banner, marks displayed data as stale with the last update time, and disables edits. It reconnects automatically and refetches. Reachability is tested with the hub itself, not with `navigator.onLine`.
+
+## 8. Instructor suggestion algorithm
+
+The suggestion is a ranked list for the DZM to choose from. It never assigns automatically.
+
+1. Remove unavailable instructors and those with overlapping loads.
+2. Group by priority tier. Tier 1 comes first, then tier 2. Tier 3 is opt-in and never suggested unless the DZM includes it.
+3. Within a tier, sort by completed plus committed passenger weight, ascending.
+4. Break ties by completed plus committed jump count, ascending.
+5. Then by longest time since last completed jump.
+6. Then by staff id, as a stable final tie-breaker.
+7. A tier 1 instructor is passed over only if unavailable, overlapping, or carrying an unresolved restriction flag.
+
+Definitions:
+
+- **Completed:** jumps completed today. Counters reset at the configured operating day start in America/Denver.
+- **Committed:** passengers on upcoming assignments. Moving or canceling an assignment removes it from committed workload immediately.
+- **Average passenger weight:** total completed weight divided by completed jumps, defined as zero when there are none.
+
+The interface shows the inputs behind each rank. This is a prototype workload heuristic, not a validated measure of fatigue.
+
+## 9. Restriction flags
+
+- Restrictions are soft preferences, because the call belongs to the instructor.
+- When an assignment conflicts with a restriction, the assignment is allowed and a flag appears.
+- The DZM clears a flag with one confirmation after speaking with the instructor. The clear is audited with actor and time.
+- A customer weight above the configured overweight limit also raises a flag and shows the block in a darker shade.
+- No injury diagnoses or medical details are stored.
+
+## 10. Turnaround and readiness
+
+- Readiness items are aircraft, fueling, and instructor.
+- Staff can enter an estimated ready time and record actual milestone timestamps.
+- The estimate combines manual entries with the day's historical averages, such as the average time from landing to ready. A minimum sample count (configurable, default 3) is required. Below it, the app shows "unknown" and names the missing input.
+- Fueling is a manual record. The app gives no fuel quantities, shutdown thresholds, or procedures.
+
+## 11. Interface design language
+
+- Desktop first, with mouse and keyboard. High-contrast light theme that reads well in sunlight.
+- Scratch-style blocks. The instructor is a C-shaped container with a header bar and an open mouth. The tandem passenger snaps into the mouth with visible indentation. Other blocks have notched tops and bottoms.
+- Color tokens are defined in one place, with a color family per block type. A flagged block uses a darker shade of its family. Every flag also has an icon and a text label. Text on every shade meets WCAG AA contrast.
+- Drop targets highlight during dragging. An invalid drop snaps back with the reason.
+- Everything reachable by drag is also reachable by keyboard and by click-to-type assignment.
+
+## 12. Security and permissions
+
+- Authentication runs on the hub. There is no external identity provider.
+- Roles are modeled now (DZM, front desk, instructor, pilot). Build 1 seeds and exposes only the DZM role.
+- Every route other than login requires an authenticated, authorized session, including built app assets. The hub serves the login form with inline local styles so it can load before authentication.
+- No customer or operational data is available through unauthenticated endpoints.
+- Logs exclude customer data and secrets.
+
+## 13. Testing strategy
+
+- **Vitest (domain and integration):** capacity, nesting, eligibility, ranking and ties, tier 3 exclusion, zero-jump averages, committed workload after moves and cancellations, flag lifecycle, daily reset, turnaround estimates, idempotent completion, version conflicts.
+- **Playwright (workflows):** check in a reservation and a walk-in, build a load, take a suggestion, clear a flag, progress load states, apply a weather hold, two sessions competing for one instructor, hub-unreachable behavior, and operation with the internet disabled but the local network up.
+- **Not automated:** testing on real tablets and the drop zone network. Record these as not performed unless someone does them.
+
+## 14. Backup and restore
+
+The database is one SQLite file. Backups use SQLite's online backup mechanism or a safe copy while the server is stopped. Document the exact steps in `docs/backup-restore.md`, and test restore against the seeded demonstration day. A browser cache is not a backup.
+
+## 15. Repository layout
+
+```text
+server/src/api/        routes, validation, auth
+server/src/domain/     manifest rules, suggestions, flags, readiness
+server/src/db/         connection, migrations, queries
+server/src/seed/       repeatable fictional seed data
+web/src/               React app, components, state
+shared/src/            shared types and schemas
+tests/e2e/             Playwright specs
+docs/                  demo script, backup and restore, roadmap
+```
+
+## 16. Decision log
+
+| Decision | Reason |
+| --- | --- |
+| Local hub with one SQLite database | Unreliable internet at the drop zone, and one authoritative record |
+| SSE instead of WebSockets | One-way updates are enough, and SSE is simpler |
+| Strict priority tiers for suggestions | Full-time instructors rely on steady tandem work, and opt-in instructors must not be suggested by default |
+| Soft restriction flags | The final call belongs to the instructor, but the DZM must acknowledge the issue |
+| Single paid/owes flag | Keeps check-in thin without building payments |
+| Unassigned tray at the top | Keeps the palette near the status bar and the load columns |
+| Open flags block boarding | Makes clearing a flag a required step, not an optional one |
+| Weather hold blocks boarding and airborne | A visible hold has to have an operational effect |
+
+| Built-in Node SQLite driver on Node.js 24+ | Keeps the hub free of a separate SQLite driver or database service |
+| Versioned accounts and 12-hour server-side sessions | Use salted scrypt password hashes and store only digests of opaque cookie tokens. The hub checks the current account on protected requests and revokes sessions on sign-out |
+| Assignment identity uses a canonical person ID | Staff and customer references share an ID namespace. If a person has both records, they use the same ID. The active-assignment index covers both reference types |
+| Composite foreign key for tandem nesting | The parent must be an instructor on the same load. Deferring the constraint lets future code move both blocks in one transaction |
+| Terminal loads require closed assignments | Future state workflows must complete or cancel their active assignments in the same transaction before closing the load |
+| Version checks, audit, and SSE at the write boundary | Change handlers read and check the version in the immediate transaction, include a safe audit summary, and emit the topic only after commit |
+| Built assets served by Fastify in development and production | Vite rebuilds assets in development and every browser request uses the same origin and authentication rules |
+| Midnight Denver default for the operating day | Gives the future daily reset a configurable baseline |
+| Local system font stack | Keeps the hub readable without downloading fonts at runtime |
+
+## 17. Deferred work
+
+Earnings and payroll, expenses, media workflow, payment processing, waiver text and signatures, other role screens, customer kiosk, installable app with offline sync, public booking, cloud replication, and automated weather alerts. These are tracked in `docs/roadmap.md`.
