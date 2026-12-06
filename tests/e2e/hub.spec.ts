@@ -1,5 +1,5 @@
 import { expect, test as base } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -218,5 +218,152 @@ test('checks in a walk-in and updates a second open session without reloading', 
     await expect(other).toHaveURL(hub.origin + '/')
   } finally {
     await other.close()
+  }
+})
+
+async function openManifest(page: Page, origin: string) {
+  await signIn(page, origin)
+  await page.getByRole('link', { name: 'Manifest', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Manifest', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Load 4', exact: true })).toBeVisible()
+}
+
+async function createLoad(page: Page, number: number, time: string) {
+  const form = page.getByRole('form', { name: 'Create load' })
+  await form.getByLabel('Planned time (Denver)').fill(`2026-12-05T${time}`)
+  await form.getByRole('button', { name: 'Create load' }).click()
+  const load = page.getByRole('region', { name: `Load ${number}`, exact: true })
+  await expect(load).toBeVisible()
+  return load
+}
+
+async function dragBlock(page: Page, source: Locator, target: Locator) {
+  await target.scrollIntoViewIfNeeded()
+  await source.scrollIntoViewIfNeeded()
+  const from = await source.boundingBox()
+  const to = await target.boundingBox()
+  if (!from || !to) throw new Error('The source and target must be visible before dragging.')
+  await page.mouse.move(from.x + 25, from.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 45, from.y + 12, { steps: 5 })
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+  await page.mouse.move(to.x + to.width / 2 + 1, to.y + to.height / 2)
+  await page.mouse.up()
+}
+
+test('drags an instructor and a nested passenger onto a load and returns both to the tray', async ({ page, hub }) => {
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await openManifest(page, hub.origin)
+  const load = await createLoad(page, 5, '13:00')
+  const tray = page.getByRole('region', { name: 'Unassigned tray' })
+  const instructor = tray.getByRole('listitem').filter({ hasText: 'Ellis Hart' })
+  const passenger = tray.getByRole('listitem').filter({ hasText: 'Theo Park' })
+  await dragBlock(page, instructor, load.getByRole('button', { name: 'Fun jumper slot' }))
+  await expect(page.getByRole('alert')).toContainText('jump type does not match this slot')
+  await expect(instructor).toHaveCount(1)
+  await expect(load.getByText('0 / 18 seats')).toBeVisible()
+
+  let release = () => {}
+  const waitForHub = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/manifest/loads/*/assignments', async route => {
+    await waitForHub
+    await route.continue()
+  }, { times: 1 })
+  try {
+    await dragBlock(page, instructor, load.getByRole('button', { name: 'Instructor slot' }))
+    await expect(instructor).toHaveClass(/block-pending/)
+    await expect(load.getByText('0 / 18 seats')).toBeVisible()
+  } finally {
+    release()
+  }
+  await expect(load.getByText('Ellis Hart', { exact: true })).toBeVisible()
+  await dragBlock(page, passenger, load.getByRole('button', { name: 'Tandem passenger slot' }))
+  await expect(load.locator('.instructor-mouth').getByText('Theo Park', { exact: true })).toBeVisible()
+  await expect(load.getByText('2 / 18 seats')).toBeVisible()
+  await expect(instructor).toHaveCount(0)
+  await expect(passenger).toHaveCount(0)
+
+  await load.getByRole('button', { name: 'Pick Ellis Hart' }).press('Enter')
+  await tray.getByRole('button', { name: 'Return picked block to tray' }).press('Enter')
+  await expect(instructor).toHaveCount(1)
+  await expect(passenger).toHaveCount(1)
+  await expect(load.getByText('0 / 18 seats')).toBeVisible()
+})
+
+test('builds a load with keyboard type-ahead and progresses it through load states', async ({ page, hub }) => {
+  await openManifest(page, hub.origin)
+  const load = await createLoad(page, 5, '14:00')
+  await load.getByRole('button', { name: 'Instructor slot' }).press('Enter')
+  const instructorSearch = load.getByRole('searchbox', { name: 'Find instructor' })
+  await instructorSearch.fill('Avery')
+  await load.getByRole('button', { name: 'Avery Moss' }).press('Enter')
+  await expect(load.getByText('Avery Moss', { exact: true })).toBeVisible()
+  await load.getByRole('button', { name: 'Tandem passenger slot' }).press('Enter')
+  await load.getByRole('searchbox', { name: 'Find tandem passenger' }).fill('Nina')
+  await load.getByRole('button', { name: 'Nina Wells · 232 lb' }).press('Enter')
+  await expect(load.locator('.instructor-mouth').getByText('Nina Wells', { exact: true })).toBeVisible()
+  await expect(load.locator('.block-flagged')).toContainText('Overweight')
+  const next = load.getByLabel('Next state')
+  await expect(next.locator('option[value=airborne]')).toBeDisabled()
+  await next.selectOption('delayed')
+  await load.getByLabel('Delay reason').fill('Schedule adjustment')
+  await load.getByRole('button', { name: 'Apply state' }).click()
+  await expect(load.locator('header').getByText('Delayed', { exact: true })).toBeVisible()
+  await expect(load.getByText('Schedule adjustment')).toBeVisible()
+  for (const [value, label] of [['boarding', 'Boarding'], ['airborne', 'Airborne'], ['landed', 'Landed'], ['completed', 'Completed']]) {
+    await next.selectOption(value)
+    await load.getByRole('button', { name: 'Apply state' }).click()
+    await expect(load.locator('header').getByText(label, { exact: true })).toBeVisible()
+    if (value === 'airborne') {
+      await expect(load.getByText('Assignments, planned time, and order are locked in airborne.')).toBeVisible()
+      await expect(load.getByRole('button', { name: 'Edit time' })).toBeDisabled()
+    }
+  }
+})
+
+test('two sessions compete for the same instructor and the losing board refreshes', async ({ page, browser, hub }) => {
+  const second = await browser.newPage()
+  try {
+    // Hold remote updates in the losing session to reproduce a stale screen deterministically.
+    await second.addInitScript(() => {
+      const NativeEventSource = window.EventSource
+      window.EventSource = class extends NativeEventSource {
+        constructor(url: string | URL, options?: EventSourceInit) {
+          super(url, options)
+          this.addEventListener('change', event => {
+            if (document.documentElement.dataset.holdChanges) event.stopImmediatePropagation()
+          })
+        }
+      }
+    })
+    await Promise.all([openManifest(page, hub.origin), openManifest(second, hub.origin)])
+    const winner = await createLoad(page, 5, '13:15')
+    await createLoad(page, 6, '14:15')
+    const firstTray = page.getByRole('region', { name: 'Unassigned tray' })
+    const secondTray = second.getByRole('region', { name: 'Unassigned tray' })
+    await expect(secondTray.getByText('Rory Kent', { exact: true })).toHaveCount(1)
+    await firstTray.getByRole('button', { name: 'Pick Rory Kent' }).click()
+    await winner.getByRole('button', { name: 'AFF slot' }).click()
+    await expect(second.getByRole('region', { name: 'Load 5', exact: true }).getByText('Rory Kent', { exact: true })).toBeVisible()
+    await expect(secondTray.getByText('Rory Kent', { exact: true })).toHaveCount(0)
+
+    const loser = second.getByRole('region', { name: 'Load 6', exact: true })
+    await expect(loser).toBeVisible()
+    await loser.getByRole('button', { name: 'Instructor slot' }).click()
+    await loser.getByRole('searchbox', { name: 'Find instructor' }).fill('Rowan')
+    await expect(loser.getByRole('button', { name: 'Rowan Finch' })).toBeVisible()
+    await second.evaluate(() => { document.documentElement.dataset.holdChanges = '1' })
+
+    await firstTray.getByRole('button', { name: 'Pick Rowan Finch' }).click()
+    await winner.getByRole('button', { name: 'Instructor slot' }).click()
+    await expect(winner.getByText('Rowan Finch', { exact: true })).toBeVisible()
+
+    await loser.getByRole('button', { name: 'Rowan Finch' }).click()
+    await expect(second.getByRole('alert')).toContainText('This person already has an active assignment.')
+    await expect(second.getByRole('region', { name: 'Load 5', exact: true }).getByText('Rowan Finch', { exact: true })).toBeVisible()
+    await expect(loser.getByText('0 / 18 seats')).toBeVisible()
+    await expect(second.getByRole('region', { name: 'Unassigned tray' }).getByText('Rowan Finch', { exact: true })).toHaveCount(0)
+  } finally {
+    await second.close()
   }
 })

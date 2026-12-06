@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { openDatabase, writeTransaction } from '../src/db/connection.js'
@@ -9,7 +10,7 @@ let db: DatabaseSync
 beforeEach(async () => {
   db = openDatabase(':memory:')
   migrate(db)
-  await seed(db)
+  await seed(db, false)
   db.exec(`
     INSERT INTO loads (id, aircraft_id, sequence) VALUES
       ('first', 'demo-aircraft', 1), ('second', 'demo-aircraft', 2);
@@ -36,8 +37,8 @@ it('makes migrations and seed repeatable while preserving modified values and th
   const account = db.prepare('SELECT id, password_hash, version FROM accounts').get()
   db.exec("UPDATE aircraft SET seat_capacity = 19 WHERE id = 'demo-aircraft'")
   migrate(db)
-  await seed(db)
-  expect(db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count).toBe(2)
+  await seed(db, false)
+  expect(db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count).toBe(3)
   expect(db.prepare('SELECT COUNT(*) AS count FROM staff').get()?.count).toBe(7)
   expect(db.prepare("SELECT COUNT(*) AS count FROM customers WHERE id LIKE 'demo-customer-%'").get()?.count).toBe(12)
   expect(db.prepare('SELECT id, password_hash, version FROM accounts').get()).toEqual(account)
@@ -103,4 +104,42 @@ it('allows one completion per tandem assignment and per load and passenger', () 
 it('stores money and weights as integers in strict tables', () => {
   expect(() => db.exec("INSERT INTO packages (id, name, price_cents) VALUES ('demo', 'Demo Package', 12.25)")).toThrow(/INTEGER/)
   expect(() => db.exec("UPDATE customers SET weight_lb = 180.5, weighed_at = '2026-12-05T20:00:00.000Z'")).toThrow(/INTEGER/)
+})
+
+
+it('preserves older tandem completion records when upgrading the schema', () => {
+  const legacy = openDatabase(':memory:')
+  try {
+    legacy.exec(`
+      CREATE TABLE schema_migrations (
+        name TEXT PRIMARY KEY,
+        applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      ) STRICT;
+    `)
+    for (const name of ['001-foundation.sql', '002-customers.sql']) {
+      legacy.exec(readFileSync(new URL(`../src/db/migrations/${name}`, import.meta.url), 'utf8'))
+      legacy.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(name)
+    }
+    legacy.exec(`
+      INSERT INTO staff (id, name) VALUES ('legacy-staff', 'Legacy instructor');
+      INSERT INTO customers (id, name, phone, jump_type, booking_type, scheduled_at)
+        VALUES ('legacy-customer', 'Legacy customer', '303-555-0198', 'tandem', 'reservation', '2026-12-05T17:00:00.000Z');
+      INSERT INTO aircraft (id, name, seat_capacity) VALUES ('legacy-aircraft', 'Legacy aircraft', 18);
+      INSERT INTO loads (id, aircraft_id, sequence, state) VALUES ('legacy-load', 'legacy-aircraft', 1, 'completed');
+      INSERT INTO assignments (id, load_id, staff_id, block_type, state)
+        VALUES ('legacy-instructor', 'legacy-load', 'legacy-staff', 'instructor', 'completed');
+      INSERT INTO assignments (id, load_id, customer_id, block_type, parent_assignment_id, state)
+        VALUES ('legacy-passenger', 'legacy-load', 'legacy-customer', 'tandem_passenger', 'legacy-instructor', 'completed');
+      INSERT INTO jump_completions (id, assignment_id, load_id, customer_id, instructor_id, passenger_weight_lb, completed_at)
+        VALUES ('legacy-jump', 'legacy-passenger', 'legacy-load', 'legacy-customer', 'legacy-staff', 167, '2026-12-05T17:30:00.000Z');
+    `)
+    migrate(legacy)
+    migrate(legacy)
+    expect(legacy.prepare('SELECT id, block_type, passenger_weight_lb, completed_at FROM jump_completions').all()).toEqual([
+      { id: 'legacy-jump', block_type: 'tandem_passenger', passenger_weight_lb: 167, completed_at: '2026-12-05T17:30:00.000Z' },
+    ])
+    expect(legacy.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+  } finally {
+    legacy.close()
+  }
 })

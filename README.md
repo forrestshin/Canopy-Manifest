@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Phase 2 customers and check-in. See [Status and limitations](#status-and-limitations).
+> **Status:** Phase 3 manifest core. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -39,7 +39,7 @@ Use Node.js 24 or newer and npm. Run these commands from the repository root.
 ```bash
 npm install            # install dependencies
 npm run db:migrate     # create or update the SQLite database
-npm run db:seed        # add the fictional account, staff, packages, and bookings
+npm run db:seed        # add the fictional account, staff, packages, bookings, and loads
 npm run dev            # start the app with rebuilds for development
 npm run build          # production build
 npm start              # run the built hub (API and frontend)
@@ -58,8 +58,15 @@ Sign in with username `dzm` and password `Canopy-Demo-18!`. Use this account wit
 
 1. Open **Today** for expected arrivals, incomplete check-ins, and eligible customers waiting for a load.
 2. Open **Customers** to search by name or scheduled Denver date. Choose **New booking** and select **Phone reservation** or **Walk-in**. Walk-ins are marked arrived when created.
-3. Open a booking, complete the check-in checklist, and save it. Once all four steps are complete, the customer's block appears in the read-only tray in each open session.
+3. Open a booking, complete the check-in checklist, and save it. Once all four steps are complete, the customer's block appears in the unassigned tray in each open session.
 4. Use **Edit booking** to update details or change the scheduled arrival time. Use **Cancel booking** to cancel it and review both events under **Booking history**.
+
+### Try the manifest
+
+1. Open **Manifest** and choose **Create load** after setting the planned Denver time.
+2. Drag an instructor from the tray into the load, then drag a tandem passenger into the instructor’s open slot. For keyboard use, activate **Pick** on a block and choose a destination slot. You can also open an empty slot and search for a person by name.
+3. Use **Edit time** or the order controls on an editable load. Use the next state selector to board the load, delay it with a reason, cancel it, or advance it through the normal progression.
+4. Use **Remove** or drag a block back to the tray while the load is editable. An instructor and their tandem passenger move or leave together.
 
 ## Project structure
 
@@ -85,8 +92,8 @@ canopy/
 
 ## Status and limitations
 
-- Phase 2 includes bookings, check-in, Today, and a read-only tray. Assignment controls, the manifest board, workload, and admin arrive in later phases.
-- The weather indicator displays the hub’s current state. Managing the hold arrives in Phase 5.
+- Phase 3 includes the manifest board, assignment controls, load progression, and completion records. Ranked suggestions, workload, and restriction flags arrive in Phase 4.
+- The weather indicator displays the hub’s current state. Managing the hold and enforcing it on load transitions arrive in Phase 5.
 - Build 1 has a single role: the DZM. Other roles are modeled in the data but have no screens yet.
 - Customer records include contact, scheduling, package, and check-in details. There are no payment records, waiver text, or signatures.
 - If a browser cannot reach the hub, the app shows stale data with a clear banner and disables all edits.

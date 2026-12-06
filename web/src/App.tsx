@@ -4,13 +4,15 @@ import { useHub } from './useHub.js'
 import { denverDay } from '../../shared/src/denver-time.js'
 import { BookingDetail, Customers, NewBooking } from './Customers.js'
 import { Today, UnassignedTray } from './Operations.js'
+import { Manifest } from './Manifest.js'
+import { useManifestInteraction } from './manifest-interaction.js'
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: hubTimeZone, dateStyle: 'long' })
 const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: hubTimeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   second: '2-digit', timeZoneName: 'short',
 })
-const futureSections = ['Manifest', 'Workload', 'Admin']
+const futureSections = ['Workload', 'Admin']
 
 export function App() {
   const { snapshot, connected, stale, revision, invalidate } = useHub()
@@ -20,9 +22,11 @@ export function App() {
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
+  const isManifest = path === 'manifest'
   const isCustomers = path === 'customers' || path.startsWith('customers/')
   const customerId = path.startsWith('customers/') ? path.slice('customers/'.length) : ''
   const live = { connected, revision: `${revision}:${snapshot ? denverDay(snapshot.asOf) : ''}`, refresh: invalidate }
+  const manifest = useManifestInteraction(live, isManifest)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
   const hold = snapshot?.weatherHold
@@ -69,8 +73,9 @@ export function App() {
           </div>
           <nav aria-label="Main navigation">
             <ul className="main-nav">
-              <li><a href="#today" aria-current={!isCustomers ? 'page' : undefined}>Today</a></li>
+              <li><a href="#today" aria-current={!isCustomers && !isManifest ? 'page' : undefined}>Today</a></li>
               <li><a href="#customers" aria-current={isCustomers ? 'page' : undefined}>Customers</a></li>
+              <li><a href="#manifest" aria-current={isManifest ? 'page' : undefined}>Manifest</a></li>
               {futureSections.map(name => <li key={name} className="coming-later">{name} <span>· Coming later</span></li>)}
             </ul>
           </nav>
@@ -87,9 +92,10 @@ export function App() {
           </div>
         </div>
       </header>
-      <UnassignedTray live={live} />
+      <UnassignedTray live={live} manifest={isManifest ? manifest : undefined} />
       <main className="screen-width main-content">
-        {customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
+        {isManifest ? <Manifest live={live} action={manifest} now={date.toISOString()} />
+          : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
           : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />
           : isCustomers ? <Customers live={live} />
           : <Today live={live} />}

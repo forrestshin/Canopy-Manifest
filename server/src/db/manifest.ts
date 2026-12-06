@@ -1,0 +1,176 @@
+import { randomUUID } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import type { TrayPerson } from '../../../shared/src/customers.js'
+import type { BlockType, ManifestAssignment, ManifestLoad, ManifestView, LoadState } from '../../../shared/src/manifest.js'
+import { customerStore } from './customers.js'
+
+interface AssignmentRow {
+  id: string
+  loadId: string
+  personId: string
+  customerId: string | null
+  staffId: string | null
+  parentId: string | null
+  blockType: BlockType
+  state: ManifestAssignment['state']
+  version: number
+  name: string
+  recordedWeight: number | null
+}
+
+type LoadRow = Omit<ManifestLoad, 'assignments'>
+
+const selectLoads = `
+  SELECT l.id, l.aircraft_id AS aircraftId, l.sequence, l.state, l.planned_at AS plannedAt,
+    l.delay_reason AS delayReason, l.version, a.seat_capacity AS capacity
+  FROM loads l JOIN aircraft a ON a.id = l.aircraft_id
+`
+const selectAssignments = `
+  SELECT b.id, b.load_id AS loadId, b.person_id AS personId, b.staff_id AS staffId,
+    b.customer_id AS customerId, b.parent_assignment_id AS parentId, b.block_type AS blockType,
+    b.state, b.version, COALESCE(s.name, c.name) AS name, j.passenger_weight_lb AS recordedWeight
+  FROM assignments b LEFT JOIN staff s ON s.id = b.staff_id LEFT JOIN customers c ON c.id = b.customer_id
+  LEFT JOIN jump_completions j ON j.assignment_id = b.id
+`
+
+export type AssignmentInput = Pick<AssignmentRow, 'customerId' | 'staffId' | 'parentId' | 'blockType'>
+
+const transitionStamp = {
+  created: null, boarding: 'boarding_at', airborne: 'airborne_at', landed: 'landed_at', completed: 'completed_at',
+  delayed: 'delayed_at', canceled: 'canceled_at',
+} satisfies Record<LoadState, string | null>
+
+export function manifestStore(db: DatabaseSync) {
+  const customers = customerStore(db)
+
+  function load(id: string) {
+    return db.prepare(`${selectLoads} WHERE l.id = ?`).get(id) as LoadRow | undefined
+  }
+  function assignments(loadId: string) {
+    return db.prepare(`${selectAssignments} WHERE b.load_id = ? AND b.state <> 'canceled' ORDER BY b.rowid`)
+      .all(loadId) as unknown as AssignmentRow[]
+  }
+  function versionLoad(id: string, now: string) {
+    db.prepare('UPDATE loads SET version = version + 1, updated_at = ? WHERE id = ?').run(now, id)
+  }
+
+  return {
+    load,
+    assignments,
+    customers,
+    aircraft() {
+      return db.prepare('SELECT id, name FROM aircraft ORDER BY name, id').all() as unknown as ManifestView['aircraft']
+    },
+    duration() {
+      return db.prepare("SELECT load_duration_minutes AS minutes, version FROM settings WHERE id = 'default'")
+        .get() as ManifestView['duration'] | undefined
+    },
+    candidates(blockType: BlockType): TrayPerson[] {
+      if (blockType !== 'instructor' && blockType !== 'media_flyer') {
+        return customers.tray().filter(person => person.blockType === blockType)
+      }
+      const rows = db.prepare(`
+        SELECT s.id, s.name FROM staff s
+        WHERE s.availability = 'available'
+          AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.person_id = s.id AND a.state = 'active')
+          AND CASE WHEN ? = 'instructor'
+            THEN EXISTS (SELECT 1 FROM staff_roles r WHERE r.staff_id = s.id AND r.role = 'instructor')
+            ELSE s.is_media_flyer END
+      `).all(blockType) as unknown as { id: string; name: string }[]
+      return rows.map(row => ({ ...row, blockType, source: 'staff', weightLb: null, overweight: false }))
+    },
+    view(): ManifestLoad[] {
+      const loads = db.prepare(`${selectLoads} ORDER BY l.sequence, l.id`).all() as unknown as LoadRow[]
+      return loads.map(row => ({
+        ...row,
+        assignments: assignments(row.id).map(block => {
+          const customer = block.customerId ? customers.get(block.customerId) : null
+          return {
+            id: block.id, personId: block.personId, parentId: block.parentId, version: block.version,
+            name: block.name, state: block.state, blockType: block.blockType, source: block.staffId ? 'staff' : 'customer',
+            weightLb: block.state === 'completed' && customer ? block.recordedWeight : customer?.weightLb ?? null,
+            overweight: block.state === 'completed' && customer
+              ? block.recordedWeight !== null && block.recordedWeight > customer.overweightLimitLb
+              : customer?.overweight ?? false,
+            missingPrerequisites: block.state === 'active' ? customer?.missingPrerequisites ?? [] : [],
+          }
+        }),
+      }))
+    },
+    create(aircraftId: string, plannedAt: string, now: string) {
+      const id = randomUUID()
+      db.prepare(`
+        INSERT INTO loads (id, aircraft_id, sequence, planned_at, created_at, updated_at)
+        SELECT ?, ?, COALESCE(MAX(sequence), 0) + 1, ?, ?, ? FROM loads WHERE aircraft_id = ?
+      `).run(id, aircraftId, plannedAt, now, now, aircraftId)
+      return load(id)!
+    },
+    plan(id: string, plannedAt: string, now: string) {
+      db.prepare('UPDATE loads SET planned_at = ?, version = version + 1, updated_at = ? WHERE id = ?').run(plannedAt, now, id)
+    },
+    sequence(id: string, sequence: number, now: string) {
+      db.prepare('UPDATE loads SET sequence = ?, version = version + 1, updated_at = ? WHERE id = ?').run(sequence, now, id)
+    },
+    setDuration(minutes: number, now: string) {
+      db.prepare("UPDATE settings SET load_duration_minutes = ?, version = version + 1, updated_at = ? WHERE id = 'default'").run(minutes, now)
+    },
+    transition(id: string, state: LoadState, reason: string | null, now: string) {
+      const stamp = transitionStamp[state]
+      db.prepare(`
+        UPDATE loads SET state = ?, delay_reason = ?, updated_at = ?, version = version + 1
+        ${stamp ? `, ${stamp} = ?` : ''} WHERE id = ?
+      `).run(state, reason, now, ...(stamp ? [now] : []), id)
+    },
+    assignment(id: string) {
+      return db.prepare(`${selectAssignments} WHERE b.id = ?`).get(id) as AssignmentRow | undefined
+    },
+    activeFor(personId: string) {
+      return db.prepare("SELECT id FROM assignments WHERE person_id = ? AND state = 'active'").get(personId)
+    },
+    staff(id: string) {
+      return db.prepare(`
+        SELECT availability, is_media_flyer AS media,
+          EXISTS (SELECT 1 FROM staff_roles WHERE staff_id = staff.id AND role = 'instructor') AS instructor
+        FROM staff WHERE id = ?
+      `).get(id)
+    },
+    instructorSchedules(id: string, exceptLoad: string, movingFrom: string | null) {
+      return db.prepare(`
+        SELECT l.sequence, l.planned_at AS plannedAt FROM assignments b JOIN loads l ON l.id = b.load_id
+        WHERE b.person_id = ? AND b.block_type = 'instructor' AND b.state <> 'canceled'
+          AND l.id <> ? AND l.id IS NOT ? AND l.state <> 'canceled' AND l.planned_at IS NOT NULL
+      `).all(id, exceptLoad, movingFrom) as unknown as Pick<LoadRow, 'sequence' | 'plannedAt'>[]
+    },
+    add(loadId: string, input: AssignmentInput, now: string) {
+      const id = randomUUID()
+      db.prepare(`
+        INSERT INTO assignments (id, load_id, staff_id, customer_id, block_type, parent_assignment_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, loadId, input.staffId, input.customerId, input.blockType, input.parentId, now, now)
+      return id
+    },
+    closeAssignment(id: string, state: 'canceled' | 'completed', now: string) {
+      db.prepare('UPDATE assignments SET state = ?, version = version + 1, updated_at = ? WHERE id = ?').run(state, now, id)
+    },
+    versionLoad,
+    complete(loadId: string, now: string) {
+      const members = assignments(loadId).filter(block => block.state === 'active')
+      const insert = db.prepare(`
+        INSERT INTO jump_completions (id, assignment_id, load_id, customer_id, block_type, instructor_id,
+          passenger_weight_lb, completed_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(assignment_id) DO NOTHING
+      `)
+      for (const member of members) {
+        const parent = members.find(candidate => candidate.id === member.parentId)
+        const passenger = members.find(candidate => candidate.parentId === member.id)
+        const customerId = member.customerId ?? passenger?.customerId
+        const weight = customerId ? customers.get(customerId)?.weightLb ?? null : null
+        insert.run(randomUUID(), member.id, loadId, member.customerId, member.blockType,
+          parent?.staffId ?? (member.blockType === 'instructor' ? member.staffId : null), weight, now, now, now)
+        db.prepare("UPDATE assignments SET state = 'completed', version = version + 1, updated_at = ? WHERE id = ?").run(now, member.id)
+      }
+      return members
+    },
+  }
+}

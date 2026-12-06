@@ -1,0 +1,289 @@
+import type { DatabaseSync } from 'node:sqlite'
+import type { FastifyInstance, HTTPMethods } from 'fastify'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { BlockType, LoadState, ManifestLoad, ManifestView } from '../../shared/src/manifest.js'
+import { createHub } from '../src/api/app.js'
+import { openDatabase } from '../src/db/connection.js'
+import { migrate } from '../src/db/migrations.js'
+import { ManifestError } from '../src/domain/manifest.js'
+import { demoCredentials } from '../src/seed/demo.js'
+import { seed } from '../src/seed/seed.js'
+
+const root = '/api/manifest'
+let db: DatabaseSync
+let app: FastifyInstance
+let cookies: { canopy_session: string }
+let blockBoarding: boolean
+
+beforeEach(async () => {
+  db = openDatabase(':memory:')
+  migrate(db)
+  await seed(db, false)
+  blockBoarding = false
+  app = (await createHub(db, false, [(_load, next) => {
+    if (blockBoarding && next === 'boarding') throw new ManifestError(409, 'TEST_GUARD', 'Boarding stopped by test guard.')
+  }])).app
+  const auth = await app.inject({ method: 'POST', url: '/login', payload: demoCredentials })
+  expect(auth.statusCode).toBe(303)
+  cookies = { canopy_session: auth.cookies[0].value }
+})
+
+afterEach(async () => {
+  await app?.close()
+  db?.close()
+})
+
+function request(method: HTTPMethods, url: string, payload?: object) {
+  return app.inject({ method, url: root + url, cookies, payload })
+}
+
+async function create(time = '10:00') {
+  const response = await request('POST', '/loads', { aircraftId: 'demo-aircraft', plannedLocal: `2026-12-05T${time}` })
+  expect(response.statusCode).toBe(201)
+  return response.json<ManifestLoad>()
+}
+
+async function board() {
+  return (await request('GET', '')).json<ManifestView>()
+}
+
+async function view(id: string) {
+  return (await board()).loads.find(load => load.id === id)!
+}
+
+async function assign(load: ManifestLoad, personId: string, blockType: BlockType, parentId: string | null = null) {
+  return request('POST', `/loads/${load.id}/assignments`, { version: load.version, personId, blockType, parentId })
+}
+
+async function add(load: ManifestLoad, personId: string, blockType: BlockType, parentId: string | null = null) {
+  const response = await assign(await view(load.id), personId, blockType, parentId)
+  expect(response.statusCode, response.body).toBe(201)
+  return response.json<{ id: string }>().id
+}
+
+function transition(load: ManifestLoad, state: LoadState, reason?: string) {
+  return request('POST', `/loads/${load.id}/transition`, { version: load.version, state, ...(reason === undefined ? {} : { reason }) })
+}
+
+async function advance(load: ManifestLoad, states: LoadState[]) {
+  for (const state of states) {
+    const result = await transition(await view(load.id), state, state === 'delayed' ? 'Timing adjustment' : undefined)
+    expect(result.statusCode, result.body).toBe(200)
+  }
+  return view(load.id)
+}
+
+async function tray() {
+  const response = await app.inject({ url: '/api/tray', cookies })
+  return response.json().people.map((person: { id: string }) => person.id)
+}
+
+it('requires a DZM session on every manifest route', async () => {
+  const routes: [HTTPMethods, string][] = [
+    ['GET', ''], ['POST', '/loads'], ['PATCH', '/duration'], ['PATCH', '/loads/x/plan'],
+    ['POST', '/loads/x/reorder'], ['POST', '/loads/x/transition'], ['GET', '/loads/x/candidates?blockType=instructor'],
+    ['POST', '/loads/x/assignments'], ['POST', '/assignments/x/remove'], ['POST', '/assignments/x/move'],
+  ]
+  for (const [method, url] of routes) expect((await app.inject({ method, url: root + url })).statusCode).toBe(401)
+  db.exec(`
+    INSERT INTO staff_roles (id, staff_id, role) VALUES ('pilot-test', 'demo-dzm', 'pilot');
+    UPDATE accounts SET role = 'pilot' WHERE id = 'demo-account';
+  `)
+  for (const [method, url] of routes) expect((await request(method, url)).statusCode).toBe(403)
+})
+
+it('permits exactly 18 seats and declines the 19th without changing the load', async () => {
+  const load = await create()
+  const insert = db.prepare(`
+    INSERT INTO customers (id, name, phone, jump_type, booking_type, scheduled_at,
+      weight_lb, weighed_at, arrival_status, waiver_signed, payment_status)
+    VALUES (?, 'Demo AFF', '303-555-0189', 'aff', 'walk_in', '2026-12-05T16:00:00.000Z',
+      150, '2026-12-05T16:00:00.000Z', 'arrived', 1, 'paid')
+  `)
+  for (let index = 1; index <= 19; index += 1) insert.run(`capacity-${index}`)
+  for (let index = 1; index <= 18; index += 1) await add(load, `capacity-${index}`, 'aff')
+  const full = await view(load.id)
+  expect(full.assignments).toHaveLength(18)
+  const rejected = await assign(full, 'capacity-19', 'aff')
+  expect(rejected.statusCode).toBe(409)
+  expect(rejected.json()).toMatchObject({ code: 'LOAD_FULL', message: expect.stringContaining('18-seat') })
+  expect(await view(load.id)).toEqual(full)
+})
+
+it('enforces correct block types, a same-load instructor parent, and one tandem child', async () => {
+  const first = await create()
+  const second = await create('11:00')
+  const instructor = await add(first, 'demo-instructor-1', 'instructor')
+  const attempts = [
+    [first, 'demo-customer-2', 'tandem_passenger', null, 'INVALID_NESTING'],
+    [second, 'demo-customer-2', 'tandem_passenger', instructor, 'INVALID_NESTING'],
+    [first, 'demo-customer-4', 'tandem_passenger', instructor, 'WRONG_BLOCK_TYPE'],
+    [first, 'demo-customer-5', 'fun_jumper', null, 'WRONG_BLOCK_TYPE'],
+    [first, 'demo-customer-2', 'aff', null, 'WRONG_BLOCK_TYPE'],
+    [first, 'demo-instructor-2', 'media_flyer', null, 'WRONG_BLOCK_TYPE'],
+    [first, 'demo-media-1', 'media_flyer', instructor, 'INVALID_NESTING'],
+  ] as const
+  for (const [load, person, type, parent, code] of attempts) {
+    const result = await assign(await view(load.id), person, type, parent)
+    expect(result.statusCode).toBe(409)
+    expect(result.json().code).toBe(code)
+  }
+  await add(first, 'demo-customer-2', 'tandem_passenger', instructor)
+  const extra = await assign(await view(first.id), 'demo-customer-3', 'tandem_passenger', instructor)
+  expect(extra.json().code).toBe('TANDEM_SLOT_TAKEN')
+})
+
+it('rechecks tray eligibility and staff availability inside the assignment transaction', async () => {
+  const load = await create()
+  expect(await tray()).toContain('demo-customer-5')
+  expect(await tray()).toContain('demo-instructor-1')
+  db.exec(`
+    UPDATE customers SET waiver_signed = 0 WHERE id = 'demo-customer-5';
+    UPDATE staff SET availability = 'on_break' WHERE id = 'demo-instructor-1';
+  `)
+  const customer = await assign(load, 'demo-customer-5', 'aff')
+  expect(customer.json()).toMatchObject({ code: 'CUSTOMER_NOT_READY', message: expect.stringContaining('Signed waiver') })
+  const staff = await assign(load, 'demo-instructor-1', 'instructor')
+  expect(staff.json().code).toBe('STAFF_UNAVAILABLE')
+  expect((await view(load.id)).assignments).toEqual([])
+})
+
+it('rejects a duplicate active person and stale load versions', async () => {
+  const first = await create()
+  const second = await create('11:00')
+  await add(first, 'demo-instructor-1', 'instructor')
+  expect((await assign(second, 'demo-instructor-1', 'instructor')).json().code).toBe('PERSON_ALREADY_ASSIGNED')
+  const stale = await assign(first, 'demo-media-1', 'media_flyer')
+  expect(stale.statusCode).toBe(409)
+  expect(stale.json()).toMatchObject({ code: 'VERSION_CONFLICT', message: expect.stringContaining('Refresh') })
+  expect((await view(first.id)).assignments).toHaveLength(1)
+})
+
+it('checks completed schedule windows and validates planned time and duration changes', async () => {
+  const first = await create('10:00')
+  const overlap = await create('10:29')
+  const adjacent = await create('10:30')
+  await add(first, 'demo-instructor-1', 'instructor')
+  await advance(first, ['boarding', 'airborne', 'landed', 'completed'])
+  const rejected = await assign(overlap, 'demo-instructor-1', 'instructor')
+  expect(rejected.json()).toMatchObject({ code: 'INSTRUCTOR_OVERLAP', message: expect.stringContaining('30-minute') })
+  await add(adjacent, 'demo-instructor-1', 'instructor')
+  const current = await view(adjacent.id)
+  const badPlan = await request('PATCH', `/loads/${adjacent.id}/plan`, { plannedLocal: '2026-12-05T10:15', version: current.version })
+  expect(badPlan.json().code).toBe('INSTRUCTOR_OVERLAP')
+  const setting = (await board()).duration!
+  expect((await request('PATCH', '/duration', { minutes: 31, version: setting.version })).json().code).toBe('INSTRUCTOR_OVERLAP')
+  expect((await request('PATCH', '/duration', { minutes: 29, version: setting.version })).statusCode).toBe(200)
+})
+
+it('moves an instructor and nested passenger atomically and removes both to the tray', async () => {
+  const first = await create()
+  const second = await create('10:15')
+  const instructor = await add(first, 'demo-instructor-1', 'instructor')
+  const passenger = await add(first, 'demo-customer-2', 'tandem_passenger', instructor)
+  const before = await view(first.id)
+  const original = before.assignments.find(block => block.id === instructor)!
+  const move = { assignmentVersion: original.version, fromVersion: before.version, targetVersion: second.version, targetId: second.id, parentId: null }
+  db.prepare('UPDATE aircraft SET seat_capacity = 1 WHERE id = ?').run('demo-aircraft')
+  expect((await request('POST', `/assignments/${instructor}/move`, move)).json().code).toBe('LOAD_FULL')
+  expect((await view(first.id)).assignments).toHaveLength(2)
+  expect((await view(second.id)).assignments).toHaveLength(0)
+  db.prepare('UPDATE aircraft SET seat_capacity = 18 WHERE id = ?').run('demo-aircraft')
+  expect((await request('POST', `/assignments/${instructor}/move`, move)).statusCode).toBe(200)
+  expect((await view(first.id)).assignments).toEqual([])
+  const moved = await view(second.id)
+  const current = moved.assignments.find(block => block.blockType === 'instructor')!
+  expect(moved.assignments.find(block => block.blockType === 'tandem_passenger')?.parentId).toBe(current.id)
+  const audit = db.prepare("SELECT before_summary, after_summary FROM audit_events WHERE action = 'assignment_moved' AND entity_id = ?").get(passenger)!
+  expect(JSON.parse(String(audit.before_summary)).loadId).toBe(first.id)
+  expect(JSON.parse(String(audit.after_summary)).loadId).toBe(second.id)
+  expect(await tray()).not.toContain('demo-customer-2')
+  const remove = await request('POST', `/assignments/${current.id}/remove`, {
+    assignmentVersion: current.version, loadVersion: moved.version,
+  })
+  expect(remove.statusCode).toBe(200)
+  expect((await view(second.id)).assignments).toEqual([])
+  expect(await tray()).toEqual(expect.arrayContaining(['demo-instructor-1', 'demo-customer-2']))
+})
+
+it('reorders and updates a planned time with version checks', async () => {
+  const first = await create()
+  const second = await create('11:00')
+  const reordered = await request('POST', `/loads/${second.id}/reorder`, { version: second.version, otherId: first.id, otherVersion: first.version })
+  expect(reordered.statusCode).toBe(200)
+  expect((await board()).loads.map(load => load.id)).toEqual([second.id, first.id])
+  const stale = await request('PATCH', `/loads/${first.id}/plan`, { plannedLocal: '2026-12-05T13:00', version: first.version })
+  expect(stale.json().code).toBe('VERSION_CONFLICT')
+  const latest = await view(first.id)
+  const planned = await request('PATCH', `/loads/${first.id}/plan`, { plannedLocal: '2026-12-05T13:00', version: latest.version })
+  expect(planned.json().plannedAt).toBe('2026-12-05T20:00:00.000Z')
+})
+
+it('cancels an editable load and returns all active people to the tray with audit events', async () => {
+  const load = await create()
+  const parent = await add(load, 'demo-instructor-1', 'instructor')
+  await add(load, 'demo-customer-2', 'tandem_passenger', parent)
+  await add(load, 'demo-media-1', 'media_flyer')
+  const canceled = await advance(load, ['delayed', 'canceled'])
+  expect(canceled.assignments).toEqual([])
+  expect(await tray()).toEqual(expect.arrayContaining(['demo-instructor-1', 'demo-customer-2', 'demo-media-1']))
+  expect(db.prepare("SELECT count(*) AS n FROM audit_events WHERE action = 'assignment_removed'").get()?.n).toBe(3)
+  expect((await transition(canceled, 'created')).json().code).toBe('INVALID_TRANSITION')
+})
+
+it('enforces every edge of the transition graph plus delays and registered guards', async () => {
+  const expected: Record<LoadState, LoadState[]> = {
+    created: ['boarding', 'delayed', 'canceled'], boarding: ['airborne', 'delayed', 'canceled'],
+    airborne: ['landed'], landed: ['completed'], completed: [], delayed: ['created', 'boarding', 'canceled'], canceled: [],
+  }
+  for (const state of Object.keys(expected) as LoadState[]) {
+    for (const next of Object.keys(expected) as LoadState[]) {
+      const load = await create()
+      db.prepare('UPDATE loads SET state = ?, delay_reason = ? WHERE id = ?')
+        .run(state, state === 'delayed' ? 'Test delay' : null, load.id)
+      const result = await transition(await view(load.id), next, next === 'delayed' ? 'Timing adjustment' : undefined)
+      expect(result.statusCode, `${state} → ${next}`).toBe(expected[state].includes(next) ? 200 : 409)
+    }
+  }
+  const load = await create()
+  expect((await transition(load, 'delayed', '  ')).json().code).toBe('DELAY_REASON_REQUIRED')
+  blockBoarding = true
+  expect((await transition(load, 'boarding')).json().code).toBe('TEST_GUARD')
+  expect((await view(load.id)).state).toBe('created')
+})
+
+it('locks airborne assignments and snapshots all completions exactly once', async () => {
+  const load = await create()
+  const instructor = await add(load, 'demo-instructor-1', 'instructor')
+  await add(load, 'demo-customer-2', 'tandem_passenger', instructor)
+  await add(load, 'demo-media-1', 'media_flyer')
+  await add(load, 'demo-customer-5', 'aff')
+  const boarded = await advance(load, ['boarding', 'airborne'])
+  const target = await create('11:30')
+  expect((await assign(boarded, 'demo-media-2', 'media_flyer')).json().code).toBe('LOAD_LOCKED')
+  expect((await request('POST', `/assignments/${instructor}/remove`, {
+    assignmentVersion: 1, loadVersion: boarded.version,
+  })).json().code).toBe('LOAD_LOCKED')
+  expect((await request('POST', `/assignments/${instructor}/move`, {
+    assignmentVersion: 1, fromVersion: boarded.version, targetId: target.id, targetVersion: target.version, parentId: null,
+  })).json().code).toBe('LOAD_LOCKED')
+  const landed = await advance(load, ['landed'])
+  expect((await transition(landed, 'completed')).statusCode).toBe(200)
+  expect((await transition(landed, 'completed')).statusCode).toBe(200)
+  const records = db.prepare('SELECT block_type, passenger_weight_lb, completed_at FROM jump_completions ORDER BY block_type').all()
+  expect(records.map(record => [record.block_type, record.passenger_weight_lb])).toEqual([
+    ['aff', 143], ['instructor', 184], ['media_flyer', null], ['tandem_passenger', 184],
+  ])
+  expect(new Set(records.map(record => record.completed_at)).size).toBe(1)
+  expect(db.prepare("SELECT count(*) AS n FROM audit_events WHERE action = 'assignment_completed'").get()?.n).toBe(4)
+  expect((await view(load.id)).assignments.every(block => block.state === 'completed')).toBe(true)
+})
+
+it('seeds exactly four loads with historical completions without duplicating them', async () => {
+  await seed(db)
+  const first = await board()
+  expect(first.loads.map(load => load.state)).toEqual(['completed', 'completed', 'created', 'boarding'])
+  expect(db.prepare('SELECT count(*) AS n FROM jump_completions').get()?.n).toBe(5)
+  await seed(db)
+  expect(await board()).toEqual(first)
+})

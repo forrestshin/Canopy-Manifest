@@ -72,6 +72,7 @@ All records have an id, created and updated timestamps, and a version number. Mo
 | Aircraft | Name and seat capacity, separate from loads |
 | Load | Aircraft, sequence, state, planned time, delay reason, state timestamps |
 | Assignment | A block on a load: person, block type, optional parent assignment, state |
+| Jump completion | One row per completed assignment, including block type, completion time, and measured passenger weight when applicable |
 | Flag | Restriction or weight flag on an assignment, with status, who cleared it, and when |
 | Readiness entry | Aircraft, fueling, or instructor item with status, estimated ready time, and actual timestamps |
 | Weather hold | Active state, reason, who set it, and when |
@@ -90,15 +91,15 @@ An assignment has an optional `parent_assignment_id`. A tandem passenger assignm
 - **One tandem passenger per instructor per load.**
 - **Eligibility:** a customer must be arrived, weighed, waiver-signed, and not marked as owing before assignment.
 - **Load states:** created, boarding, airborne, landed, completed, delayed, and canceled. The server enforces the transition graph and records each transition. A delay requires a reason.
-- **Weather hold:** while active, loads cannot move to boarding or airborne.
-- **Open flags:** a load with open flags cannot move to boarding.
+- **Phase 4 transition guard:** open flags will block boarding.
+- **Phase 5 transition guard:** an active weather hold will block boarding and airborne.
 
 ## 6. Concurrency and consistency
 
 - Writes run in SQLite transactions. Use immediate write transactions for assignment changes so conflicting checks cannot interleave.
 - Every mutable record carries a version. A client sends the version it last saw. If it is stale, the server returns a conflict response, and the client refreshes and shows a clear message. There is no silent last-write-wins.
 - The UI marks a change as confirmed only after the server responds with success.
-- Completing a jump is idempotent. A tandem completion is unique by assignment and by load and passenger, so retries and alternate assignment records cannot double-count workload.
+- Completing a jump is idempotent. Completions are unique by assignment and customer completions are unique by load and customer. A retry of a successful completion returns the recorded state.
 
 ## 7. Live updates
 
@@ -209,6 +210,14 @@ docs/                  demo script, backup and restore, roadmap
 | Keep media flyer qualification on staff | Tray classification is independent of login roles. Dual-qualified staff appear once as an instructor. An eligible customer with the same canonical person ID takes precedence |
 | Scope Today to its Denver calendar date and tray to all eligible unassigned customers | Search and Today use the scheduled date. The tray follows check-in and assignment state, including people who are already on site outside their scheduled date |
 | Set the fictional booking date on first seed | Today is populated for a fresh demo. Rerunning seed keeps all existing bookings and their original schedules |
+
+| Phase 3 load graph | Created → boarding, delayed, or canceled. Boarding → airborne, delayed, or canceled. Delayed → created, boarding, or canceled. Airborne → landed. Landed → completed. Completed and canceled are terminal. Delay requires a reason. Transition guards run in the same write transaction |
+| Fictional 30-minute instructor overlap window | The configurable interval starts at each planned time. Adjacent intervals can touch. Completed loads retain their planned instructor windows and canceled loads release theirs |
+| Assignment edits lock at airborne | Created, delayed, and boarding loads allow assignment and time edits. An assignment write checks the expected load version. Moves also check the source load and assignment versions |
+| Move an instructor and their passenger as a group | Close the original assignment records and add replacement records in one transaction. Keeping the old records preserves historical nesting. Removing an instructor or canceling a load closes the affected records, so otherwise eligible people return to the tray |
+| Complete every active assignment in one transaction | Snapshot the measured customer weight where available. Instructor records also carry their tandem passenger’s weight when paired. Future tandem workload aggregation should use tandem passenger records to count each jump once |
+| Native drag and drop with keyboard placement | A keyboard user can use Pick and activate a destination slot or return a picked assignment to the tray. A searchable list of ordinary buttons also supports assignment without dragging |
+| Reorder editable loads on the same aircraft | Swap sequence numbers with version checks on both rows. Planned times are edited separately |
 
 ## 17. Deferred work
 

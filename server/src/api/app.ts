@@ -15,6 +15,9 @@ import { VersionConflict, createChangeWriter } from '../db/changes.js'
 import { authStore, installPermissions, sessionCookie } from './auth.js'
 import { createEventStream } from './events.js'
 import { CustomerRequestError, registerCustomers } from './customers.js'
+import { registerManifest } from './manifest.js'
+import { ManifestError } from '../domain/manifest.js'
+import type { TransitionGuard } from '../domain/manifest.js'
 
 const securityPolicy = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -30,7 +33,7 @@ const loginSchema = {
   },
 } as const
 
-export async function createHub(db: DatabaseSync, serveWeb = true) {
+export async function createHub(db: DatabaseSync, serveWeb = true, transitionGuards: readonly TransitionGuard[] = []) {
   const app = Fastify({ logger: false, bodyLimit: 16 * 1024, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   const auth = authStore(db)
   const events = createEventStream()
@@ -57,7 +60,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true) {
   app.addHook('preClose', async () => events.disconnect())
 
   app.setErrorHandler((error, _request, reply) => {
-    if (error instanceof CustomerRequestError) {
+    if (error instanceof CustomerRequestError || error instanceof ManifestError) {
       return reply.code(error.statusCode).send({ code: error.code, message: error.message })
     }
     if (error instanceof VersionConflict) {
@@ -133,6 +136,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true) {
   })
 
   registerCustomers(app, db, commitChange)
+  registerManifest(app, db, commitChange, transitionGuards)
 
   if (serveWeb) {
     await app.register(staticFiles, {

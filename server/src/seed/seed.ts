@@ -3,8 +3,9 @@ import { hashPassword } from '../api/auth.js'
 import { writeTransaction } from '../db/connection.js'
 import { demoCredentials } from './demo.js'
 import { seedCustomers } from './customers.js'
+import { seedManifest } from './manifest.js'
 
-export async function seed(db: DatabaseSync) {
+export async function seed(db: DatabaseSync, includeManifest = true) {
   const passwordHash = await hashPassword(demoCredentials.password)
   writeTransaction(db, () => {
     const insertStaff = db.prepare(`
@@ -31,7 +32,8 @@ export async function seed(db: DatabaseSync) {
         ('demo-media-1', 'Jules North', 1), ('demo-media-2', 'Sam Mercer', 1)
       ON CONFLICT(id) DO NOTHING
     `)
-    seedCustomers(db, new Date())
+    const clock = new Date()
+    seedCustomers(db, clock)
     db.prepare(`
       INSERT INTO accounts (id, username, password_hash, staff_id, role)
       VALUES ('demo-account', ?, ?, 'demo-dzm', 'dzm') ON CONFLICT(id) DO NOTHING
@@ -42,5 +44,6 @@ export async function seed(db: DatabaseSync) {
       INSERT INTO settings (id) VALUES ('default') ON CONFLICT(id) DO NOTHING;
       INSERT INTO weather_holds (id) VALUES ('current') ON CONFLICT(id) DO NOTHING;
     `)
+    if (includeManifest) seedManifest(db, clock)
   })
 }

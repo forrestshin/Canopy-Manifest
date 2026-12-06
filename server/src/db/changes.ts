@@ -15,13 +15,17 @@ export function requireVersion(current: { version: number }, expectedVersion: nu
   if (current.version !== expectedVersion) throw new VersionConflict(current.version)
 }
 
-interface AuditChange<T> {
+interface AuditEntry {
   action: string
   topic: ChangeTopic
   entityId: string
   before: Summary | null
   after: Summary | null
+}
+
+interface AuditChange<T> extends AuditEntry {
   result: T
+  related?: AuditEntry[]
 }
 
 // Read and version-check inside write. Use allowlisted audit fields in the summaries.
@@ -30,15 +34,18 @@ export function createChangeWriter(db: DatabaseSync, publish: (topic: ChangeTopi
     const change = writeTransaction(db, () => {
       const now = new Date().toISOString()
       const change = write(now)
-      db.prepare(`
+      const insert = db.prepare(`
         INSERT INTO audit_events
           (id, actor_id, occurred_at, action, entity, entity_id, before_summary, after_summary, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(randomUUID(), actorId, now, change.action, change.topic, change.entityId,
-        change.before && JSON.stringify(change.before), change.after && JSON.stringify(change.after), now, now)
+      `)
+      for (const entry of [change, ...(change.related ?? [])]) {
+        insert.run(randomUUID(), actorId, now, entry.action, entry.topic, entry.entityId,
+          entry.before && JSON.stringify(entry.before), entry.after && JSON.stringify(entry.after), now, now)
+      }
       return change
     })
-    publish(change.topic)
+    for (const topic of new Set([change.topic, ...(change.related ?? []).map(entry => entry.topic)])) publish(topic)
     return change.result
   }
 }
