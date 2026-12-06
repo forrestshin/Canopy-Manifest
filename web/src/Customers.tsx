@@ -1,3 +1,4 @@
+import { AnimatedNotice, Button, ButtonLink, Dialog, EmptyMessage, Input, Notice, Select } from '../../shared/src/ui.js'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { bookingTypes, jumpLabels, jumpTypes, paymentStatuses, weightBounds } from '../../shared/src/customers.js'
@@ -34,18 +35,18 @@ export function Customers({ live }: { live: LiveData }) {
     <>
       <div className="page-heading">
         <h1>Customers</h1>
-        {live.connected && <a className="button-link" href="#customers/new">New booking</a>}
+        {live.connected && <ButtonLink icon="add" href="#customers/new">New booking</ButtonLink>}
       </div>
       <section className="hub-card panel">
         <form className="search-form" onSubmit={search} onReset={() => setFilter('')} aria-label="Find customers" autoComplete="off">
-          <label>Search by name<input type="search" name="name" maxLength={120} placeholder="Customer name" /></label>
-          <label>Scheduled date<input type="date" name="date" /></label>
-          <button type="submit" disabled={!live.connected}>Search</button>
-          <button type="reset" className="secondary" disabled={!live.connected}>Clear</button>
+          <label>Search by name<Input type="search" name="name" maxLength={120} placeholder="Customer name" /></label>
+          <label>Scheduled date<Input type="date" name="date" /></label>
+          <Button type="submit" icon="search" disabled={!live.connected}>Search</Button>
+          <Button type="reset" className="secondary" disabled={!live.connected}>Clear</Button>
         </form>
         {(error || !data) && <div className="panel-message"><ResourceMessage error={error} retry={retry} connected={live.connected} /></div>}
         {data && (data.customers.length > 0 ? <CustomerTable customers={data.customers} showDate />
-          : <p className="muted panel-message">No customers match this search.</p>)}
+          : <div className="panel-message"><EmptyMessage>No customers match this search.</EmptyMessage></div>)}
       </section>
     </>
   )
@@ -87,9 +88,9 @@ function useSave(live: LiveData) {
 
 function PaymentField({ value }: { value: PaymentStatus }) {
   const label = useId()
-  return <label><span id={label}>Paid status</span><select name="paymentStatus" defaultValue={value} aria-labelledby={label}>
+  return <label><span id={label}>Paid status</span><Select name="paymentStatus" defaultValue={value} aria-labelledby={label}>
     {paymentStatuses.map(status => <option key={status} value={status}>{paymentLabels[status]}</option>)}
-  </select></label>
+  </Select></label>
 }
 
 function BookingForm({
@@ -116,26 +117,26 @@ function BookingForm({
     void action.save(mutation, onDone)
   }
   return <form className="editor-form" onSubmit={submit} aria-label={customer ? 'Edit booking' : 'New booking'} autoComplete="off">
-    {action.error && <p role="alert" className="notice resource-message">{action.error}</p>}
+    {action.error && <Notice role="alert" tone="error" icon="error">{action.error}</Notice>}
     <fieldset className="form-grid" disabled={!live.connected || action.busy || action.conflict}>
-      {!customer && <label><span id="booking-type-label">Booking type</span><select name="bookingType" defaultValue="reservation" aria-labelledby="booking-type-label">
+      {!customer && <label><span id="booking-type-label">Booking type</span><Select name="bookingType" defaultValue="reservation" aria-labelledby="booking-type-label">
         {bookingTypes.map(type => <option key={type} value={type}>{bookingLabels[type]}</option>)}
-      </select></label>}
-      <label>Name<input name="name" required maxLength={120} defaultValue={customer?.name} /></label>
-      <label>Phone<input name="phone" type="tel" required maxLength={32} defaultValue={customer?.phone} /></label>
-      <label><span id="jump-type-label">Jump type</span><select name="jumpType" defaultValue={customer?.jumpType ?? 'tandem'} aria-labelledby="jump-type-label">
+      </Select></label>}
+      <label>Name<Input name="name" required maxLength={120} defaultValue={customer?.name} /></label>
+      <label>Phone<Input name="phone" type="tel" required maxLength={32} defaultValue={customer?.phone} /></label>
+      <label><span id="jump-type-label">Jump type</span><Select name="jumpType" defaultValue={customer?.jumpType ?? 'tandem'} aria-labelledby="jump-type-label">
         {jumpTypes.map(jump => <option key={jump} value={jump}>{jumpLabels[jump]}</option>)}
-      </select></label>
-      <label>Scheduled arrival (Denver time)<input name="scheduledLocal" type="datetime-local" required
+      </Select></label>
+      <label>Scheduled arrival (Denver time)<Input name="scheduledLocal" type="datetime-local" required
         defaultValue={customer ? denverLocal(customer.scheduledAt) : defaultTime} /></label>
-      <label><span id="package-label">Package</span><select name="packageId" required defaultValue={customer?.packageId ?? ''} aria-labelledby="package-label">
+      <label><span id="package-label">Package</span><Select name="packageId" required defaultValue={customer?.packageId ?? ''} aria-labelledby="package-label">
         <option value="" disabled>Choose a package</option>
         {packages.map(item => <option key={item.id} value={item.id}>{item.name} · {price(item.priceCents)}</option>)}
-      </select></label>
+      </Select></label>
       <PaymentField value={customer?.paymentStatus ?? 'owes'} />
-      <div className="form-actions"><button type="submit">{action.busy ? 'Saving…' : customer ? 'Save booking' : 'Create booking'}</button></div>
+      <div className="form-actions"><Button type="submit">{action.busy ? 'Saving…' : customer ? 'Save booking' : 'Create booking'}</Button></div>
     </fieldset>
-    {onClose && <button type="button" className="secondary" onClick={onClose} disabled={action.busy}>Close editor</button>}
+    {onClose && <Button type="button" className="secondary" onClick={onClose} disabled={action.busy}>Close editor</Button>}
   </form>
 }
 
@@ -165,16 +166,16 @@ function CheckInForm({ customer, live, onDone }: { customer: Customer; live: Liv
     }, onDone)
   }
   return <form className="editor-form" onSubmit={submit} aria-label="Check-in checklist">
-    {action.error && <p role="alert" className="notice resource-message">{action.error}</p>}
+    {action.error && <Notice role="alert" tone="error" icon="error">{action.error}</Notice>}
     <fieldset className="form-grid" disabled={!live.connected || action.busy || action.conflict}>
-      <label className="check-field"><input type="checkbox" name="arrived" defaultChecked={customer.arrivalStatus === 'arrived'} /> Arrived</label>
-      <label className="check-field"><input type="checkbox" name="waiver" defaultChecked={customer.waiverSigned} /> Waiver signed</label>
-      <label><span id="weight-label">Measured weight (lb)</span><input type="number" name="weight" min={weightBounds.min} max={weightBounds.max} step={1}
+      <label className="check-field"><Input type="checkbox" name="arrived" defaultChecked={customer.arrivalStatus === 'arrived'} /> Arrived</label>
+      <label className="check-field"><Input type="checkbox" name="waiver" defaultChecked={customer.waiverSigned} /> Waiver signed</label>
+      <label><span id="weight-label">Measured weight (lb)</span><Input type="number" name="weight" min={weightBounds.min} max={weightBounds.max} step={1}
         defaultValue={customer.weightLb ?? ''} aria-labelledby="weight-label" aria-describedby="measured-at" />
         <span className="muted" id="measured-at">{customer.weighedAt ? `Recorded ${appointmentFormat.format(new Date(customer.weighedAt))}` : 'No measurement recorded'}</span>
       </label>
       <PaymentField value={customer.paymentStatus} />
-      <div className="form-actions"><button type="submit">{action.busy ? 'Saving…' : 'Save check-in'}</button></div>
+      <div className="form-actions"><Button type="submit">{action.busy ? 'Saving…' : 'Save check-in'}</Button></div>
     </fieldset>
   </form>
 }
@@ -197,7 +198,7 @@ function AuditItems({ before, after }: { before: ScheduleSummary | null; after: 
 function History({ history }: { history: CustomerDetail['history'] }) {
   return <section className="hub-card editor-panel" aria-labelledby="history-title">
     <h2 id="history-title">Booking history</h2>
-    {!history.length && <p className="muted">No recorded changes yet.</p>}
+    {!history.length && <EmptyMessage>No recorded changes yet.</EmptyMessage>}
     <ol className="history-list">
       {history.map(event => <li key={event.id}>
         <strong>{historyLabels[event.action]}</strong>
@@ -212,16 +213,17 @@ function CancelBooking({ customer, live, onDone, onClose }: {
   customer: Customer; live: LiveData; onDone: (customer: Customer) => void; onClose: () => void
 }) {
   const action = useSave(live)
-  return <div className="cancel-panel">
+  return <Dialog title="Cancel booking" busy={action.busy} onDismiss={onClose}>
+    <div className="cancel-panel">
     <p>Cancel this booking? Its details and history will remain available.</p>
-    {action.error && <p role="alert" className="notice resource-message">{action.error}</p>}
+    {action.error && <Notice role="alert" tone="error" icon="error">{action.error}</Notice>}
     <div className="form-actions">
-      <button type="button" className="danger" disabled={!live.connected || action.busy || action.conflict}
+      <Button type="button" className="danger" disabled={!live.connected || action.busy || action.conflict}
         onClick={() => void action.save({ method: 'POST', path: `/api/customers/${customer.id}/cancel`,
-          data: { version: customer.version } }, onDone)}>Confirm cancellation</button>
-      <button type="button" className="secondary" onClick={onClose} disabled={action.busy}>Keep booking</button>
+          data: { version: customer.version } }, onDone)}>Confirm cancellation</Button>
+      <Button type="button" className="secondary" data-initial-focus onClick={onClose} disabled={action.busy}>Keep booking</Button>
     </div>
-  </div>
+  </div></Dialog>
 }
 
 export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
@@ -256,12 +258,12 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
     <div className="page-heading">
       <div><a className="text-link" href="#customers">Customers</a><h1>{customer.name}</h1></div>
       {customer.arrivalStatus !== 'canceled' && <div className="form-actions">
-        <button className="secondary" type="button" disabled={!live.connected || mode !== 'check-in'} onClick={() => openEditor('booking')}>Edit booking</button>
-        <button className="secondary" type="button" disabled={!live.connected || mode !== 'check-in' || customer.hasActiveAssignment}
-          onClick={() => openEditor('cancel')}>Cancel booking</button>
+        <Button className="secondary" type="button" disabled={!live.connected || mode !== 'check-in'} onClick={() => openEditor('booking')}>Edit booking</Button>
+        <Button className="secondary" type="button" disabled={!live.connected || mode !== 'check-in' || customer.hasActiveAssignment}
+          onClick={() => openEditor('cancel')}>Cancel booking</Button>
       </div>}
     </div>
-    {message && <p className="save-message" role="status"><span aria-hidden="true">✓</span> {message}</p>}
+    <AnimatedNotice show={Boolean(message)} tone="success" icon="check_circle" role="status">{message}</AnimatedNotice>
     {error && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     <div className="detail-grid">
       <div className="detail-column">
@@ -285,7 +287,7 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
           {mode === 'cancel' && draftStart && customer.arrivalStatus !== 'canceled' && <CancelBooking customer={draftStart} live={live} onDone={value => done(value, 'Booking canceled.')}
             onClose={() => setMode('check-in')} />}
         </section>
-        {mode === 'booking' && draftStart && customer.arrivalStatus !== 'canceled' && <section className="hub-card editor-panel">
+        {mode === 'booking' && draftStart && customer.arrivalStatus !== 'canceled' && <section className="hub-card editor-panel panel-enter">
           <h2>Edit or reschedule booking</h2>
           {packages.data ? <BookingForm live={live} packages={packages.data.packages} customer={draftStart} defaultTime=""
             onDone={value => done(value, value.scheduledAt === draftStart.scheduledAt ? 'Booking saved.' : 'Booking rescheduled.')}
@@ -298,9 +300,9 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
             <CheckInForm key={checkInStart ? checkInKey + ':' + checkInStart.version : checkInKey + ':' + customer.version}
               customer={checkInStart ?? customer} live={live} onDone={value => done(value, 'Check-in saved.')} />
           </div>
-          {checkInStart && customer.version !== checkInStart.version && <div className="notice resource-message">
-            This booking changed on the hub. <button type="button" className="secondary" onClick={() => { setCheckInStart(null); setCheckInKey(key => key + 1) }}>Load latest checklist</button>
-          </div>}
+          {checkInStart && customer.version !== checkInStart.version && <Notice icon="info">
+            This booking changed on the hub. <Button type="button" className="secondary" onClick={() => { setCheckInStart(null); setCheckInKey(key => key + 1) }}>Load latest checklist</Button>
+          </Notice>}
         </section>}
       </div>
       <History history={data?.history ?? []} />

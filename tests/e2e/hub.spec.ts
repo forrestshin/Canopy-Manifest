@@ -14,6 +14,7 @@ type Fixture = {
   origin: string
   stop: () => Promise<void>
   restart: () => Promise<void>
+  addCapacityPeople: () => void
   setHold: () => void
 }
 
@@ -44,6 +45,15 @@ const test = base.extend<{ hub: Fixture }>({
         origin,
         stop,
         restart: async () => { await start() },
+        addCapacityPeople: () => {
+          const insert = db.prepare(`
+            INSERT INTO customers (id, name, phone, jump_type, booking_type, scheduled_at, weight_lb, weighed_at,
+              arrival_status, waiver_signed, payment_status)
+            VALUES (?, ?, '303-555-0189', 'aff', 'walk_in', '2026-12-05T16:00:00.000Z', 160,
+              '2026-12-05T16:00:00.000Z', 'arrived', 1, 'paid')
+          `)
+          for (let index = 1; index <= 18; index++) insert.run(`full-load-${index}`, `AFF Demo ${index}`)
+        },
         setHold: () => hub!.commitChange('demo-dzm', now => {
           db.prepare(`
             UPDATE weather_holds
@@ -122,6 +132,12 @@ test('two sessions receive a hub event while external requests are blocked', asy
       await expect(page.getByRole('status')).toContainText('Morgan Vale')
     }
     expect(externalRequests).toEqual([])
+    for (const page of pages) {
+      expect(await page.evaluate(async () => {
+        await document.fonts.ready
+        return [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family).sort()
+      })).toEqual(['Canopy Symbols', 'Manrope'])
+    }
   } finally {
     await Promise.all(contexts.map(context => context.close()))
   }
@@ -253,13 +269,17 @@ async function dragBlock(page: Page, source: Locator, target: Locator) {
 
 test('drags an instructor and a nested passenger onto a load and returns both to the tray', async ({ page, hub }) => {
   await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openManifest(page, hub.origin)
   const load = await createLoad(page, 5, '13:00')
   const tray = page.getByRole('region', { name: 'Unassigned tray' })
   const instructor = tray.getByRole('listitem').filter({ hasText: 'Ellis Hart' })
   const passenger = tray.getByRole('listitem').filter({ hasText: 'Theo Park' })
   await dragBlock(page, instructor, load.getByRole('button', { name: 'Fun jumper slot' }))
+  const returning = page.locator('[data-motion-return="true"]')
+  await expect(returning).toHaveCount(1)
   await expect(page.getByRole('alert')).toContainText('jump type does not match this slot')
+  await expect(returning).toHaveCount(0)
   await expect(instructor).toHaveCount(1)
   await expect(load.getByText('0 / 18 seats')).toBeVisible()
 
@@ -366,4 +386,85 @@ test('two sessions compete for the same instructor and the losing board refreshe
   } finally {
     await second.close()
   }
+})
+
+test('honors system reduced motion and persists an independent display preference', async ({ page, hub }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openManifest(page, hub.origin)
+  const duration = () => page.evaluate(() => {
+    const value = getComputedStyle(document.documentElement).getPropertyValue('--motion-long').trim()
+    return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)
+  })
+  expect(await duration()).toBe(0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(await duration()).toBeCloseTo(290)
+  await page.getByText('Display', { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Reduce motion' }).check()
+  expect(await duration()).toBe(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Manifest', exact: true })).toBeVisible()
+  expect(await duration()).toBe(0)
+  await page.getByText('Display', { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Reduce motion' }).uncheck()
+  expect(await duration()).toBeCloseTo(290)
+})
+
+test('highlights an assignment received by a second session, then clears the highlight', async ({ page, browser, hub }) => {
+  const observer = await browser.newPage({ reducedMotion: 'no-preference' })
+  try {
+    await Promise.all([openManifest(page, hub.origin), openManifest(observer, hub.origin)])
+    const load = await createLoad(page, 5, '14:15')
+    const observerLoad = observer.getByRole('region', { name: 'Load 5', exact: true })
+    await expect(observerLoad).toBeVisible()
+    await page.getByRole('button', { name: 'Pick Rowan Finch' }).click()
+    await load.getByRole('button', { name: 'Instructor slot' }).click()
+    const block = observerLoad.locator('.manifest-block').filter({ hasText: 'Rowan Finch' })
+    await expect(block).toHaveAttribute('data-live-highlight', 'true')
+    expect(await block.evaluate(element => getComputedStyle(element, '::after').animationName)).toBe('canopy-highlight')
+    await expect(block).not.toHaveAttribute('data-live-highlight', 'true')
+  } finally {
+    await observer.close()
+  }
+})
+
+test('keeps a full 18-seat load responsive across five columns during a live update', async ({ page, hub }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  hub.addCapacityPeople()
+  await openManifest(page, hub.origin)
+  const created = await page.request.post(hub.origin + '/api/manifest/loads', {
+    data: { aircraftId: 'demo-aircraft', plannedLocal: '2026-12-05T16:45' },
+  })
+  expect(created.status()).toBe(201)
+  const { id } = await created.json()
+  const load = page.getByRole('region', { name: 'Load 5', exact: true })
+  const assign = async (index: number) => {
+    const response = await page.request.post(`${hub.origin}/api/manifest/loads/${id}/assignments`, {
+      data: { version: index, personId: `full-load-${index}`, blockType: 'aff', parentId: null },
+    })
+    expect(response.status()).toBe(201)
+  }
+  for (let index = 1; index <= 17; index++) await assign(index)
+  await expect(load.getByText('17 / 18 seats')).toBeVisible()
+
+  const frameSample = page.evaluate(() => new Promise<number[]>(resolve => {
+    const samples: number[] = []
+    let start = 0
+    let last = 0
+    function frame(now: number) {
+      if (!start) start = now
+      if (last) samples.push(now - last)
+      last = now
+      if (now - start < 800) requestAnimationFrame(frame)
+      else resolve(samples.sort((a, b) => a - b))
+    }
+    requestAnimationFrame(frame)
+  }))
+  await assign(18)
+  await expect(load.getByText('18 / 18 seats')).toBeVisible()
+  await expect(load.locator('.manifest-block')).toHaveCount(18)
+  const samples = await frameSample
+  const p95 = samples[Math.floor(samples.length * .95)]
+  testInfo.annotations.push({ type: 'frame sample', description: `p95 ${p95.toFixed(1)} ms across ${samples.length} frames` })
+  expect(samples.length).toBeGreaterThan(12)
+  expect(p95).toBeLessThan(60)
 })

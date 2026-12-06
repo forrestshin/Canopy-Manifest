@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Phase 3 manifest core. See [Status and limitations](#status-and-limitations).
+> **Status:** Phase 3 manifest core with the design pass. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -68,6 +68,10 @@ Sign in with username `dzm` and password `Canopy-Demo-18!`. Use this account wit
 3. Use **Edit time** or the order controls on an editable load. Use the next state selector to board the load, delay it with a reason, cancel it, or advance it through the normal progression.
 4. Use **Remove** or drag a block back to the tray while the load is editable. An instructor and their tandem passenger move or leave together.
 
+### Display preferences
+
+Open **Display** in the status bar to reduce motion for this browser. Canopy also respects the operating system’s reduced-motion preference. Fonts and symbols load locally.
+
 ## Project structure
 
 The intended layout is below. Update it if the structure changes.
@@ -76,6 +80,7 @@ The intended layout is below. Update it if the structure changes.
 canopy/
   README.md
   ARCHITECTURE.md
+  DESIGN.md
   server/        Fastify API, domain logic, migrations, seed script
   web/           React frontend
   shared/        Types and rules shared by server and web
@@ -86,6 +91,7 @@ canopy/
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): system design, data model, rules, and decisions.
+- [Design language](DESIGN.md) and [before-and-after screenshots](docs/design/README.md).
 - [Demo script](docs/demo-script.md): a walkthrough of the hub and check-in.
 - [Backup and restore](docs/backup-restore.md): how to back up and restore the hub database.
 - [Roadmap](docs/roadmap.md): the build sequence and deferred work.

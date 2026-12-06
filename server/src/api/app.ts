@@ -39,7 +39,14 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   const events = createEventStream()
   const commitChange = createChangeWriter(db, events.publish)
   const { name: cookieName, maxAge, options: cookieOptions } = sessionCookie
-  const theme = readFileSync(resolve('web/src/theme.css'), 'utf8')
+  // Login renders before protected app assets are available.
+  const fonts = readFileSync(resolve('web/src/fonts.css'), 'utf8').replace(
+    /url\('\.\/(fonts\/[a-z0-9.-]+)'\)/g, (_match, file: string) =>
+      `url(data:font/woff2;base64,${readFileSync(resolve('web/src', file)).toString('base64')})`,
+  )
+  const theme = [fonts, ...['tokens.css', 'theme.css'].map(file =>
+    readFileSync(resolve('web/src', file), 'utf8'))].join('\n')
+  const loginPolicy = `${securityPolicy.replace("font-src 'self'", 'font-src data:')}; style-src`
   const styleHash = createHash('sha256').update(theme).digest('base64')
 
   const hold = db.prepare(`
@@ -83,7 +90,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
 
   app.get('/login', async (request, reply) => {
     if (request.session?.role === 'dzm') return reply.redirect('/', 303)
-    return reply.header('Content-Security-Policy', `${securityPolicy}; style-src 'sha256-${styleHash}'`)
+    return reply.header('Content-Security-Policy', `${loginPolicy} 'sha256-${styleHash}'`)
       .type('text/html').send(loginPage(false))
   })
 
@@ -93,7 +100,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   }, async (request, reply) => {
     const token = await auth.login(request.body.username, request.body.password)
     if (!token) {
-      return reply.code(401).header('Content-Security-Policy', `${securityPolicy}; style-src 'sha256-${styleHash}'`)
+      return reply.code(401).header('Content-Security-Policy', `${loginPolicy} 'sha256-${styleHash}'`)
         .type('text/html').send(loginPage(true))
     }
     if (request.session) {

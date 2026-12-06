@@ -4,6 +4,8 @@ import type { BlockType, ManifestAssignment, ManifestLoad } from '../../shared/s
 import type { TrayPerson } from '../../shared/src/customers.js'
 import { api, ApiError } from './data.js'
 import type { LiveData } from './data.js'
+import { liftDragImage, returnBlock } from './motion.js'
+import type { Point } from './motion.js'
 
 type Picked = {
   id: string
@@ -31,6 +33,8 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const busy = useRef(false)
+  const dragSource = useRef<string | null>(null)
+  const [settled, setSettled] = useState<{ id: string; nested: boolean } | null>(null)
 
   useEffect(() => {
     if (!open || !live.connected) {
@@ -62,33 +66,42 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
     event.stopPropagation()
     event.dataTransfer.setData('text/plain', block.id)
     event.dataTransfer.effectAllowed = 'move'
+    liftDragImage(event.currentTarget as HTMLElement, event.nativeEvent)
+    dragSource.current = block.id
     setPicked(block)
     setDragging(true)
   }
 
-  function end() {
+  function end(event?: DragEvent) {
+    if (dragSource.current && event?.dataTransfer.dropEffect === 'none' && event.clientX) {
+      returnBlock(dragSource.current, { x: event.clientX, y: event.clientY })
+    }
+    dragSource.current = null
     setDragging(false)
     setPicked(null)
   }
 
   async function write(path: string, body: object, options: {
-    method?: 'PATCH' | 'POST'; block?: string; success: string; done?: () => void
+    method?: 'PATCH' | 'POST'; block?: string; success: string; done?: () => void; point?: Point; nested?: boolean
   }) {
     if (!live.connected || busy.current) return
     busy.current = true
+    setSettled(null)
     setPending(options.block ?? 'load')
     setError('')
     setMessage('')
     try {
-      await api(path, {
+      const result = await api<{ id?: string }>(path, {
         method: options.method ?? 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(5000),
       })
+      if (result.id && options.nested !== undefined) setSettled({ id: result.id, nested: options.nested })
       setMessage(options.success)
       options.done?.()
     } catch (error) {
+      if (options.block) returnBlock(options.block, options.point)
       setError(error instanceof ApiError ? error.message : 'The hub did not confirm the change. Check the refreshed board before retrying.')
     } finally {
       busy.current = false
@@ -97,28 +110,28 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
     }
   }
 
-  function place(block: Picked, load: ManifestLoad, type: BlockType, parentId: string | null, done?: () => void) {
+  function place(block: Picked, load: ManifestLoad, type: BlockType, parentId: string | null, done?: () => void, point?: Point) {
     end()
     if (block.original) {
       return write(`/api/manifest/assignments/${block.id}/move`, {
         assignmentVersion: block.original.assignmentVersion, fromVersion: block.original.loadVersion,
         targetId: load.id, targetVersion: load.version, parentId, targetType: type,
-      }, { block: block.id, success: 'Assignment moved.', done })
+      }, { block: block.id, success: 'Assignment moved.', done, point, nested: !!parentId })
     }
     return write(`/api/manifest/loads/${load.id}/assignments`, {
       personId: block.personId, blockType: type, version: load.version, parentId,
-    }, { block: block.id, success: 'Assignment added.', done })
+    }, { block: block.id, success: 'Assignment added.', done, point, nested: !!parentId })
   }
 
-  function remove(block: Picked) {
+  function remove(block: Picked, point?: Point) {
     if (!block.original) return
     end()
     return write(`/api/manifest/assignments/${block.id}/remove`, {
       assignmentVersion: block.original.assignmentVersion, loadVersion: block.original.loadVersion,
-    }, { block: block.id, success: 'Assignment removed.' })
+    }, { block: block.id, success: 'Assignment removed.', point })
   }
 
-  return { picked, dragging, pending, error, message, pick, start, end, write, place, remove, enabled: open && live.connected && !pending }
+  return { picked, dragging, pending, settled, error, message, pick, start, end, write, place, remove, enabled: open && live.connected && !pending }
 }
 
 export type ManifestInteraction = ReturnType<typeof useManifestInteraction>

@@ -1,3 +1,4 @@
+import { Badge, DataTable, Icon } from '../../shared/src/ui.js'
 import { jumpLabels } from '../../shared/src/customers.js'
 import type { Customer } from '../../shared/src/customers.js'
 import { hubTimeZone } from '../../shared/src/hub.js'
@@ -17,20 +18,19 @@ export function CustomerState({ customer }: { customer: Customer }) {
   const { eligible, missingPrerequisites, arrivalStatus, hasActiveAssignment, overweight, overweightLimitLb } = customer
   return (
     <div className="customer-state">
-      <span className={`status-pill ${eligible ? '' : 'status-warning'}`}>
-        <span aria-hidden="true">{eligible ? '✓' : arrivalStatus === 'canceled' ? '×' : '!'}</span>
-        <span>{arrivalStatus === 'canceled' ? 'Canceled' : eligible ? hasActiveAssignment ? 'On a load' : 'Ready for assignment' : 'Check-in incomplete'}</span>
-      </span>
+      <Badge icon={eligible ? 'check_circle' : arrivalStatus === 'canceled' ? 'close' : 'warning'}
+        tone={arrivalStatus === 'canceled' ? 'neutral' : eligible ? 'good' : 'warning'}>
+        {arrivalStatus === 'canceled' ? 'Canceled' : eligible ? hasActiveAssignment ? 'On a load' : 'Ready for assignment' : 'Check-in incomplete'}
+      </Badge>
       {missingPrerequisites.length > 0 && <span className="state-detail">Missing: {missingPrerequisites.join(', ')}</span>}
-      {overweight && <span className="state-detail"><span aria-hidden="true">!</span> Overweight · above {overweightLimitLb} lb</span>}
+      {overweight && <span className="state-detail"><Icon name="warning" /> Overweight · above {overweightLimitLb} lb</span>}
     </div>
   )
 }
 
 export function CustomerTable({ customers, showDate = false }: { customers: Customer[]; showDate?: boolean }) {
   return (
-    <div className="table-scroll">
-      <table className="customers-table">
+    <DataTable>
         <thead><tr><th scope="col">Customer</th><th scope="col">Scheduled arrival</th><th scope="col">Check-in</th></tr></thead>
         <tbody>{customers.map(customer => (
           <tr key={customer.id}>
@@ -42,7 +42,6 @@ export function CustomerTable({ customers, showDate = false }: { customers: Cust
             <td><CustomerState customer={customer} /></td>
           </tr>
         ))}</tbody>
-      </table>
-    </div>
+      </DataTable>
   )
 }

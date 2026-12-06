@@ -1,0 +1,82 @@
+@keyframes canopy-enter {
+  from { opacity: 0; transform: translateY(var(--motion-offset)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes canopy-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes canopy-settle {
+  from { transform: scale(.96); }
+  to { transform: scale(1); }
+}
+
+@keyframes canopy-snap {
+  from { opacity: .65; transform: translateX(var(--motion-offset)) scale(.97); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes canopy-highlight {
+  0%, 20% { opacity: .38; }
+  100% { opacity: 0; }
+}
+
+@keyframes canopy-pending {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .46; }
+}
+
+.route-enter, .panel-enter { animation: canopy-fade var(--motion-short) var(--ease-enter) both; }
+.motion-settle { animation: canopy-settle var(--motion-long) var(--ease-spring) both; }
+.motion-snap { animation: canopy-snap var(--motion-long) var(--ease-spring) both; }
+.seat-count, .load-state-label { animation: canopy-enter var(--motion-medium) var(--ease-enter) both; }
+.pending-icon { animation: canopy-pending 1.1s var(--ease-standard) infinite; }
+.live-marker { position: relative; }
+.live-marker[data-live-highlight='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  outline: 2px solid var(--amber-outline);
+  outline-offset: -2px;
+  box-shadow: inset 4px 0 0 var(--amber);
+  animation: canopy-highlight var(--motion-highlight) var(--ease-standard) both;
+}
+
+.instructor-mouth:has(> .motion-snap) { outline: 2px solid var(--primary); outline-offset: -2px; }
+[data-dragging='true'] { box-shadow: var(--elevation-dragging); }
+.drag-ghost { box-shadow: var(--elevation-dragging); transform: scale(var(--motion-lift)); transform-origin: top left; }
+.motion-clone { margin: 0; position: fixed; list-style: none; pointer-events: none; z-index: 20; }
+.motion-clone::after { pointer-events: none; }
+
+:is(.banner, .toast) {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity var(--motion-medium) var(--ease-enter), transform var(--motion-medium) var(--ease-enter),
+    display var(--motion-medium) allow-discrete;
+}
+:is(.banner, .toast)[data-notice-visible='false'] {
+  display: none;
+  opacity: 0;
+  transform: translateY(calc(var(--motion-offset) * -.5));
+  pointer-events: none;
+}
+@starting-style {
+  :is(.banner, .toast)[data-notice-visible='true'] {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-offset) * -.5));
+  }
+}
+.ui-dialog[open], .ui-menu[open] .menu-surface { animation: canopy-fade var(--motion-short) var(--ease-enter) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-offset: 0px; --motion-lift: 1; --motion-short: 0ms; --motion-medium: 120ms; --motion-long: 0ms; }
+  .pending-icon { animation: none; }
+}
+:root[data-reduced-motion='true'] {
+  --motion-offset: 0px; --motion-lift: 1; --motion-short: 0ms; --motion-medium: 120ms; --motion-long: 0ms;
+}
+:root[data-reduced-motion='true'] .pending-icon { animation: none; }

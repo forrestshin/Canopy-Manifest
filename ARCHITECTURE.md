@@ -144,6 +144,8 @@ The interface shows the inputs behind each rank. This is a prototype workload he
 
 ## 11. Interface design language
 
+[DESIGN.md](DESIGN.md) defines the visual and motion language. The interface uses shared React primitives and CSS tokens mapped to Tailwind.
+
 - Desktop first, with mouse and keyboard. High-contrast light theme that reads well in sunlight.
 - Scratch-style blocks. The instructor is a C-shaped container with a header bar and an open mouth. The tandem passenger snaps into the mouth with visible indentation. Other blocks have notched tops and bottoms.
 - Color tokens are defined in one place, with a color family per block type. A flagged block uses a darker shade of its family. Every flag also has an icon and a text label. Text on every shade meets WCAG AA contrast.
@@ -201,7 +203,7 @@ docs/                  demo script, backup and restore, roadmap
 | Version checks, audit, and SSE at the write boundary | Change handlers read and check the version in the immediate transaction, include a safe audit summary, and emit the topic only after commit |
 | Built assets served by Fastify in development and production | Vite rebuilds assets in development and every browser request uses the same origin and authentication rules |
 | Midnight Denver default for the operating day | Gives the future daily reset a configurable baseline |
-| Local system font stack | Keeps the hub readable without downloading fonts at runtime |
+| Locally bundled Manrope and Material Symbols | The variable UI font and the icon subset total about 28.6 kB. The sign-in page embeds both fonts in its inline, CSP-hashed stylesheet. Authenticated screens use Vite assets |
 | Accept measured weights from 40 to 500 lb inclusive | Rejects common entry errors while keeping the settings-based overweight indicator independent of eligibility. These bounds are input validation for the prototype |
 | Timestamp the first recorded or changed weight on the hub | Preserves the measurement time on unrelated checklist edits. Clearing weight also clears its timestamp |
 | Interpret booking times and date filters in Denver | Store UTC instants, reject times skipped by daylight saving, and use the earlier occurrence of a newly selected repeated local time. Date filters use Denver midnight through the next Denver midnight |
@@ -218,6 +220,8 @@ docs/                  demo script, backup and restore, roadmap
 | Complete every active assignment in one transaction | Snapshot the measured customer weight where available. Instructor records also carry their tandem passenger’s weight when paired. Future tandem workload aggregation should use tandem passenger records to count each jump once |
 | Native drag and drop with keyboard placement | A keyboard user can use Pick and activate a destination slot or return a picked assignment to the tray. A searchable list of ordinary buttons also supports assignment without dragging |
 | Reorder editable loads on the same aircraft | Swap sequence numbers with version checks on both rows. Planned times are edited separately |
+| CSS and Web Animations API for motion | Native drag follows the pointer. CSS handles snap, settle, and status fades. The Web Animations API returns rejected blocks and animates tray collapse. No motion dependency. Compared with Phase 3, the complete design pass added about 2.9 kB gzipped JavaScript and 2.9 kB gzipped CSS, plus the local fonts |
+| Combine browser motion preference with the operating system | The browser-local toggle can reduce motion independently. The OS preference also reduces motion |
 
 ## 17. Deferred work
 

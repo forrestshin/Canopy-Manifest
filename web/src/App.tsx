@@ -1,3 +1,4 @@
+import { AnimatedNotice, Badge, Button, Icon, Input, Menu, TabLink } from '../../shared/src/ui.js'
 import { useEffect, useState } from 'react'
 import { hubTimeZone } from '../../shared/src/hub.js'
 import { useHub } from './useHub.js'
@@ -6,6 +7,7 @@ import { BookingDetail, Customers, NewBooking } from './Customers.js'
 import { Today, UnassignedTray } from './Operations.js'
 import { Manifest } from './Manifest.js'
 import { useManifestInteraction } from './manifest-interaction.js'
+import { useMotionPreference } from './motion.js'
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: hubTimeZone, dateStyle: 'long' })
 const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
@@ -26,6 +28,7 @@ export function App() {
   const isCustomers = path === 'customers' || path.startsWith('customers/')
   const customerId = path.startsWith('customers/') ? path.slice('customers/'.length) : ''
   const live = { connected, revision: `${revision}:${snapshot ? denverDay(snapshot.asOf) : ''}`, refresh: invalidate }
+  const motion = useMotionPreference()
   const manifest = useManifestInteraction(live, isManifest)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
@@ -55,45 +58,48 @@ export function App() {
     <>
       <header className="hub-header">
         <div className="header-inner">
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
-            <span className="wordmark text-xl">Canopy Manifest</span>
-            <div className="flex flex-wrap items-center gap-3">
-              <time dateTime={date.toISOString()} className="text-sm font-semibold">{dateFormat.format(date)}</time>
-              <span className={`status-pill ${stale ? 'status-warning' : ''}`}>
-                <span aria-hidden="true">●</span><span>{connectionLabel}</span>
-              </span>
-              <span className={`status-pill ${hold?.active ? 'status-warning' : ''}`}>
-                <span aria-hidden="true">{hold?.active ? '!' : '○'}</span>
+          <div className="hub-topline">
+            <div className="hub-brand"><span className="hub-emblem"><Icon name="airplanemode_active" /></span><span className="wordmark">Canopy Manifest</span></div>
+            <div className="hub-status">
+              <time className="hub-date" dateTime={date.toISOString()}><Icon name="schedule" />{dateFormat.format(date)}</time>
+              <Badge icon={stale ? 'cloud_off' : connected ? 'cloud_done' : 'schedule'}
+                tone={stale ? 'error' : connected ? 'good' : 'neutral'}>{connectionLabel}</Badge>
+              <Badge icon={hold?.active ? 'pause' : 'wb_sunny'} tone={hold?.active ? 'warning' : 'neutral'}>
                 {hold?.active ? 'Weather hold active' : hold ? 'No weather hold' : 'Weather status unknown'}
-              </span>
-              <button type="button" disabled={!connected || signingOut} onClick={() => void signOut()}>
+              </Badge>
+              <Menu label="Display">
+                <label className="motion-toggle"><Input type="checkbox" checked={motion.reduced}
+                  onChange={event => motion.setReduced(event.target.checked)} /> <Icon name="motion_photos_off" /> Reduce motion</label>
+                <p>Canopy also follows your system preference.</p>
+              </Menu>
+              <Button className="secondary" icon="logout" type="button" disabled={!connected || signingOut} onClick={() => void signOut()}>
                 {signingOut ? 'Signing out…' : 'Sign out'}
-              </button>
+              </Button>
             </div>
           </div>
           <nav aria-label="Main navigation">
             <ul className="main-nav">
-              <li><a href="#today" aria-current={!isCustomers && !isManifest ? 'page' : undefined}>Today</a></li>
-              <li><a href="#customers" aria-current={isCustomers ? 'page' : undefined}>Customers</a></li>
-              <li><a href="#manifest" aria-current={isManifest ? 'page' : undefined}>Manifest</a></li>
+              <li><TabLink href="#today" icon="schedule" selected={!isCustomers && !isManifest}>Today</TabLink></li>
+              <li><TabLink href="#customers" icon="groups" selected={isCustomers}>Customers</TabLink></li>
+              <li><TabLink href="#manifest" icon="view_kanban" selected={isManifest}>Manifest</TabLink></li>
               {futureSections.map(name => <li key={name} className="coming-later">{name} <span>· Coming later</span></li>)}
             </ul>
           </nav>
           <div className="header-notices">
-            {stale && <div className="notice rounded-r-md p-4" role="alert">
+            <AnimatedNotice show={stale} tone="error" icon="cloud_off" role="alert">
               <strong>Hub unreachable. Edits are disabled.</strong>
               <p>{snapshot ? <>Data is stale. Last updated <time dateTime={snapshot.asOf}>{dateTimeFormat.format(date)}</time>.</> : 'Waiting for the first update from the hub.'}</p>
-            </div>}
-            {hold?.active && <div className="notice rounded-r-md p-4" role="status">
+            </AnimatedNotice>
+            <AnimatedNotice show={Boolean(hold?.active)} icon="pause" role="status">
               <strong>Weather hold active</strong>
-              <p>{hold.reason} · Set by {hold.setBy}{hold.setAt && <> at <time dateTime={hold.setAt}>{dateTimeFormat.format(new Date(hold.setAt))}</time></>}</p>
-            </div>}
-            {signOutError && <p className="notice rounded-r-md p-4" role="alert">Could not sign out. Try again when the hub is connected.</p>}
+              <p>{hold?.reason} · Set by {hold?.setBy}{hold?.setAt && <> at <time dateTime={hold.setAt}>{dateTimeFormat.format(new Date(hold.setAt))}</time></>}</p>
+            </AnimatedNotice>
+            <AnimatedNotice show={signOutError} tone="error" icon="error" role="alert">Could not sign out. Try again when the hub is connected.</AnimatedNotice>
           </div>
         </div>
       </header>
       <UnassignedTray live={live} manifest={isManifest ? manifest : undefined} />
-      <main className="screen-width main-content">
+      <main key={path} className="screen-width main-content route-enter">
         {isManifest ? <Manifest live={live} action={manifest} now={date.toISOString()} />
           : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
           : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />

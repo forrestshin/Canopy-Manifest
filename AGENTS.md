@@ -1,6 +1,6 @@
 # Canopy Manifest
 
-Read README.md, ARCHITECTURE.md, and SPEC.md in that order. They define the scope. Stop and ask if ARCHITECTURE.md and SPEC.md conflict. Record material implementation decisions in the architecture decision log. Phase 3 covers the manifest board, assignments, load states, and completion records. Wait for review before starting workload, ranking, and restriction flags.
+Read README.md, ARCHITECTURE.md, SPEC.md, and DESIGN.md in that order. DESIGN.md governs visual styling and motion. SPEC.md and ARCHITECTURE.md govern behavior. Stop and ask if ARCHITECTURE.md and SPEC.md conflict. Record material implementation decisions in the architecture decision log. Phase 3 covers the manifest board, assignments, load states, and completion records. The design pass applies to existing screens. Wait for review before starting workload, ranking, and restriction flags.
 
 ## Working rules
 
@@ -12,6 +12,7 @@ Read README.md, ARCHITECTURE.md, and SPEC.md in that order. They define the scop
 - Store money in integer cents, weight in integer pounds, and times in UTC. Display operational time in America/Denver.
 - Probe the hub directly. Keep the last snapshot labeled stale during an outage and disable edits. Only confirm changes after the hub acknowledges them.
 - Keep booking audits to operational changes and checklist booleans. Exclude customer names, phone numbers, and measured weights.
+- Use the shared UI primitives and CSS tokens. Bundle fonts and symbols locally. Respect both operating-system and in-app reduced motion. Verify token and block contrast when changing colors.
 - Use fictional seed records. Keep unfinished navigation clearly labeled and omit nonfunctional controls. Leave deferred features on the roadmap.
 - Verify the commands and report only the checks actually run. Never treat seat capacity as aircraft dispatch guidance.
 
