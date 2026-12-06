@@ -6,6 +6,7 @@ import type { Customer, TodayView, TrayPerson } from '../../shared/src/customers
 import { CustomerTable } from './customer-display.js'
 import { useResource } from './data.js'
 import type { LiveData } from './data.js'
+import { TodayReadiness } from './Readiness.js'
 import { useTrayMotion } from './motion.js'
 import { fromTray } from './manifest-interaction.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
@@ -84,7 +85,7 @@ function TodaySection({ title, customers, empty }: { title: string; customers: C
   </section>
 }
 
-export function Today({ live }: { live: LiveData }) {
+export function Today({ live, now, activeHold }: { live: LiveData; now: string; activeHold: boolean }) {
   const { data, error, retry } = useResource<TodayView>('/api/today', live)
   const customers = data?.customers ?? []
   return (
@@ -93,6 +94,7 @@ export function Today({ live }: { live: LiveData }) {
         <h1>Today</h1>
         {live.connected && <ButtonLink icon="add" href="#customers/new">New booking</ButtonLink>}
       </div>
+      <TodayReadiness live={live} now={now} activeHold={activeHold} />
       {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
       {data && <div className="today-grid">
         <TodaySection title="Expected arrivals" customers={customers.filter(c => c.arrivalStatus === 'expected')} empty="No more arrivals expected today." />

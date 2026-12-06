@@ -8,6 +8,8 @@ import { Today, UnassignedTray } from './Operations.js'
 import { Manifest } from './Manifest.js'
 import { Admin } from './Admin.js'
 import { useManifestInteraction } from './manifest-interaction.js'
+import { elapsed } from './Workload.js'
+import { WeatherControl } from './WeatherControl.js'
 import { useMotionPreference } from './motion.js'
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: hubTimeZone, dateStyle: 'long' })
@@ -71,6 +73,7 @@ export function App() {
               <Badge icon={hold?.active ? 'pause' : 'wb_sunny'} tone={hold?.active ? 'warning' : 'neutral'}>
                 {hold?.active ? 'Weather hold active' : hold ? 'No weather hold' : 'Weather status unknown'}
               </Badge>
+              <WeatherControl hold={hold} live={live} />
               <Menu label="Display">
                 <label className="motion-toggle"><Input type="checkbox" checked={motion.reduced}
                   onChange={event => motion.setReduced(event.target.checked)} /> <Icon name="motion_photos_off" /> Reduce motion</label>
@@ -97,7 +100,10 @@ export function App() {
             </AnimatedNotice>
             <AnimatedNotice show={Boolean(hold?.active)} icon="pause" role="status">
               <strong>Weather hold active</strong>
-              <p>{hold?.reason} · Set by {hold?.setBy}{hold?.setAt && <> at <time dateTime={hold.setAt}>{dateTimeFormat.format(new Date(hold.setAt))}</time></>}</p>
+              <p>{hold?.reason} · Set by {hold?.setBy}{hold?.setAt && <>
+                {' at '}<time dateTime={hold.setAt}>{dateTimeFormat.format(new Date(hold.setAt))}</time>
+                {' · Active for '}{elapsed(hold.setAt, date.toISOString()).toLowerCase()}
+              </>}</p>
             </AnimatedNotice>
             <AnimatedNotice show={signOutError} tone="error" icon="error" role="alert">Could not sign out. Try again when the hub is connected.</AnimatedNotice>
           </div>
@@ -105,12 +111,12 @@ export function App() {
       </header>
       <UnassignedTray live={live} manifest={isManifest ? manifest : undefined} />
       <main key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
-        {isManifest ? <Manifest live={live} action={manifest} now={date.toISOString()} />
+        {isManifest ? <Manifest live={live} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
           : isAdmin ? <Admin live={live} />
           : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
           : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />
           : isCustomers ? <Customers live={live} />
-          : <Today live={live} />}
+          : <Today live={live} now={date.toISOString()} activeHold={!!hold?.active} />}
       </main>
     </>
   )

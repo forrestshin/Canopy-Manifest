@@ -8,6 +8,7 @@ import { requireVersion } from '../db/changes.js'
 import { manifestStore } from '../db/manifest.js'
 import type { AssignmentInput } from '../db/manifest.js'
 import { ManifestError, overlaps } from '../domain/manifest.js'
+import { readinessStore } from '../db/readiness.js'
 import { flagStore } from '../db/flags.js'
 import { workloadStore } from '../db/workload.js'
 import { operationalText } from '../domain/operational-text.js'
@@ -33,6 +34,7 @@ export function registerManifest(
 ) {
   const store = manifestStore(db)
   const flags = flagStore(db)
+  const readiness = readinessStore(db)
   const workload = workloadStore(db)
 
   function findLoad(loadId: string) {
@@ -224,8 +226,9 @@ export function registerManifest(
         }
       }
       store.transition(before.id, state, delayReason, now)
+      const turnaround = state === 'landed' ? readiness.landed(before.id, request.session!.staffId, now) : []
       const result = findLoad(before.id)
-      return { ...auditLoad('load_transitioned', before, result), related: [...related, ...flags.reconcile(now)], result }
+      return { ...auditLoad('load_transitioned', before, result), related: [...related, ...turnaround, ...flags.reconcile(now)], result }
     })
   })
 

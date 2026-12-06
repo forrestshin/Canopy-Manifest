@@ -296,7 +296,7 @@ test('drags an instructor and a nested passenger onto a load and returns both to
   } finally {
     release()
   }
-  await expect(load.getByText('Ellis Hart', { exact: true })).toBeVisible()
+  await expect(load.locator('.block-title').getByText('Ellis Hart', { exact: true })).toBeVisible()
   await dragBlock(page, passenger, load.getByRole('button', { name: 'Tandem passenger slot' }))
   await expect(load.locator('.instructor-mouth').getByText('Theo Park', { exact: true })).toBeVisible()
   await expect(load.getByText('2 / 18 seats')).toBeVisible()
@@ -382,11 +382,11 @@ test('two sessions compete for the same instructor and the losing board refreshe
 
     await firstTray.getByRole('button', { name: 'Pick Rowan Finch' }).click()
     await winner.getByRole('button', { name: 'Instructor slot' }).click()
-    await expect(winner.getByText('Rowan Finch', { exact: true })).toBeVisible()
+    await expect(winner.locator('.block-title').getByText('Rowan Finch', { exact: true })).toBeVisible()
 
     await loser.getByRole('button', { name: 'Rowan Finch' }).click()
     await expect(second.getByRole('alert')).toContainText('This person already has an active assignment.')
-    await expect(second.getByRole('region', { name: 'Load 5', exact: true }).getByText('Rowan Finch', { exact: true })).toBeVisible()
+    await expect(second.getByRole('region', { name: 'Load 5', exact: true }).locator('.block-title').getByText('Rowan Finch', { exact: true })).toBeVisible()
     await expect(loser.getByText('0 / 18 seats')).toBeVisible()
     await expect(second.getByRole('region', { name: 'Unassigned tray' }).getByText('Rowan Finch', { exact: true })).toHaveCount(0)
   } finally {
@@ -564,4 +564,77 @@ for (const width of [1440, 1920]) test(`keeps the workload pane and scrolling co
   expect(await columns.evaluate(element => element.scrollWidth)).toBeGreaterThan(board.width)
   expect(await panel.evaluate(element => getComputedStyle(element).position)).toBe('sticky')
   await expect(panel.locator('.workload-row')).toHaveCount(4)
+})
+
+test('records aircraft and fueling changes across sessions, then shows Ready now', async ({ page, browser, hub }) => {
+  const other = await browser.newPage()
+  try {
+    await Promise.all([openManifest(page, hub.origin), openManifest(other, hub.origin)])
+    const panel = page.getByRole('region', { name: 'Next load · Load 3' })
+    const observer = other.getByRole('region', { name: 'Next load · Load 3' })
+    const blockers = observer.getByRole('list', { name: 'Next load blockers' })
+    await expect(blockers.getByText('Aircraft status: Fueling')).toBeVisible()
+    await expect(blockers.getByText('needs 3 more completed samples today')).toBeVisible()
+    await expect(blockers.getByText('Today’s average')).toBeVisible()
+    await expect(observer.getByText('Unknown', { exact: true }).first()).toBeVisible()
+
+    await panel.getByText('Aircraft and fueling records', { exact: true }).click()
+    const plane = panel.getByRole('region', { name: 'Demo Aircraft status' })
+    const fuel = panel.getByRole('region', { name: 'Fueling', exact: true })
+    const setAircraft = async (value: string) => {
+      await plane.getByLabel('Aircraft status').selectOption(value)
+      await plane.getByRole('button', { name: 'Record aircraft status' }).click()
+    }
+    await setAircraft('pending')
+    await expect(blockers.getByText('Aircraft not ready', { exact: true })).toBeVisible()
+    await expect(blockers.getByText('Fueling unfinished', { exact: true })).toHaveCount(0)
+    await fuel.getByRole('button', { name: 'Record fueling finished' }).click()
+    await expect(fuel.getByText('Fueling finished', { exact: true })).toBeVisible()
+
+    // A new aircraft fueling status requires a new manual record after the previous cycle.
+    await setAircraft('fueling')
+    const fueling = blockers.locator('.readiness-group').filter({ hasText: 'Fueling unfinished' })
+    await expect(fueling.getByText('fueling start not recorded', { exact: true })).toBeVisible()
+    await fuel.getByRole('button', { name: 'Record fueling started' }).click()
+    await expect(fueling.getByText('Today’s average', { exact: true })).toBeVisible()
+    await fuel.getByRole('button', { name: 'Record fueling finished' }).click()
+    await expect(blockers.getByText('Fueling unfinished', { exact: true })).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Mark aircraft ready' }).click()
+    await expect(observer.getByText('Ready now', { exact: true })).toBeVisible()
+    await expect(other.getByRole('region', { name: 'Load 3', exact: true }).locator('.load-readiness').getByText('Ready now')).toBeVisible()
+  } finally { await other.close() }
+})
+
+test('shows a weather hold on every screen, disables both blocked transitions, and lifts the hold', async ({ page, browser, hub }) => {
+  const other = await browser.newPage()
+  try {
+    await Promise.all([openManifest(page, hub.origin), openManifest(other, hub.origin)])
+    const ground = other.getByRole('region', { name: 'Load 3', exact: true })
+    const boarded = other.getByRole('region', { name: 'Load 4', exact: true })
+    await expect(ground.getByLabel('Next state').locator('option[value=boarding]')).toBeEnabled()
+    await expect(boarded.getByLabel('Next state').locator('option[value=airborne]')).toBeEnabled()
+    await page.getByRole('button', { name: 'Set weather hold', exact: true }).click()
+    const modal = page.getByRole('dialog', { name: 'Set weather hold' })
+    await modal.getByLabel('Weather hold reason').fill('Low visibility')
+    await modal.getByRole('button', { name: 'Confirm weather hold' }).click()
+    const banner = other.locator('.header-notices').getByRole('status')
+    await expect(banner).toContainText('Low visibility · Set by Morgan Vale')
+    await expect(banner).toContainText('Active for')
+    await expect(ground.getByLabel('Next state').locator('option[value=boarding]')).toBeDisabled()
+    await expect(boarded.getByLabel('Next state').locator('option[value=airborne]')).toBeDisabled()
+    for (const load of [ground, boarded]) {
+      await expect(load.getByText('Lift the weather hold before boarding or going airborne.')).toBeVisible()
+    }
+    await expect(ground.getByRole('button', { name: 'Media flyer slot' })).toBeEnabled()
+
+    for (const name of ['Today', 'Customers', 'Admin', 'Workload', 'Manifest']) {
+      await page.getByRole('link', { name, exact: true }).click()
+      await expect(page.locator('.header-notices').getByRole('status')).toContainText('Low visibility')
+    }
+    await page.getByRole('button', { name: 'Lift weather hold', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Lift weather hold' }).getByRole('button', { name: 'Confirm lift' }).click()
+    await expect(banner).toHaveCount(0)
+    await expect(ground.getByLabel('Next state').locator('option[value=boarding]')).toBeEnabled()
+    await expect(boarded.getByLabel('Next state').locator('option[value=airborne]')).toBeEnabled()
+  } finally { await other.close() }
 })

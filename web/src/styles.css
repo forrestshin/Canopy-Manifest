@@ -687,3 +687,33 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
   .manifest-layout { grid-template-columns: minmax(0,1fr) 18rem; }
   .admin-layout { grid-template-columns: minmax(0,1fr); }
 }
+
+.readiness-panel, .today-readiness > .hub-card { border-radius: var(--shape-lg); }
+.readiness-title, .readiness-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
+.readiness-title h2 { margin-inline-end: var(--space-1); }
+.readiness-controls { align-items: end; }
+.readiness-estimate { display: grid; gap: var(--space-half); font-size: var(--type-label-size); }
+.readiness-estimate .badge { font-variant-numeric: tabular-nums; }
+.readiness-title > .readiness-estimate { display: flex; flex-wrap: wrap; align-items: center; }
+.readiness-title > .readiness-estimate > .estimate-missing { flex-basis: 100%; }
+.estimate-missing { color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.estimate-missing li + li { margin-block-start: var(--space-half); }
+.readiness-blockers, .aircraft-controls, .today-readiness { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
+.today-readiness { align-items: start; gap: var(--space-2); }
+.readiness-blockers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.readiness-group {
+  min-width: 0; padding: var(--space-1);
+  border: 1px solid var(--outline-variant); border-radius: var(--shape-sm); background: var(--surface-low);
+}
+.readiness-group > * + *, .weather-dialog-form > * + * { margin-block-start: var(--space-half); }
+.readiness-estimate-editor > summary, .load-instructor-readiness > summary {
+  cursor: pointer; padding-block: var(--space-1); font-weight: var(--type-label-weight);
+}
+.load-readiness, .load-instructor-readiness { margin-inline: var(--space-2); }
+.load-readiness { display: grid; gap: var(--space-half); padding-block: var(--space-half) var(--space-1); font-size: var(--type-label-size); }
+.load-readiness .estimate-missing { max-block-size: 5.25rem; overflow: auto; }
+.today-loads li { border-block-start: 1px solid var(--outline-variant); padding-block: var(--space-1); }
+.today-loads li > time { margin-inline-start: var(--space-1); }
+.today-loads .readiness-estimate { margin-block-start: var(--space-half); }
+.instructor-ready .badge { margin-inline-start: var(--space-half); }
+@media (max-width: 72rem) { .today-readiness, .aircraft-controls { grid-template-columns: minmax(0, 1fr); } }

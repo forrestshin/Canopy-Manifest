@@ -3,6 +3,7 @@ import { hashPassword } from '../api/auth.js'
 import { writeTransaction } from '../db/connection.js'
 import { demoCredentials } from './demo.js'
 import { seedCustomers } from './customers.js'
+import { seedReadiness } from './readiness.js'
 import { seedManifest } from './manifest.js'
 
 export async function seed(db: DatabaseSync, includeManifest = true) {
@@ -50,6 +51,9 @@ export async function seed(db: DatabaseSync, includeManifest = true) {
         ('demo-max-passenger','demo-instructor-2','max_passenger_weight',205)
       ON CONFLICT(id) DO NOTHING
     `)
-    if (includeManifest) seedManifest(db, clock)
+    if (includeManifest) {
+      seedManifest(db, clock)
+      seedReadiness(db, clock)
+    }
   })
 }

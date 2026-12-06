@@ -16,6 +16,10 @@ import { ResourceMessage } from './Operations.js'
 import { useLiveHighlights } from './motion.js'
 import type { AssignmentFlag } from '../../shared/src/workload.js'
 import { RankedInstructors } from './RankedInstructors.js'
+import { Estimate, InstructorReadiness, ReadinessPanel, useReadiness } from './Readiness.js'
+import { useOperationalMutation } from './operational-mutation.js'
+import type { OperationalMutation } from './operational-mutation.js'
+import type { ReadinessView } from '../../shared/src/readiness.js'
 import { WorkloadPanel } from './Workload.js'
 
 const apiRoot = '/api/manifest'
@@ -142,14 +146,16 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
   )
 }
 
-function LoadControls({ load, editableNeighbors, action, hasFlags }: {
-  load: ManifestLoad; editableNeighbors: ManifestLoad[]; action: ManifestInteraction; hasFlags: boolean
+function LoadControls({ load, editableNeighbors, action, hasFlags, activeHold }: {
+  load: ManifestLoad; editableNeighbors: ManifestLoad[]; action: ManifestInteraction; hasFlags: boolean; activeHold: boolean
 }) {
   const [state, setState] = useState<LoadState | ''>('')
   const [transitionVersion, setTransitionVersion] = useState(load.version)
   const [reason, setReason] = useState('')
   const [planVersion, setPlanVersion] = useState<number | null>(null)
-  const valid = transitions[load.state].filter(target => target !== 'boarding' || !hasFlags)
+  const valid = transitions[load.state].filter(target =>
+    (target !== 'boarding' || !hasFlags) && (!activeHold || (target !== 'boarding' && target !== 'airborne')))
+  const weatherBlocked = activeHold && transitions[load.state].some(target => target === 'boarding' || target === 'airborne')
   const planning = editableLoad(load.state)
   const previous = editableNeighbors.filter(candidate => candidate.sequence < load.sequence).at(-1)
   const next = editableNeighbors.find(candidate => candidate.sequence > load.sequence)
@@ -208,15 +214,17 @@ function LoadControls({ load, editableNeighbors, action, hasFlags }: {
           </label>}
           <Button type="submit" disabled={!state || !valid.includes(state)}>{state === 'canceled' ? 'Cancel load' : 'Apply state'}</Button>
         </fieldset>
+        {weatherBlocked && <Notice icon="pause">Lift the weather hold before boarding or going airborne.</Notice>}
         {hasFlags && transitions[load.state].includes('boarding') && <Notice icon="warning">Clear all open flags on this load before boarding.</Notice>}
-        <p className="muted">{valid.length ? `Allowed next: ${valid.map(option => stateLabels[option]).join(', ')}.` : 'This load is closed.'}</p>
+        <p className="muted">{valid.length ? `Allowed next: ${valid.map(option => stateLabels[option]).join(', ')}.` : weatherBlocked ? 'No state transitions are available during the hold.' : 'This load is closed.'}</p>
       </form>
     </div>
   )
 }
 
-function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now }: {
+function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now, activeHold, readiness, mutation, isNext }: {
   load: ManifestLoad; loads: ManifestLoad[]; aircraft: string; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]; now: string
+  activeHold: boolean; readiness?: ReadinessView['loads'][number]; mutation: OperationalMutation; isNext: boolean
 }) {
   const [slot, setSlot] = useState<BlockType | null>(null)
   const editable = editableLoad(load.state)
@@ -239,6 +247,12 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
           <span>{load.plannedAt ? <time dateTime={load.plannedAt}>{appointmentFormat.format(new Date(load.plannedAt))}</time> : 'No planned time'}</span>
           <strong className="seat-count" key={load.assignments.length}><Icon name="groups" /> {load.assignments.length} / {load.capacity} seats</strong>
         </div>
+        <div className="load-readiness">
+          <strong>Estimated readiness</strong>
+          <Estimate estimate={readiness?.estimate ?? { state: 'unknown', at: null, missing: [
+            editable ? 'Readiness data has not loaded.' : 'This load is outside the readiness queue.',
+          ] }} compact />
+        </div>
         {load.state === 'delayed' && <Notice icon="pause"><strong>Delay reason</strong> {load.delayReason}</Notice>}
       </header>
       <div className="load-assignment-list">
@@ -257,8 +271,12 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         {editable && slot && slot !== 'instructor' && <CandidateSearch key={slot} load={load} slot={{ type: slot, parentId: null }}
           action={action} live={live} close={() => setSlot(null)} />}
       </div>
+      {!isNext && !!readiness?.instructors.length && <details className="load-instructor-readiness">
+        <summary>Instructor readiness</summary>
+        {readiness.instructors.map(person => <InstructorReadiness key={person.id} person={person} action={mutation} />)}
+      </details>}
       <LoadControls key={load.state} load={load} editableNeighbors={loads.filter(candidate => candidate.aircraftId === load.aircraftId && editableLoad(candidate.state))}
-        action={action} hasFlags={flags.some(flag => load.assignments.some(block => block.id === flag.assignmentId))} />
+        action={action} activeHold={activeHold} hasFlags={flags.some(flag => load.assignments.some(block => block.id === flag.assignmentId))} />
     </section>
   )
 }
@@ -305,8 +323,10 @@ function Setup({ data, action, now }: { data: ManifestView; action: ManifestInte
   )
 }
 
-export function Manifest({ live, action, now }: { live: LiveData; action: ManifestInteraction; now: string }) {
+export function Manifest({ live, action, now, activeHold }: { live: LiveData; action: ManifestInteraction; now: string; activeHold: boolean }) {
   const { data, error, retry } = useResource<ManifestView>(apiRoot, live)
+  const readiness = useReadiness(live, now)
+  const readinessAction = useOperationalMutation(live)
   const snapshot = useMemo(() => new Map((data?.loads ?? []).flatMap(load => [
     [load.id, load.state + '|' + load.plannedAt] as const,
     ...load.assignments.map(block => [block.id, [
@@ -320,6 +340,7 @@ export function Manifest({ live, action, now }: { live: LiveData; action: Manife
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     {data && <>
       <Setup data={data} action={action} now={now} />
+      <ReadinessPanel {...readiness} live={live} mutation={readinessAction} />
       <div className="manifest-messages" aria-live="polite">
         <AnimatedNotice show={Boolean(action.error)} tone="error" icon="error" role="alert">{action.error}</AnimatedNotice>
         <AnimatedNotice show={Boolean(action.pending)} tone="neutral" icon="schedule" role="status">Saving to the hub…</AnimatedNotice>
@@ -331,7 +352,9 @@ export function Manifest({ live, action, now }: { live: LiveData; action: Manife
       </div>
       {data.loads.length ? <div className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}>
         {data.loads.map(load => <LoadColumn key={load.id} load={load} loads={data.loads}
-          aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now} />)}
+          aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now}
+          activeHold={activeHold} readiness={readiness.data?.loads.find(item => item.id === load.id)}
+          mutation={readinessAction} isNext={readiness.data?.nextLoadId === load.id} />)}
       </div> : <EmptyMessage>Create a load to start the manifest.</EmptyMessage>}
     </>}
   </div><WorkloadPanel live={live} action={action} now={now} /></div>

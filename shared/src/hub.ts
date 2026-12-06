@@ -10,6 +10,7 @@ export type ChangeTopic =
 export interface HubStatus {
   asOf: string
   weatherHold: {
+    version: number
     active: boolean
     reason: string | null
     setBy: string | null

@@ -16,6 +16,8 @@ import { authStore, installPermissions, sessionCookie } from './auth.js'
 import { createEventStream } from './events.js'
 import { CustomerRequestError, registerCustomers } from './customers.js'
 import { registerManifest } from './manifest.js'
+import { registerReadiness } from './readiness.js'
+import { registerWeather, weatherStore } from './weather.js'
 import { registerAdmin } from './admin.js'
 import { flagStore } from '../db/flags.js'
 import { ManifestError } from '../domain/manifest.js'
@@ -51,10 +53,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   const loginPolicy = `${securityPolicy.replace("font-src 'self'", 'font-src data:')}; style-src`
   const styleHash = createHash('sha256').update(theme).digest('base64')
 
-  const hold = db.prepare(`
-    SELECT w.active, w.reason, s.name AS setBy, w.set_at AS setAt
-    FROM weather_holds w LEFT JOIN staff s ON s.id = w.set_by WHERE w.id = 'current'
-  `)
+  const weather = weatherStore(db)
 
   await app.register(cookie)
   await app.register(formbody)
@@ -127,18 +126,9 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
     return reply.clearCookie(cookieName, cookieOptions).redirect('/login', 303)
   })
 
-  app.get('/api/status', async (): Promise<HubStatus> => {
-    const row = hold.get() as { active: number; reason: string | null; setBy: string | null; setAt: string | null } | undefined
-    return {
-      asOf: new Date().toISOString(),
-      weatherHold: {
-        active: row?.active === 1,
-        reason: row?.reason ?? null,
-        setBy: row?.setBy ?? null,
-        setAt: row?.setAt ?? null,
-      },
-    }
-  })
+  app.get('/api/status', async (): Promise<HubStatus> => ({
+    asOf: new Date().toISOString(), weatherHold: weather.status(),
+  }))
 
   app.get('/api/events', (request, reply) => {
     const session = request.session!
@@ -161,8 +151,10 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
       before: null, after: null, related: flags.reconcile(now), result: null,
     }))
   }
-  registerManifest(app, db, commitChange, [flags.guard, ...transitionGuards])
+  registerManifest(app, db, commitChange, [weather.guard, flags.guard, ...transitionGuards])
   registerAdmin(app, db, commitChange)
+  registerReadiness(app, db, commitChange)
+  registerWeather(app, db, commitChange)
 
   if (serveWeb) {
     await app.register(staticFiles, {

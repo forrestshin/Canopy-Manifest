@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Phase 4 workload, suggestions, flags, and Admin. See [Status and limitations](#status-and-limitations).
+> **Status:** Phase 5 readiness, turnaround, and weather hold. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -39,7 +39,7 @@ Use Node.js 24 or newer and npm. Run these commands from the repository root.
 ```bash
 npm install            # install dependencies
 npm run db:migrate     # create or update the SQLite database
-npm run db:seed        # add the fictional account, staff, packages, bookings, and loads
+npm run db:seed        # add the fictional account, staff, packages, bookings, loads, and readiness history
 npm run dev            # start the app with rebuilds for development
 npm run build          # production build
 npm start              # run the built hub (API and frontend)
@@ -79,6 +79,13 @@ Open **Display** in the status bar to reduce motion for this browser. Canopy als
 3. If a flag appears, speak with the instructor, open the flag, and confirm clearance. Every open flag must be cleared before boarding.
 4. Use **Admin** to edit the roster, priority tiers, restrictions, package prices, aircraft capacity, and operating settings. The seed limits are fictional and configurable.
 
+### Try readiness and weather hold
+
+1. Open **Today** or **Manifest** and review **Next load**. The demo includes an estimate from recorded fueling samples and an aircraft blocker with missing inputs.
+2. Expand **Aircraft and fueling records** to record the aircraft status or tap the fueling timestamps. Use **Mark ready** when an instructor is ready after landing. You can enter an estimated ready time while a resource is pending.
+3. Select **Set weather hold** in the status bar and enter a reason. The banner stays visible while you navigate. Use **Lift weather hold** to re-enable the affected transitions.
+4. In **Admin**, set the operating day start and the number of recorded samples required for turnaround estimates.
+
 ## Project structure
 
 The intended layout is below. Update it if the structure changes.
@@ -106,7 +113,7 @@ canopy/
 ## Status and limitations
 
 - Phase 4 adds instructor workload, ranked suggestions, restriction flags, and Admin. Rankings are a prototype workload heuristic.
-- The weather indicator displays the hub’s current state. Managing the hold and enforcing it on load transitions arrive in Phase 5.
+- Phase 5 adds advisory turnaround estimates, manual readiness records, and a manual weather hold that blocks boarding and airborne transitions.
 - Build 1 has a single role: the DZM. Other roles are modeled in the data but have no screens yet.
 - Customer records include contact, scheduling, package, and check-in details. There are no payment records, waiver text, or signatures.
 - If a browser cannot reach the hub, the app shows stale data with a clear banner and disables all edits.

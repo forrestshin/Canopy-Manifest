@@ -74,7 +74,7 @@ All records have an id, created and updated timestamps, and a version number. Mo
 | Assignment | A block on a load: person, block type, optional parent assignment, state |
 | Jump completion | One row per completed assignment, including block type, completion time, and measured passenger weight when applicable |
 | Flag | Restriction or weight flag on an assignment, with a condition fingerprint, clearance actor and time, and retirement history |
-| Readiness entry | Aircraft, fueling, or instructor item with status, estimated ready time, and actual timestamps |
+| Readiness entry | Versioned aircraft, fueling, or instructor episode with status, estimate, recorded timestamps, and actor |
 | Weather hold | Active state, reason, who set it, and when |
 | Setting | Admin-configured values |
 | Audit event | Actor, time, action, and before/after summary, including booking schedule and status history |
@@ -92,7 +92,7 @@ An assignment has an optional `parent_assignment_id`. A tandem passenger assignm
 - **Eligibility:** a customer must be arrived, weighed, waiver-signed, and not marked as owing before assignment.
 - **Load states:** created, boarding, airborne, landed, completed, delayed, and canceled. The server enforces the transition graph and records each transition. A delay requires a reason.
 - **Boarding guard:** open flags block boarding.
-- **Phase 5 transition guard:** an active weather hold will block boarding and airborne.
+- **Weather guard:** an active hold blocks boarding and airborne. Landing, completion, and assignment edits remain available. Readiness estimates are advisory.
 
 ## 6. Concurrency and consistency
 
@@ -137,10 +137,11 @@ The workload unit is the tandem passenger completion record. The interface shows
 
 ## 10. Turnaround and readiness
 
-- Readiness items are aircraft, fueling, and instructor.
-- Staff can enter an estimated ready time and record actual milestone timestamps.
-- The estimate combines manual entries with the day's historical averages, such as the average time from landing to ready. A minimum sample count (configurable, default 3) is required. Below it, the app shows "unknown" and names the missing input.
-- Fueling is a manual record. The app gives no fuel quantities, shutdown thresholds, or procedures.
+- The next load is the earliest by sequence among created, delayed, and boarding loads. The board summarizes blockers for each load in that queue.
+- Aircraft status and fueling timestamps are entered manually. After landing, the hub uses the actual load transition timestamp to start each assigned instructor’s next readiness episode.
+- A manual estimate takes precedence. The hub uses today’s average only when the resource has the configured sample count and a recorded start milestone. It names missing inputs and preserves overdue estimates.
+- Overall readiness is the latest blocker estimate, or unknown if any blocker lacks an estimate. With no blockers the hub shows **Ready now**.
+- Fueling entries record timestamps only. The app supplies no quantities, thresholds, aircraft procedures, or operating advice.
 
 ## 11. Interface design language
 
@@ -230,6 +231,11 @@ docs/                  demo script, backup and restore, roadmap
 | Optional passenger context on ranked placement | The DZM can preview soft warnings and assign the pair in one transaction. The hub re-ranks to record an override, and still enforces hard assignment checks |
 | Reserve 320 px for the Manifest workload pane | Keep the pane sticky beneath the tray and scroll columns horizontally. A focused or hovered instructor reveals recent weights, restrictions, and availability |
 | Edit packages and staff in place | Keep references for existing bookings and assignments. Use availability or deactivate restrictions for records that no longer apply |
+| Use a new versioned readiness episode after landing or a new fueling cycle | Preserve actual timestamps for historical samples. Landing starts instructor readiness without a second manual entry. Aircraft status stays manual |
+| Count complete nonnegative samples with both timestamps in the Denver operating day | Group aircraft and fueling samples by aircraft and repack samples by instructor. Apply the average to that resource’s recorded starting milestone |
+| Preserve an outstanding manual or historical estimate when overdue | Keep its time visible until readiness is recorded or the estimate is edited. Display estimate times at minute precision and list unknown inputs inline |
+| Treat aircraft status and fueling timestamps as independent manual records | Starting and finishing a fuel record do not change aircraft status. A finished cycle clears the fueling blocker when it belongs to the current fueling status |
+| Apply the single weather hold to boarding and airborne only | The existing guard checks it in the transition transaction. Landing, completion, and assignment edits remain available during an active hold |
 
 ## 17. Deferred work
 

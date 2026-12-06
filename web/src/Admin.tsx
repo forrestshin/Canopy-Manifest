@@ -170,7 +170,7 @@ export function Admin({ live }: { live: LiveData }) {
       <div className="admin-stack">
         <section className="editor-panel hub-card" aria-labelledby="admin-settings"><h2 id="admin-settings">Operating settings</h2>
           <Settings key={data.settings.version} settings={data.settings} controls={controls} />
-          <p className="muted">The turnaround sample count is stored for Phase 5.</p>
+          <p className="muted">The turnaround sample count controls when the hub uses recorded durations.</p>
         </section>
         <section className="editor-panel hub-card" aria-labelledby="admin-aircraft"><h2 id="admin-aircraft">Aircraft seating</h2>
           {data.aircraft.map(item => <Editor key={`${item.id}:${item.version}`} controls={controls} label={item.name} submit="Save capacity"
