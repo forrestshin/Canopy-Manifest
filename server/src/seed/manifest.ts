@@ -17,7 +17,10 @@ export function seedManifest(db: DatabaseSync, clock: Date) {
     ON CONFLICT(id) DO NOTHING
   `)
   for (const row of rows) {
-    const at = fromDenverLocal(`${day}T${row.time}`)!
+    const scheduled = fromDenverLocal(`${day}T${row.time}`)!
+    const startOfDay = Date.parse(fromDenverLocal(`${day}T00:00`)!)
+    const historical = Math.max(startOfDay, clock.getTime() - (row.id === 'demo-load-1' ? 57 : 22) * 60000)
+    const at = row.passenger ? new Date(Math.min(Date.parse(scheduled), historical)).toISOString() : scheduled
     if (insert.run(row.id, at).changes === 0) continue
 
     const instructor = row.instructor && store.staff(row.instructor)
@@ -36,9 +39,9 @@ export function seedManifest(db: DatabaseSync, clock: Date) {
     if (row.passenger) {
       const base = Date.parse(at)
       for (const [state, offset] of [['boarding', 0], ['airborne', 5], ['landed', 20]] as const) {
-        store.transition(row.id, state, null, new Date(base + offset * 60_000).toISOString())
+        store.transition(row.id, state, null, new Date(Math.min(clock.getTime(), base + offset * 60_000)).toISOString())
       }
-      const completedAt = new Date(base + 22 * 60_000).toISOString()
+      const completedAt = new Date(Math.min(clock.getTime(), base + 22 * 60_000)).toISOString()
       store.complete(row.id, completedAt)
       store.transition(row.id, 'completed', null, completedAt)
     }

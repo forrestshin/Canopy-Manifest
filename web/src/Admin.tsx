@@ -1,0 +1,204 @@
+import { useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { AnimatedNotice, Button, EmptyMessage, Input, Select } from '../../shared/src/ui.js'
+import { durationBounds } from '../../shared/src/manifest.js'
+import { availabilityValues, restrictionKinds } from '../../shared/src/workload.js'
+import type { AdminSettings, AdminView, Restriction, RestrictionKind, RosterMember } from '../../shared/src/workload.js'
+import { api, ApiError, useResource } from './data.js'
+import type { LiveData } from './data.js'
+import { ResourceMessage } from './Operations.js'
+import { availabilityLabels, restrictionLabels } from './Workload.js'
+
+const clock = (fields: FormData, name: string) => String(fields.get(name) ?? '')
+const number = (fields: FormData, name: string) => Number(fields.get(name))
+const admin = '/api/admin'
+
+interface EditorProps {
+  controls: AdminControls
+  label: string
+  save: (fields: FormData) => Promise<boolean>
+  children: ReactNode
+  submit?: string
+}
+
+interface AdminControls {
+  disabled: boolean
+  write: (path: string, input: object, method?: 'POST' | 'PATCH') => Promise<boolean>
+}
+
+function Editor({ controls, label, save, children, submit = 'Save changes' }: EditorProps) {
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    if (controls.disabled) return
+    const saved = await save(new FormData(form))
+    if (saved && submit.startsWith('Add')) form.reset()
+  }
+  return <form className="admin-editor" aria-label={label} onSubmit={event => void onSubmit(event)}>
+    <fieldset className="admin-fields" disabled={controls.disabled}>
+      {children}
+      <Button type="submit">{submit}</Button>
+    </fieldset>
+  </form>
+}
+
+function Numeric({ label, name, value, min, max }: {
+  label: string; name: string; value?: number; min: number; max: number
+}) {
+  return <label className="manifest-field">{label}
+    <Input name={name} type="number" defaultValue={value} min={min} max={max} step={1} required />
+  </label>
+}
+
+function Settings({ settings, controls }: { settings: AdminSettings; controls: AdminControls }) {
+  return <Editor controls={controls} label="Operating settings" submit="Save settings" save={fields => controls.write(`${admin}/settings`, {
+    version: settings.version, overweightLimitLb: number(fields, 'overweight'),
+    durationMinutes: number(fields, 'duration'), operatingDayStart: clock(fields, 'start'), minimumSamples: number(fields, 'samples'),
+  })}>
+    <Numeric label="Overweight limit (lb)" name="overweight" min={40} max={500} value={settings.overweightLimitLb} />
+    <Numeric label="Load duration window (min)" name="duration" min={durationBounds.min} max={durationBounds.max} value={settings.durationMinutes} />
+    <label className="manifest-field">Operating day start (Denver)
+      <Input name="start" type="time" defaultValue={settings.operatingDayStart} required />
+    </label>
+    <Numeric label="Turnaround minimum samples" name="samples" min={1} max={100} value={settings.minimumSamples} />
+  </Editor>
+}
+
+function PackageEditor({ item, controls }: { item?: AdminView['packages'][number]; controls: AdminControls }) {
+  return <Editor controls={controls} label={item ? `Edit package ${item.name}` : 'Add package'}
+    submit={item ? 'Save package' : 'Add package'} save={fields => controls.write(
+      `${admin}/packages${item ? `/${item.id}` : ''}`,
+      { name: clock(fields, 'name'), priceCents: number(fields, 'price'), ...(item ? { version: item.version } : {}) },
+      item ? 'PATCH' : 'POST',
+    )}>
+    <label className="manifest-field">Package name<Input name="name" maxLength={100} required defaultValue={item?.name} /></label>
+    <Numeric label="Price (cents)" name="price" min={0} max={100000000} value={item?.priceCents} />
+  </Editor>
+}
+
+function StaffEditor({ person, controls }: { person?: RosterMember; controls: AdminControls }) {
+  const [instructor, setInstructor] = useState(person?.instructor ?? false)
+  return <Editor controls={controls} label={person ? `Edit ${person.name}` : 'Add staff member'}
+    submit={person ? 'Save staff member' : 'Add staff member'} save={async fields => {
+      const saved = await controls.write(`${admin}/staff${person ? `/${person.id}` : ''}`, {
+        name: clock(fields, 'name'), instructor, media: fields.has('media'),
+        availability: clock(fields, 'availability'), tier: instructor ? number(fields, 'tier') : null,
+        ...(person ? { version: person.version } : {}),
+      }, person ? 'PATCH' : 'POST')
+      if (saved && !person) setInstructor(false)
+      return saved
+    }}>
+    <label className="manifest-field">Staff name<Input name="name" required maxLength={100} defaultValue={person?.name} /></label>
+    <label className="manifest-field">Availability<Select name="availability" defaultValue={person?.availability ?? 'available'}>
+      {availabilityValues.map(value => <option key={value} value={value}>{availabilityLabels[value]}</option>)}
+    </Select></label>
+    <label className="phase-check"><Input type="checkbox" checked={instructor} onChange={event => setInstructor(event.target.checked)} /> Instructor</label>
+    <label className="phase-check"><Input type="checkbox" name="media" defaultChecked={person?.media} /> Media flyer</label>
+    {instructor && <label className="manifest-field">Priority tier
+      <Select name="tier" defaultValue={person?.tier ?? 3}>
+        <option value="1">Tier 1</option><option value="2">Tier 2</option><option value="3">Tier 3 · Opt-in</option>
+      </Select>
+    </label>}
+  </Editor>
+}
+
+function RestrictionEditor({ staff, restriction, controls }: { staff: RosterMember; restriction?: Restriction; controls: AdminControls }) {
+  const [kind, setKind] = useState<RestrictionKind>(restriction?.kind ?? 'max_passenger_weight')
+  return <Editor controls={controls} label={restriction ? `Edit ${restrictionLabels[restriction.kind]}` : 'Add restriction'}
+    submit={restriction ? 'Save restriction' : 'Add restriction'} save={async fields => {
+      const saved = await controls.write(restriction ? `${admin}/restrictions/${restriction.id}` : `${admin}/staff/${staff.id}/restrictions`, {
+        kind, limitLb: kind === 'max_passenger_weight' ? number(fields, 'limit') : null,
+        note: kind === 'operational_note' ? clock(fields, 'note') : null, active: fields.has('active'),
+        ...(restriction ? { staffId: staff.id, version: restriction.version } : {}),
+      }, restriction ? 'PATCH' : 'POST')
+      if (saved && !restriction) setKind('max_passenger_weight')
+      return saved
+    }}>
+    <label className="manifest-field">Restriction type
+      <Select value={kind} onChange={event => setKind(event.target.value as RestrictionKind)}>
+        {restrictionKinds.map(value => <option value={value} key={value}>{restrictionLabels[value]}</option>)}
+      </Select>
+    </label>
+    {kind === 'max_passenger_weight' && <Numeric label="Passenger limit (lb)" name="limit" min={40} max={500} value={restriction?.limitLb ?? undefined} />}
+    {kind === 'operational_note' && <label className="manifest-field">Operational note
+      <Input name="note" maxLength={140} required defaultValue={restriction?.note ?? ''} />
+    </label>}
+    <label className="phase-check"><Input type="checkbox" name="active" defaultChecked={restriction?.active ?? true} /> Active</label>
+  </Editor>
+}
+
+export function Admin({ live }: { live: LiveData }) {
+  const { data, retry, error: loadError } = useResource<AdminView>(admin, live)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const pending = useRef(false)
+  const notice = useRef<HTMLDivElement>(null)
+  const controls: AdminControls = {
+    disabled: !live.connected || busy,
+    async write(path, input, method = 'PATCH') {
+      if (!live.connected || pending.current) return false
+      setError('')
+      setSaved(false)
+      pending.current = true
+      setBusy(true)
+      try {
+        await api(path, { method, body: JSON.stringify(input), headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(5000) })
+        setSaved(true)
+        return true
+      } catch (failure) {
+        setError(failure instanceof ApiError ? failure.message : 'The hub did not confirm the change. Refresh before trying again.')
+        requestAnimationFrame(() => notice.current?.focus())
+        return false
+      } finally {
+        pending.current = false
+        setBusy(false)
+        live.refresh()
+      }
+    },
+  }
+  return <>
+    <div className="page-heading"><h1>Admin</h1></div>
+    <p className="muted">Demo limits are fictional, configurable examples. Seat counts are for scheduling.</p>
+    <div ref={notice} tabIndex={-1} className="admin-notices">
+      <AnimatedNotice show={Boolean(error)} tone="error" icon="error" role="alert">{error}</AnimatedNotice>
+      <AnimatedNotice show={saved} tone="success" icon="check_circle" role="status">Admin changes saved.</AnimatedNotice>
+    </div>
+    {(loadError || !data) && <ResourceMessage error={loadError} retry={retry} connected={live.connected} />}
+    {data && <div className="admin-layout">
+      <div className="admin-stack">
+        <section className="editor-panel hub-card" aria-labelledby="admin-settings"><h2 id="admin-settings">Operating settings</h2>
+          <Settings key={data.settings.version} settings={data.settings} controls={controls} />
+          <p className="muted">The turnaround sample count is stored for Phase 5.</p>
+        </section>
+        <section className="editor-panel hub-card" aria-labelledby="admin-aircraft"><h2 id="admin-aircraft">Aircraft seating</h2>
+          {data.aircraft.map(item => <Editor key={`${item.id}:${item.version}`} controls={controls} label={item.name} submit="Save capacity"
+            save={fields => controls.write(`${admin}/aircraft/${item.id}`, { version: item.version, capacity: number(fields, 'capacity') })}>
+            <Numeric label={`${item.name} seat capacity`} name="capacity" min={1} max={100} value={item.capacity} />
+          </Editor>)}
+          {!data.aircraft.length && <EmptyMessage>No aircraft configured.</EmptyMessage>}
+        </section>
+        <section className="editor-panel hub-card" aria-labelledby="admin-packages"><h2 id="admin-packages">Packages</h2>
+          <p className="muted">Package prices are display data.</p>
+          {data.packages.map(item => <PackageEditor key={`${item.id}:${item.version}`} item={item} controls={controls} />)}
+          <details className="admin-details"><summary>Add a package</summary><PackageEditor controls={controls} /></details>
+        </section>
+      </div>
+      <section className="editor-panel hub-card" aria-labelledby="admin-roster"><h2 id="admin-roster">Staff roster</h2>
+        <p className="muted">Instructor restrictions are operational only. Leave out customer information, injury diagnoses, and medical details.</p>
+        {data.staff.map(person => <details className="admin-details" key={person.id}>
+          <summary>{person.name} <span className="muted">{person.instructor ? ` · Tier ${person.tier ?? 3}` : ''} · {availabilityLabels[person.availability]}</span></summary>
+          <StaffEditor key={person.version} person={person} controls={controls} />
+          {person.instructor && <div className="admin-restrictions">
+            <h3>Operational restrictions</h3>
+            {data.restrictions.filter(rule => rule.staffId === person.id).map(rule =>
+              <RestrictionEditor key={`${rule.id}:${rule.version}`} staff={person} restriction={rule} controls={controls} />)}
+            <details className="admin-details"><summary>Add an operational restriction</summary><RestrictionEditor staff={person} controls={controls} /></details>
+          </div>}
+        </details>)}
+        <details className="admin-details"><summary>Add a staff member</summary><StaffEditor controls={controls} /></details>
+      </section>
+    </div>}
+  </>
+}

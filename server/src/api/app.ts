@@ -16,6 +16,8 @@ import { authStore, installPermissions, sessionCookie } from './auth.js'
 import { createEventStream } from './events.js'
 import { CustomerRequestError, registerCustomers } from './customers.js'
 import { registerManifest } from './manifest.js'
+import { registerAdmin } from './admin.js'
+import { flagStore } from '../db/flags.js'
 import { ManifestError } from '../domain/manifest.js'
 import type { TransitionGuard } from '../domain/manifest.js'
 
@@ -66,7 +68,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   installPermissions(app, auth)
   app.addHook('preClose', async () => events.disconnect())
 
-  app.setErrorHandler((error, _request, reply) => {
+  app.setErrorHandler((error, request, reply) => {
     if (error instanceof CustomerRequestError || error instanceof ManifestError) {
       return reply.code(error.statusCode).send({ code: error.code, message: error.message })
     }
@@ -74,6 +76,14 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
       return reply.code(409).send({ code: 'VERSION_CONFLICT', message: error.message, currentVersion: error.currentVersion })
     }
     const status = (error as { statusCode?: number }).statusCode
+    if (status === 400 && request.url.startsWith('/api/admin/')) {
+      const validation = (error as { validation?: { instancePath: string; message?: string; params: { missingProperty?: string } }[] }).validation?.[0]
+      if (validation) {
+        const field = (validation.params.missingProperty ?? validation.instancePath.slice(1))
+          .replace(/[A-Z]/g, letter => ` ${letter.toLowerCase()}`)
+        return reply.code(400).send({ code: 'INVALID_ADMIN_VALUE', message: `Check ${field || 'the submitted fields'}: ${validation.message ?? 'invalid value'}.` })
+      }
+    }
     if (status === 429) return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Too many sign-in attempts. Try again shortly.' })
     if (status && status >= 400 && status < 500) {
       return reply.code(status).send({ code: 'INVALID_REQUEST', message: 'The request could not be accepted.' })
@@ -143,7 +153,16 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   })
 
   registerCustomers(app, db, commitChange)
-  registerManifest(app, db, commitChange, transitionGuards)
+  const flags = flagStore(db)
+  const actor = db.prepare("SELECT staff_id FROM accounts WHERE role = 'dzm' AND enabled = 1 ORDER BY id LIMIT 1").get()
+  if (actor && flags.needsReconciliation()) {
+    commitChange(String(actor.staff_id), now => ({
+      action: 'flags_reconciled_on_startup', topic: 'flags', entityId: 'startup',
+      before: null, after: null, related: flags.reconcile(now), result: null,
+    }))
+  }
+  registerManifest(app, db, commitChange, [flags.guard, ...transitionGuards])
+  registerAdmin(app, db, commitChange)
 
   if (serveWeb) {
     await app.register(staticFiles, {

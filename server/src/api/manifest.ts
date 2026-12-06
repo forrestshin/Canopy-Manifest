@@ -8,6 +8,9 @@ import { requireVersion } from '../db/changes.js'
 import { manifestStore } from '../db/manifest.js'
 import type { AssignmentInput } from '../db/manifest.js'
 import { ManifestError, overlaps } from '../domain/manifest.js'
+import { flagStore } from '../db/flags.js'
+import { workloadStore } from '../db/workload.js'
+import { operationalText } from '../domain/operational-text.js'
 import type { TransitionGuard } from '../domain/manifest.js'
 
 const id = { type: 'string', minLength: 1, maxLength: 100 }
@@ -29,6 +32,8 @@ export function registerManifest(
   app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>, guards: readonly TransitionGuard[] = [],
 ) {
   const store = manifestStore(db)
+  const flags = flagStore(db)
+  const workload = workloadStore(db)
 
   function findLoad(loadId: string) {
     const load = store.load(loadId)
@@ -130,7 +135,14 @@ export function registerManifest(
     return assignment
   }
 
-  app.get('/api/manifest', () => ({ loads: store.view(), aircraft: store.aircraft(), duration: store.duration() ?? null }))
+  app.get('/api/manifest', () => ({ loads: store.view(), aircraft: store.aircraft(), duration: store.duration() ?? null, flags: flags.open() }))
+  app.get('/api/workload', () => {
+    const asOf = new Date().toISOString()
+    return { asOf, instructors: workload.workload(asOf) }
+  })
+  app.post<{ Params: Params; Body: { version: number } }>('/api/manifest/flags/:id/clear', {
+    schema: { params, body: object({ version }) },
+  }, request => commit(request.session!.staffId, now => flags.clear(request.params.id, request.body.version, request.session!.staffId, now)))
 
   app.post<{ Body: { aircraftId: string; plannedLocal: string } }>('/api/manifest/loads', {
     schema: { body: object({ aircraftId: id, plannedLocal: local }) },
@@ -140,7 +152,7 @@ export function registerManifest(
         throw new ManifestError(400, 'UNKNOWN_AIRCRAFT', 'Choose an aircraft from the hub.')
       }
       const result = store.create(request.body.aircraftId, planned(request.body.plannedLocal), now)
-      return { ...auditLoad('load_created', null, result), result }
+      return { ...auditLoad('load_created', null, result), related: flags.reconcile(now), result }
     })
     return reply.code(201).send(load)
   })
@@ -154,7 +166,7 @@ export function registerManifest(
     checkPlan({ ...before, plannedAt }, duration())
     store.plan(before.id, plannedAt, now)
     const result = findLoad(before.id)
-    return { ...auditLoad('load_rescheduled', before, result), result }
+    return { ...auditLoad('load_rescheduled', before, result), related: flags.reconcile(now), result }
   }))
 
   app.post<{ Params: Params; Body: { version: number; otherId: string; otherVersion: number } }>('/api/manifest/loads/:id/reorder', {
@@ -170,7 +182,7 @@ export function registerManifest(
     store.sequence(before.id, other.sequence, now)
     store.sequence(other.id, before.sequence, now)
     const result = findLoad(before.id)
-    return { ...auditLoad('load_reordered', before, result), related: [auditLoad('load_reordered', other, findLoad(other.id))], result }
+    return { ...auditLoad('load_reordered', before, result), related: [auditLoad('load_reordered', other, findLoad(other.id)), ...flags.reconcile(now)], result }
   }))
 
   app.patch<{ Body: { minutes: number; version: number } }>('/api/manifest/duration', {
@@ -213,7 +225,7 @@ export function registerManifest(
       }
       store.transition(before.id, state, delayReason, now)
       const result = findLoad(before.id)
-      return { ...auditLoad('load_transitioned', before, result), related, result }
+      return { ...auditLoad('load_transitioned', before, result), related: [...related, ...flags.reconcile(now)], result }
     })
   })
 
@@ -238,22 +250,65 @@ export function registerManifest(
     }).sort((a, b) => a.name.localeCompare(b.name, 'en-US')) }
   })
 
-  app.post<{ Params: Params; Body: Person & { version: number } }>('/api/manifest/loads/:id/assignments', {
-    schema: { params, body: object({ version, personId: id, blockType, parentId: parent }) },
+  function previewPassenger(passengerId: string) {
+    if (store.activeFor(passengerId)) throw new ManifestError(409, 'PERSON_ALREADY_ASSIGNED', 'This passenger already has an active assignment.')
+    checkPerson({ personId: passengerId, blockType: 'tandem_passenger', parentId: null })
+    return store.customers.get(passengerId)!
+  }
+
+  app.get<{ Params: Params; Querystring: { includeOptIn?: 'yes'; passengerId?: string } }>('/api/manifest/loads/:id/suggestions', {
+    schema: { params, querystring: object({ includeOptIn: { enum: ['yes'] }, passengerId: id }, []) },
+  }, request => {
+    const load = findLoad(request.params.id)
+    requireEditable(load)
+    const { includeOptIn, passengerId } = request.query
+    const passenger = passengerId ? previewPassenger(passengerId) : null
+    const passengers = store.candidates('tandem_passenger').sort((a, b) => a.name.localeCompare(b.name, 'en-US'))
+    if (store.assignments(load.id).length + (passenger ? 2 : 1) > load.capacity) return { people: [], passengers }
+    const evaluate = flags.evaluator()
+    const people = workload.rank(load, new Date().toISOString(), includeOptIn === 'yes').map((person, index) => ({
+      ...person, rank: index + 1, warnings: evaluate(load, person.id, passenger).map(flag => flag.reason),
+    }))
+    return { people, passengers }
+  })
+
+  app.post<{ Params: Params; Body: Person & {
+    version: number; includeOptIn?: boolean; passengerId?: string; overrideReason?: string
+  } }>('/api/manifest/loads/:id/assignments', {
+    schema: { params, body: object({ version, personId: id, blockType, parentId: parent,
+      includeOptIn: { type: 'boolean' }, passengerId: id, overrideReason: { type: 'string', maxLength: 140 },
+    }, ['version', 'personId', 'blockType', 'parentId']) },
   }, (request, reply) => {
     const result = commit(request.session!.staffId, now => {
       const target = findLoad(request.params.id)
       requireEditable(target, request.body.version)
       const person = request.body
+      const { includeOptIn, passengerId, overrideReason } = person
+      const ranked = includeOptIn !== undefined || overrideReason !== undefined || passengerId !== undefined
+      if (ranked && person.blockType !== 'instructor') throw new ManifestError(400, 'INSTRUCTOR_REQUIRED', 'Suggestion options apply only to an instructor.')
       if (store.activeFor(person.personId)) throw new ManifestError(409, 'PERSON_ALREADY_ASSIGNED', 'This person already has an active assignment.')
       const references = checkPerson(person)
       checkParent(person, target)
       if (person.blockType === 'instructor') checkOverlap(person.personId, target, duration())
-      checkCapacity(target, 1)
+      const passenger = passengerId ? previewPassenger(passengerId) : null
+      if (passenger?.id === person.personId) throw new ManifestError(409, 'PERSON_ALREADY_ASSIGNED', 'Use different people for the instructor and passenger.')
+      checkCapacity(target, passenger ? 2 : 1)
       checkOccupants(target)
+      const candidates = ranked ? workload.rank(target, now, includeOptIn === true) : []
+      if (ranked && !candidates.some(candidate => candidate.id === person.personId)) {
+        throw new ManifestError(409, 'SUGGESTION_CHANGED', 'This instructor is no longer in the ranked list. Refresh and choose an available instructor.')
+      }
+      const overridden = ranked && candidates[0]?.id !== person.personId
+      const reason = overridden ? operationalText(db, overrideReason, 140) : null
       const assignmentId = store.add(target.id, { ...references, blockType: person.blockType, parentId: person.parentId }, now)
+      const nested = passenger ? store.add(target.id, {
+        staffId: null, customerId: passenger.id, blockType: 'tandem_passenger', parentId: assignmentId,
+      }, now) : null
+      const related = nested ? [auditAssignment('assignment_added', nested, null, target.id)] : []
       store.versionLoad(target.id, now)
-      return { ...auditAssignment('assignment_added', assignmentId, null, target.id), result: { id: assignmentId } }
+      const audit = auditAssignment('assignment_added', assignmentId, null, target.id)
+      return { ...audit, after: { ...audit.after, ...(overridden ? { suggestedInstructorId: candidates[0]?.id ?? null, overrideReason: reason } : {}) },
+        related: [...related, ...flags.reconcile(now)], result: { id: assignmentId } }
     })
     return reply.code(201).send(result)
   })
@@ -292,7 +347,7 @@ export function registerManifest(
     })
     store.versionLoad(source.id, now)
     if (source.id !== target.id) store.versionLoad(target.id, now)
-    return { ...auditAssignment('assignment_moved', assignment.id, source.id, target.id, rootId), related, result: { id: rootId } }
+    return { ...auditAssignment('assignment_moved', assignment.id, source.id, target.id, rootId), related: [...related, ...flags.reconcile(now)], result: { id: rootId } }
   }))
 
   app.post<{ Params: Params; Body: { assignmentVersion: number; loadVersion: number } }>('/api/manifest/assignments/:id/remove', {
@@ -306,6 +361,6 @@ export function registerManifest(
       return auditAssignment('assignment_removed', member.id, load.id, null)
     })
     store.versionLoad(load.id, now)
-    return { ...entries[0], related: entries.slice(1), result: { id: assignment.id } }
+    return { ...entries[0], related: [...entries.slice(1), ...flags.reconcile(now)], result: { id: assignment.id } }
   }))
 }

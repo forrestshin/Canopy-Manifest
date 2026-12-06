@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Phase 3 manifest core with the design pass. See [Status and limitations](#status-and-limitations).
+> **Status:** Phase 4 workload, suggestions, flags, and Admin. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -72,6 +72,13 @@ Sign in with username `dzm` and password `Canopy-Demo-18!`. Use this account wit
 
 Open **Display** in the status bar to reduce motion for this browser. Canopy also respects the operating system’s reduced-motion preference. Fonts and symbols load locally.
 
+### Try workload, flags, and Admin
+
+1. On **Manifest**, open an **Instructor slot** to see the ranking and its inputs. Include opt-in instructors to see tier 3. Choose a tandem passenger to preview warnings and assign the pair together.
+2. The right-hand workload panel updates across sessions. Focus or hover an instructor to see recent weights and restrictions or to change availability.
+3. If a flag appears, speak with the instructor, open the flag, and confirm clearance. Every open flag must be cleared before boarding.
+4. Use **Admin** to edit the roster, priority tiers, restrictions, package prices, aircraft capacity, and operating settings. The seed limits are fictional and configurable.
+
 ## Project structure
 
 The intended layout is below. Update it if the structure changes.
@@ -98,7 +105,7 @@ canopy/
 
 ## Status and limitations
 
-- Phase 3 includes the manifest board, assignment controls, load progression, and completion records. Ranked suggestions, workload, and restriction flags arrive in Phase 4.
+- Phase 4 adds instructor workload, ranked suggestions, restriction flags, and Admin. Rankings are a prototype workload heuristic.
 - The weather indicator displays the hub’s current state. Managing the hold and enforcing it on load transitions arrive in Phase 5.
 - Build 1 has a single role: the DZM. Other roles are modeled in the data but have no screens yet.
 - Customer records include contact, scheduling, package, and check-in details. There are no payment records, waiver text, or signatures.

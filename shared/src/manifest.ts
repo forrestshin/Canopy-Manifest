@@ -1,3 +1,4 @@
+import type { AssignmentFlag } from './workload.js'
 import type { TrayPerson } from './customers.js'
 
 export const loadStates = ['created', 'boarding', 'airborne', 'landed', 'completed', 'delayed', 'canceled'] as const
@@ -48,6 +49,7 @@ export interface ManifestLoad {
 export interface ManifestView {
   aircraft: { id: string; name: string }[]
   loads: ManifestLoad[]
+  flags: AssignmentFlag[]
   duration: { minutes: number; version: number } | null
 }
 

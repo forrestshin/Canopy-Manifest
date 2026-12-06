@@ -1,5 +1,5 @@
 import { blockIcons } from './block-design.js'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Button, ButtonLink, EmptyMessage, Icon, Notice } from '../../shared/src/ui.js'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { Customer, TodayView, TrayPerson } from '../../shared/src/customers.js'
@@ -21,9 +21,23 @@ export function ResourceMessage({ error, retry, connected }: { error?: string; r
 export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: ManifestInteraction }) {
   const { data, error, retry } = useResource<{ people: TrayPerson[] }>('/api/tray', live)
   const list = useRef<HTMLUListElement>(null)
+  const tray = useRef<HTMLElement>(null)
+  const isManifest = Boolean(manifest)
+  useLayoutEffect(() => {
+    const node = tray.current
+    if (!isManifest || !node) return
+    const measure = () => document.documentElement.style.setProperty('--manifest-tray-height', `${node.offsetHeight}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      document.documentElement.style.removeProperty('--manifest-tray-height')
+    }
+  }, [isManifest])
   useTrayMotion(list, data?.people)
   return (
-    <section className={`unassigned-tray${manifest ? ' manifest-tray' : ''}${manifest?.dragging && manifest.picked?.original ? ' drop-highlight' : ''}`}
+    <section ref={tray} className={`unassigned-tray${manifest ? ' manifest-tray' : ''}${manifest?.dragging && manifest.picked?.original ? ' drop-highlight' : ''}`}
       aria-labelledby="tray-title"
       onDragOver={event => { if (manifest?.enabled && manifest.dragging && manifest.picked?.original) event.preventDefault() }}
       onDrop={event => {

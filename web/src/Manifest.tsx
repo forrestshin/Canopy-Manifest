@@ -1,5 +1,5 @@
 import { blockIcons } from './block-design.js'
-import { AnimatedNotice, AutofillList, Badge, Button, EmptyMessage, Icon, Input, Notice, Select } from '../../shared/src/ui.js'
+import { AnimatedNotice, AutofillList, Badge, Button, Dialog, EmptyMessage, Icon, Input, Notice, Select } from '../../shared/src/ui.js'
 import { useMemo, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
@@ -14,6 +14,9 @@ import { fromLoad, fromTray } from './manifest-interaction.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
 import { ResourceMessage } from './Operations.js'
 import { useLiveHighlights } from './motion.js'
+import type { AssignmentFlag } from '../../shared/src/workload.js'
+import { RankedInstructors } from './RankedInstructors.js'
+import { WorkloadPanel } from './Workload.js'
 
 const apiRoot = '/api/manifest'
 const slotTypes = ['instructor', 'media_flyer', 'fun_jumper', 'aff'] as const
@@ -70,10 +73,13 @@ function CandidateSearch({ load, slot, action, live, close }: {
   )
 }
 
-function AssignmentBlock({ block, load, action, live, highlights }: {
-  block: ManifestAssignment; load: ManifestLoad; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>
+function AssignmentBlock({ block, load, action, live, highlights, flags }: {
+  block: ManifestAssignment; load: ManifestLoad; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]
 }) {
   const [showSlot, setShowSlot] = useState(false)
+  const [selectedId, setSelected] = useState<string | null>(null)
+  const openFlags = flags.filter(flag => flag.assignmentId === block.id)
+  const selected = openFlags.find(flag => flag.id === selectedId)
   const editable = editableLoad(load.state)
   const pending = action.pending === block.id
   const child = load.assignments.find(candidate => candidate.parentId === block.id)
@@ -83,7 +89,7 @@ function AssignmentBlock({ block, load, action, live, highlights }: {
   return (
     <div data-motion-block={block.id} data-live-highlight={highlights.has(block.id) || undefined}
       data-dragging={action.dragging && action.picked?.id === block.id}
-      className={`manifest-block live-marker person-block block-${block.blockType}${block.overweight ? ' block-flagged' : ''}${isInstructor ? ' instructor-container' : ' notched-block'}${pending ? ' block-pending' : ''}${settled ? settled.nested ? ' motion-snap' : ' motion-settle' : ''}`}
+      className={`manifest-block live-marker person-block block-${block.blockType}${block.overweight || openFlags.length ? ' block-flagged' : ''}${isInstructor ? ' instructor-container' : ' notched-block'}${pending ? ' block-pending' : ''}${settled ? settled.nested ? ' motion-snap' : ' motion-settle' : ''}`}
       draggable={action.enabled && editable}
       onDragStart={event => action.start(event, item)}
       onDragEnd={action.end}>
@@ -96,6 +102,22 @@ function AssignmentBlock({ block, load, action, live, highlights }: {
             ? `Missing: ${block.missingPrerequisites.join(', ')}`
             : block.overweight ? 'Overweight' : block.state === 'completed' ? 'Completed' : 'Assigned'}
         </span>
+        {openFlags.length > 0 && <ul className="block-flags">
+          {openFlags.map(flag => <li key={flag.id}><Button className="secondary" icon="warning" type="button"
+            disabled={!action.enabled} onClick={() => setSelected(flag.id)}>{flag.reason}</Button></li>)}
+        </ul>}
+        {selected && <Dialog title="Clear flag" busy={action.pending === selected.id} onDismiss={() => setSelected(null)}>
+          <p>{selected.reason}</p>
+          <p>Speak with the instructor before clearing this flag.</p>
+          {action.error && <Notice tone="error" icon="error" role="alert">{action.error}</Notice>}
+          <div className="form-actions">
+            <Button type="button" disabled={!action.enabled} onClick={() => {
+              void action.write(`${apiRoot}/flags/${selected.id}/clear`, { version: selected.version },
+                { block: selected.id, success: 'Flag cleared.', done: () => setSelected(null) })
+            }}>Confirm clear</Button>
+            <Button className="secondary" type="button" data-initial-focus onClick={() => setSelected(null)}>Keep flag</Button>
+          </div>
+        </Dialog>}
         {editable && <div className="block-actions">
           <Button className="secondary" type="button" disabled={!action.enabled} aria-pressed={action.picked?.id === block.id}
             aria-label={`Pick ${block.name}`} onClick={() => action.pick(item)}>Pick</Button>
@@ -106,7 +128,7 @@ function AssignmentBlock({ block, load, action, live, highlights }: {
       {isInstructor && <div className={`instructor-mouth ${editable && action.dragging ? 'drop-highlight' : ''}`}
         onDragOver={editable ? event => allowDrop(event, action) : undefined}
         onDrop={editable ? event => onDrop(event, action, load, { type: 'tandem_passenger', parentId: block.id }) : undefined}>
-        {child ? <AssignmentBlock block={child} load={load} action={action} live={live} highlights={highlights} />
+        {child ? <AssignmentBlock block={child} load={load} action={action} live={live} highlights={highlights} flags={flags} />
           : editable ? <>
             <Button type="button" className="secondary slot-button" disabled={!action.enabled}
               onClick={() => action.picked ? action.place(action.picked, load, 'tandem_passenger', block.id) : setShowSlot(!showSlot)}>
@@ -120,14 +142,14 @@ function AssignmentBlock({ block, load, action, live, highlights }: {
   )
 }
 
-function LoadControls({ load, editableNeighbors, action }: {
-  load: ManifestLoad; editableNeighbors: ManifestLoad[]; action: ManifestInteraction
+function LoadControls({ load, editableNeighbors, action, hasFlags }: {
+  load: ManifestLoad; editableNeighbors: ManifestLoad[]; action: ManifestInteraction; hasFlags: boolean
 }) {
   const [state, setState] = useState<LoadState | ''>('')
   const [transitionVersion, setTransitionVersion] = useState(load.version)
   const [reason, setReason] = useState('')
   const [planVersion, setPlanVersion] = useState<number | null>(null)
-  const valid = transitions[load.state]
+  const valid = transitions[load.state].filter(target => target !== 'boarding' || !hasFlags)
   const planning = editableLoad(load.state)
   const previous = editableNeighbors.filter(candidate => candidate.sequence < load.sequence).at(-1)
   const next = editableNeighbors.find(candidate => candidate.sequence > load.sequence)
@@ -186,14 +208,15 @@ function LoadControls({ load, editableNeighbors, action }: {
           </label>}
           <Button type="submit" disabled={!state || !valid.includes(state)}>{state === 'canceled' ? 'Cancel load' : 'Apply state'}</Button>
         </fieldset>
+        {hasFlags && transitions[load.state].includes('boarding') && <Notice icon="warning">Clear all open flags on this load before boarding.</Notice>}
         <p className="muted">{valid.length ? `Allowed next: ${valid.map(option => stateLabels[option]).join(', ')}.` : 'This load is closed.'}</p>
       </form>
     </div>
   )
 }
 
-function LoadColumn({ load, loads, aircraft, action, live, highlights }: {
-  load: ManifestLoad; loads: ManifestLoad[]; aircraft: string; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>
+function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now }: {
+  load: ManifestLoad; loads: ManifestLoad[]; aircraft: string; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]; now: string
 }) {
   const [slot, setSlot] = useState<BlockType | null>(null)
   const editable = editableLoad(load.state)
@@ -220,7 +243,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights }: {
       </header>
       <div className="load-assignment-list">
         {load.assignments.filter(block => !block.parentId).map(block => <AssignmentBlock key={block.id}
-          block={block} load={load} action={action} live={live} highlights={highlights} />)}
+          block={block} load={load} action={action} live={live} highlights={highlights} flags={flags} />)}
         {editable && <div className="load-slots" aria-label="Assignment slots">
           {slotTypes.map(type => <Button className={`secondary slot-button ${action.dragging && action.picked?.blockType === type ? 'drop-highlight' : ''}`}
             key={type} type="button" disabled={!action.enabled}
@@ -230,11 +253,12 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights }: {
             {blockLabels[type]} slot
           </Button>)}
         </div>}
-        {editable && slot && <CandidateSearch key={slot} load={load} slot={{ type: slot, parentId: null }}
+        {editable && slot === 'instructor' && <RankedInstructors load={load} action={action} live={live} now={now} close={() => setSlot(null)} />}
+        {editable && slot && slot !== 'instructor' && <CandidateSearch key={slot} load={load} slot={{ type: slot, parentId: null }}
           action={action} live={live} close={() => setSlot(null)} />}
       </div>
       <LoadControls key={load.state} load={load} editableNeighbors={loads.filter(candidate => candidate.aircraftId === load.aircraftId && editableLoad(candidate.state))}
-        action={action} />
+        action={action} hasFlags={flags.some(flag => load.assignments.some(block => block.id === flag.assignmentId))} />
     </section>
   )
 }
@@ -285,10 +309,13 @@ export function Manifest({ live, action, now }: { live: LiveData; action: Manife
   const { data, error, retry } = useResource<ManifestView>(apiRoot, live)
   const snapshot = useMemo(() => new Map((data?.loads ?? []).flatMap(load => [
     [load.id, load.state + '|' + load.plannedAt] as const,
-    ...load.assignments.map(block => [block.id, [block.version, block.weightLb, block.overweight, block.name].join('|')] as const),
+    ...load.assignments.map(block => [block.id, [
+      block.version, block.weightLb, block.overweight, block.name,
+      data?.flags.filter(flag => flag.assignmentId === block.id).map(flag => `${flag.id}:${flag.version}`).join(','),
+    ].join('|')] as const),
   ])), [data])
   const highlights = useLiveHighlights(snapshot, action.settled?.id)
-  return <>
+  return <div className="manifest-layout"><div className="manifest-board">
     <div className="page-heading"><h1>Manifest</h1></div>
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     {data && <>
@@ -304,8 +331,8 @@ export function Manifest({ live, action, now }: { live: LiveData; action: Manife
       </div>
       {data.loads.length ? <div className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}>
         {data.loads.map(load => <LoadColumn key={load.id} load={load} loads={data.loads}
-          aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} />)}
+          aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now} />)}
       </div> : <EmptyMessage>Create a load to start the manifest.</EmptyMessage>}
     </>}
-  </>
+  </div><WorkloadPanel live={live} action={action} now={now} /></div>
 }

@@ -6,6 +6,7 @@ import type { BookingInput, BookingType, CheckInInput, Customer, CustomerAction 
 import { denverDay, denverDayRange, denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
 import { requireVersion } from '../db/changes.js'
 import type { createChangeWriter } from '../db/changes.js'
+import { flagStore } from '../db/flags.js'
 import { customerStore, customerSummary } from '../db/customers.js'
 import { assessCheckIn } from '../domain/check-in.js'
 
@@ -32,6 +33,7 @@ function object(properties: object, required = Object.keys(properties)) {
 
 export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>) {
   const store = customerStore(db)
+  const flags = flagStore(db)
   const params = object({ id })
 
   function find(customerId: string) {
@@ -139,7 +141,8 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     const check = { arrivalStatus, weightLb, weighedAt, waiverSigned, paymentStatus } as const
     if (current.hasActiveAssignment && !assessCheckIn(check, current.overweightLimitLb).eligible) rejectAssigned()
     store.updateChecklist(current.id, check, now)
-    return audit('check_in_updated', current, find(current.id))
+    return { ...audit('check_in_updated', current, find(current.id)),
+      related: current.hasActiveAssignment && weightLb !== current.weightLb ? flags.reconcile(now) : [] }
   }))
 
   app.post<{ Params: { id: string }; Body: { version: number } }>('/api/customers/:id/cancel', {

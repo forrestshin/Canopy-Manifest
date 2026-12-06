@@ -15,7 +15,7 @@ export function requireVersion(current: { version: number }, expectedVersion: nu
   if (current.version !== expectedVersion) throw new VersionConflict(current.version)
 }
 
-interface AuditEntry {
+export interface AuditEntry {
   action: string
   topic: ChangeTopic
   entityId: string

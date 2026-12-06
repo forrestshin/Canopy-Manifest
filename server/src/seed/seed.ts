@@ -44,6 +44,12 @@ export async function seed(db: DatabaseSync, includeManifest = true) {
       INSERT INTO settings (id) VALUES ('default') ON CONFLICT(id) DO NOTHING;
       INSERT INTO weather_holds (id) VALUES ('current') ON CONFLICT(id) DO NOTHING;
     `)
+    db.exec(`
+      INSERT INTO restrictions (id, staff_id, kind, weight_limit_lb) VALUES
+        ('demo-back-to-back','demo-instructor-1','no_back_to_back',NULL),
+        ('demo-max-passenger','demo-instructor-2','max_passenger_weight',205)
+      ON CONFLICT(id) DO NOTHING
+    `)
     if (includeManifest) seedManifest(db, clock)
   })
 }

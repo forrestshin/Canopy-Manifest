@@ -6,6 +6,7 @@ import { denverDay } from '../../shared/src/denver-time.js'
 import { BookingDetail, Customers, NewBooking } from './Customers.js'
 import { Today, UnassignedTray } from './Operations.js'
 import { Manifest } from './Manifest.js'
+import { Admin } from './Admin.js'
 import { useManifestInteraction } from './manifest-interaction.js'
 import { useMotionPreference } from './motion.js'
 
@@ -14,7 +15,6 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: hubTimeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   second: '2-digit', timeZoneName: 'short',
 })
-const futureSections = ['Workload', 'Admin']
 
 export function App() {
   const { snapshot, connected, stale, revision, invalidate } = useHub()
@@ -24,7 +24,11 @@ export function App() {
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
-  const isManifest = path === 'manifest'
+  const isManifest = path === 'manifest' || path === 'workload'
+  const isAdmin = path === 'admin'
+  useEffect(() => {
+    if (path === 'workload') document.getElementById('workload-title')?.focus()
+  }, [path])
   const isCustomers = path === 'customers' || path.startsWith('customers/')
   const customerId = path.startsWith('customers/') ? path.slice('customers/'.length) : ''
   const live = { connected, revision: `${revision}:${snapshot ? denverDay(snapshot.asOf) : ''}`, refresh: invalidate }
@@ -79,10 +83,11 @@ export function App() {
           </div>
           <nav aria-label="Main navigation">
             <ul className="main-nav">
-              <li><TabLink href="#today" icon="schedule" selected={!isCustomers && !isManifest}>Today</TabLink></li>
+              <li><TabLink href="#today" icon="schedule" selected={!isCustomers && !isManifest && !isAdmin}>Today</TabLink></li>
               <li><TabLink href="#customers" icon="groups" selected={isCustomers}>Customers</TabLink></li>
-              <li><TabLink href="#manifest" icon="view_kanban" selected={isManifest}>Manifest</TabLink></li>
-              {futureSections.map(name => <li key={name} className="coming-later">{name} <span>· Coming later</span></li>)}
+              <li><TabLink href="#manifest" icon="view_kanban" selected={path === 'manifest'}>Manifest</TabLink></li>
+              <li><TabLink href="#workload" icon="groups" selected={path === 'workload'}>Workload</TabLink></li>
+              <li><TabLink href="#admin" icon="tune" selected={isAdmin}>Admin</TabLink></li>
             </ul>
           </nav>
           <div className="header-notices">
@@ -99,8 +104,9 @@ export function App() {
         </div>
       </header>
       <UnassignedTray live={live} manifest={isManifest ? manifest : undefined} />
-      <main key={path} className="screen-width main-content route-enter">
+      <main key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
         {isManifest ? <Manifest live={live} action={manifest} now={date.toISOString()} />
+          : isAdmin ? <Admin live={live} />
           : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
           : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />
           : isCustomers ? <Customers live={live} />

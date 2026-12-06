@@ -322,7 +322,12 @@ test('builds a load with keyboard type-ahead and progresses it through load stat
   await load.getByRole('searchbox', { name: 'Find tandem passenger' }).fill('Nina')
   await load.getByRole('button', { name: 'Nina Wells · 232 lb' }).press('Enter')
   await expect(load.locator('.instructor-mouth').getByText('Nina Wells', { exact: true })).toBeVisible()
-  await expect(load.locator('.block-flagged')).toContainText('Overweight')
+  await expect(load.locator('.instructor-mouth .block-flagged')).toContainText('Overweight')
+  for (const label of ['Passenger exceeds the instructor’s 205 lb limit', 'Passenger exceeds the 220 lb overweight limit']) {
+    await load.getByRole('button', { name: label, exact: true }).click()
+    await page.getByRole('dialog', { name: 'Clear flag' }).getByRole('button', { name: 'Confirm clear' }).click()
+    await expect(load.getByRole('button', { name: label, exact: true })).toHaveCount(0)
+  }
   const next = load.getByLabel('Next state')
   await expect(next.locator('option[value=airborne]')).toBeDisabled()
   await next.selectOption('delayed')
@@ -370,6 +375,7 @@ test('two sessions compete for the same instructor and the losing board refreshe
     const loser = second.getByRole('region', { name: 'Load 6', exact: true })
     await expect(loser).toBeVisible()
     await loser.getByRole('button', { name: 'Instructor slot' }).click()
+    await loser.getByRole('checkbox', { name: 'Include opt-in instructors' }).check()
     await loser.getByRole('searchbox', { name: 'Find instructor' }).fill('Rowan')
     await expect(loser.getByRole('button', { name: 'Rowan Finch' })).toBeVisible()
     await second.evaluate(() => { document.documentElement.dataset.holdChanges = '1' })
@@ -467,4 +473,95 @@ test('keeps a full 18-seat load responsive across five columns during a live upd
   testInfo.annotations.push({ type: 'frame sample', description: `p95 ${p95.toFixed(1)} ms across ${samples.length} frames` })
   expect(samples.length).toBeGreaterThan(12)
   expect(p95).toBeLessThan(60)
+})
+
+test('assigns from the ranked list and updates workload in a second session', async ({ page, browser, hub }) => {
+  const observer = await browser.newPage()
+  try {
+    await Promise.all([openManifest(page, hub.origin), openManifest(observer, hub.origin)])
+    const load = await createLoad(page, 5, '15:15')
+    const panel = observer.getByRole('complementary', { name: 'Instructor workload' })
+    const instructor = panel.getByRole('region', { name: 'Ellis Hart' })
+    await expect(instructor.locator('.workload-committed')).toContainText('0 jumps · 0 lb')
+    await instructor.focus()
+    await expect(instructor.getByText('No back-to-back loads')).toBeVisible()
+
+    await load.getByRole('button', { name: 'Instructor slot' }).click()
+    const suggestions = load.getByRole('region', { name: 'Ranked instructor suggestions' })
+    await suggestions.getByLabel('Tandem passenger (optional)').selectOption('demo-customer-2')
+    const top = suggestions.locator('.ranked-candidate').first()
+    await expect(top.getByRole('button', { name: 'Ellis Hart' })).toBeVisible()
+    await expect(top).toContainText('Tier 1')
+    await top.getByRole('button', { name: 'Ellis Hart' }).click()
+    await expect(load.locator('.instructor-mouth').getByText('Theo Park', { exact: true })).toBeVisible()
+    await expect(instructor.locator('.workload-committed')).toContainText('1 jump · 184 lb')
+    await expect(instructor.getByText('Assigned', { exact: true })).toBeVisible()
+  } finally { await observer.close() }
+})
+
+test('records an override, blocks boarding on open flags, and boards after clearance', async ({ page, hub }) => {
+  await openManifest(page, hub.origin)
+  const column = await createLoad(page, 5, '15:30')
+  await column.getByRole('button', { name: 'Instructor slot' }).click()
+  const suggestions = column.getByRole('region', { name: 'Ranked instructor suggestions' })
+  await suggestions.getByLabel('Tandem passenger (optional)').selectOption('demo-customer-3')
+  const picked = suggestions.locator('.ranked-candidate').filter({ hasText: 'Avery Moss' })
+  await expect(picked).toContainText('Passenger exceeds the instructor’s 205 lb limit')
+  await suggestions.getByLabel('Override reason (optional)').fill('Crew rotation')
+  await picked.getByRole('button', { name: 'Avery Moss' }).click()
+  await expect(column.getByText('Clear all open flags on this load before boarding.', { exact: true })).toBeVisible()
+  const next = column.getByLabel('Next state')
+  await expect(next.locator('option[value=boarding]')).toBeDisabled()
+
+  const board = await (await page.request.get(hub.origin + '/api/manifest')).json()
+  const actual = board.loads.find((load: { sequence: number }) => load.sequence === 5)
+  const refused = await page.request.post(`${hub.origin}/api/manifest/loads/${actual.id}/transition`, {
+    data: { version: actual.version, state: 'boarding' },
+  })
+  expect(refused.status()).toBe(409)
+  expect((await refused.json()).code).toBe('OPEN_FLAGS')
+  for (const label of ['Passenger exceeds the instructor’s 205 lb limit', 'Passenger exceeds the 220 lb overweight limit']) {
+    await column.getByRole('button', { name: label, exact: true }).click()
+    await page.getByRole('dialog', { name: 'Clear flag' }).getByRole('button', { name: 'Confirm clear' }).click()
+    await expect(column.getByRole('button', { name: label, exact: true })).toHaveCount(0)
+  }
+  await next.selectOption('boarding')
+  await column.getByRole('button', { name: 'Apply state' }).click()
+  await expect(column.locator('header').getByText('Boarding', { exact: true })).toBeVisible()
+})
+
+test('changing a staff tier in Admin changes the next ranked suggestion', async ({ page, hub }) => {
+  await openManifest(page, hub.origin)
+  const column = await createLoad(page, 5, '15:30')
+  const openSuggestions = async (name: string) => {
+    await column.getByRole('button', { name: 'Instructor slot' }).click()
+    const top = column.getByRole('region', { name: 'Ranked instructor suggestions' }).locator('.ranked-candidate').first()
+    await expect(top.getByRole('button', { name })).toBeVisible()
+  }
+  await openSuggestions('Ellis Hart')
+  await page.getByRole('link', { name: 'Admin', exact: true }).click()
+  await page.locator('summary').filter({ hasText: 'Ellis Hart' }).click()
+  const edit = page.getByRole('form', { name: 'Edit Ellis Hart' })
+  await edit.getByLabel('Priority tier').selectOption('3')
+  await edit.getByRole('button', { name: 'Save staff member' }).click()
+  await expect(page.getByText('Admin changes saved.')).toBeVisible()
+  await page.getByRole('link', { name: 'Manifest', exact: true }).click()
+  await openSuggestions('Avery Moss')
+})
+
+for (const width of [1440, 1920]) test(`keeps the workload pane and scrolling columns readable at ${width}px`, async ({ page, hub }) => {
+  await page.setViewportSize({ width, height: 1080 })
+  await openManifest(page, hub.origin)
+  const panel = page.getByRole('complementary', { name: 'Instructor workload' })
+  const columns = page.locator('#manifest-columns')
+  const right = (await panel.boundingBox())!
+  const board = (await columns.boundingBox())!
+  expect(right.width).toBe(320)
+  expect(board.width).toBeGreaterThan(width === 1440 ? 990 : 1400)
+  expect(board.x + board.width).toBeLessThanOrEqual(right.x)
+  expect(right.x + right.width).toBeLessThanOrEqual(width)
+  expect(await columns.evaluate(element => getComputedStyle(element).overflowX)).toBe('auto')
+  expect(await columns.evaluate(element => element.scrollWidth)).toBeGreaterThan(board.width)
+  expect(await panel.evaluate(element => getComputedStyle(element).position)).toBe('sticky')
+  await expect(panel.locator('.workload-row')).toHaveCount(4)
 })

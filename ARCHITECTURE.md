@@ -66,14 +66,14 @@ All records have an id, created and updated timestamps, and a version number. Mo
 | Entity | Purpose |
 | --- | --- |
 | Staff | Name, roles, instructor priority tier, availability status, media flyer qualification |
-| Restriction | Operational restriction on an instructor, such as maximum passenger weight or no back-to-back loads |
+| Restriction | Operational restriction on an instructor, such as maximum passenger weight, no back-to-back loads, or a short operational note |
 | Customer | Name, phone, jump type, reservation or walk-in, scheduled arrival, package, weight and measurement time, arrival status, waiver-signed checkbox, paid/owes flag |
 | Package | Configurable item names and prices in cents |
 | Aircraft | Name and seat capacity, separate from loads |
 | Load | Aircraft, sequence, state, planned time, delay reason, state timestamps |
 | Assignment | A block on a load: person, block type, optional parent assignment, state |
 | Jump completion | One row per completed assignment, including block type, completion time, and measured passenger weight when applicable |
-| Flag | Restriction or weight flag on an assignment, with status, who cleared it, and when |
+| Flag | Restriction or weight flag on an assignment, with a condition fingerprint, clearance actor and time, and retirement history |
 | Readiness entry | Aircraft, fueling, or instructor item with status, estimated ready time, and actual timestamps |
 | Weather hold | Active state, reason, who set it, and when |
 | Setting | Admin-configured values |
@@ -91,7 +91,7 @@ An assignment has an optional `parent_assignment_id`. A tandem passenger assignm
 - **One tandem passenger per instructor per load.**
 - **Eligibility:** a customer must be arrived, weighed, waiver-signed, and not marked as owing before assignment.
 - **Load states:** created, boarding, airborne, landed, completed, delayed, and canceled. The server enforces the transition graph and records each transition. A delay requires a reason.
-- **Phase 4 transition guard:** open flags will block boarding.
+- **Boarding guard:** open flags block boarding.
 - **Phase 5 transition guard:** an active weather hold will block boarding and airborne.
 
 ## 6. Concurrency and consistency
@@ -125,7 +125,7 @@ Definitions:
 - **Committed:** passengers on upcoming assignments. Moving or canceling an assignment removes it from committed workload immediately.
 - **Average passenger weight:** total completed weight divided by completed jumps, defined as zero when there are none.
 
-The interface shows the inputs behind each rank. This is a prototype workload heuristic, not a validated measure of fatigue.
+The workload unit is the tandem passenger completion record. The interface shows the inputs behind each rank. This is a prototype workload heuristic, not a validated measure of fatigue.
 
 ## 9. Restriction flags
 
@@ -222,6 +222,14 @@ docs/                  demo script, backup and restore, roadmap
 | Reorder editable loads on the same aircraft | Swap sequence numbers with version checks on both rows. Planned times are edited separately |
 | CSS and Web Animations API for motion | Native drag follows the pointer. CSS handles snap, settle, and status fades. The Web Animations API returns rejected blocks and animates tray collapse. No motion dependency. Compared with Phase 3, the complete design pass added about 2.9 kB gzipped JavaScript and 2.9 kB gzipped CSS, plus the local fonts |
 | Combine browser motion preference with the operating system | The browser-local toggle can reduce motion independently. The OS preference also reduces motion |
+| Count tandem passenger completion records for workload | The linked instructor record is a companion. The passenger record supplies the snapshot weight and one completed jump |
+| Start zero-jump wait at the Denver operating-day boundary | For a skipped DST time use the first valid minute. For a repeated time use its first occurrence. Recent weights are for the operating day. Time since last jump uses the latest record across days |
+| Define back-to-back by adjacent noncanceled loads | Compare sequence order for one aircraft and Denver operating day, including completed loads with an instructor assignment |
+| Operational notes prompt instructor confirmation | An active note raises a flag on every assignment for that instructor. The form excludes medical and customer details and the hub rejects recognizable sensitive patterns |
+| Reconcile flags with each relevant write | An unchanged condition keeps its clearance. A changed or removed condition retires its previous flag, and a still-triggered new condition opens a new flag. Solo customer overweight flags appear on the customer block |
+| Optional passenger context on ranked placement | The DZM can preview soft warnings and assign the pair in one transaction. The hub re-ranks to record an override, and still enforces hard assignment checks |
+| Reserve 320 px for the Manifest workload pane | Keep the pane sticky beneath the tray and scroll columns horizontally. A focused or hovered instructor reveals recent weights, restrictions, and availability |
+| Edit packages and staff in place | Keep references for existing bookings and assignments. Use availability or deactivate restrictions for records that no longer apply |
 
 ## 17. Deferred work
 
