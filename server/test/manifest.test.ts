@@ -452,3 +452,36 @@ it('rolls back the correction when a historical crew member is already active el
   expect(db.prepare('SELECT count(*) AS n FROM audit_events').get()).toEqual(before)
   expect(db.prepare('SELECT voided_at FROM jump_completions').get()?.voided_at).toBeNull()
 })
+
+it('shares three checklist states, validates permissions and versions, and resets on landing with audit', async () => {
+  const call = (method: HTTPMethods, url: string, payload?: object) => app.inject({ method, url, cookies, payload })
+  const checklist = async () => (await call('GET', '/api/turnaround')).json()
+  const routes: [HTTPMethods, string][] = [['GET', '/api/turnaround'], ['PATCH', '/api/turnaround/items/fuel'],
+    ['POST', '/api/turnaround/reset'], ['POST', '/api/admin/turnaround'], ['PATCH', '/api/admin/turnaround/fuel']]
+  for (const [method, url] of routes) expect((await app.inject({ method, url })).statusCode).toBe(401)
+  const initial = await checklist()
+  expect(initial.items.map((item: { state: string }) => item.state)).toEqual(Array(5).fill('unchecked'))
+  expect((await call('PATCH', '/api/turnaround/items/fuel', { state: 'not_needed', version: initial.version })).statusCode).toBe(200)
+  expect((await call('PATCH', '/api/turnaround/items/packers', { state: 'checked', version: initial.version })).statusCode).toBe(409)
+  expect((await call('PATCH', '/api/turnaround/items/packers', { state: 'checked', version: (await checklist()).version })).statusCode).toBe(200)
+  expect((await checklist()).items.map((item: { state: string }) => item.state)).toEqual(['checked', 'unchecked', 'unchecked', 'not_needed', 'unchecked'])
+  const configured = await call('PATCH', '/api/admin/turnaround/fuel', {
+    label: 'Fuel review', position: 8, enabled: false, version: (await checklist()).version,
+  })
+  expect(configured.statusCode).toBe(200)
+  expect((await checklist()).items.at(-1)).toMatchObject({ label: 'Fuel review', enabled: false, position: 8 })
+  expect((await call('POST', '/api/admin/turnaround', {
+    label: 'Equipment review', position: 6, enabled: true, version: (await checklist()).version,
+  })).statusCode).toBe(200)
+  expect((await call('POST', '/api/turnaround/reset', { version: (await checklist()).version })).statusCode).toBe(200)
+  expect((await checklist()).items[0].state).toBe('unchecked')
+  expect((await call('PATCH', '/api/turnaround/items/packers', { state: 'checked', version: (await checklist()).version })).statusCode).toBe(200)
+  const load = await create()
+  await advance(load, ['boarding', 'airborne', 'landed'])
+  const after = await checklist()
+  expect(after.resetLoadId).toBe(load.id)
+  expect(after.items.every((item: { state: string }) => item.state === 'unchecked')).toBe(true)
+  const reset = db.prepare("SELECT actor_id, group_id FROM audit_events WHERE action='turnaround_reset' ORDER BY rowid DESC").get()
+  expect(reset?.actor_id).toBe('demo-dzm')
+  expect(db.prepare("SELECT 1 FROM audit_events WHERE group_id=? AND action='load_transitioned'").get(reset?.group_id ?? null)).toBeDefined()
+})

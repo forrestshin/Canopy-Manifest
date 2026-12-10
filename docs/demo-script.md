@@ -18,7 +18,7 @@ Use a fresh fictional demo database as described in the [README](../README.md). 
 
 - In **Next load**, examine the fueling estimate from recorded samples and the aircraft blocker’s missing inputs. Open **Aircraft and fueling records**. Record fueling finished and set the aircraft status to Ready. Mark Avery ready. Verify **Ready now** appears in both sessions.
 - Set a weather hold with reason **Low visibility**. Watch boarding become unavailable on Load 3 and airborne become unavailable on Load 4, which is already boarding. Verify the banner follows navigation.
-- Lift the hold. In the fictional scenario use **Next state** and **Apply state** to take Load 3 through Boarding, Airborne, Landed, and Completed. After Landed, check **Returning instructors** for Avery and mark ready. Note the new completed jump and passenger weight in the workload panel.
+- Lift the hold. In the fictional scenario use the **Load state** menu to take Load 3 through Boarding, Airborne, Landed, and Completed. After Landed, check **Returning instructors** for Avery and mark ready. Note the new completed jump and passenger weight in the workload panel.
 
 ## 11:00–15:00 · Verify the day
 

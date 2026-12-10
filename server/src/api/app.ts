@@ -1,3 +1,4 @@
+import { registerTurnaround } from './turnaround.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -157,6 +158,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   registerManifest(app, db, commitChange, [weather.guard, flags.guard, ...transitionGuards])
   registerAdmin(app, db, commitChange)
   registerReadiness(app, db, commitChange)
+  registerTurnaround(app, db, commitChange)
   registerWeather(app, db, commitChange)
 
   if (serveWeb) {

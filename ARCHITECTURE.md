@@ -81,7 +81,7 @@ All records have an id, created and updated timestamps, and a version number. Mo
 
 ### Block nesting
 
-An assignment has an optional `parent_assignment_id`. A tandem passenger assignment must have an instructor assignment as its parent. Media flyers attach to a tandem passenger. Fun jumper and AFF assignments have no parent. A database constraint and a server check both enforce this.
+An assignment has an optional `parent_assignment_id`. A tandem passenger assignment must have an instructor assignment as its parent. Media flyers attach to a tandem passenger. Fun jumper and AFF assignments have no parent. Database constraints and server checks enforce both relationships.
 
 ## 5. Manifest rules
 
@@ -90,9 +90,9 @@ An assignment has an optional `parent_assignment_id`. A tandem passenger assignm
 - **Instructor conflicts:** an instructor cannot hold overlapping loads. The check runs inside the assignment transaction.
 - **One tandem passenger per instructor per load.**
 - **Eligibility:** a customer must be arrived, weighed, waiver-signed, and not marked as owing before assignment.
-- **Load states:** created, boarding, airborne, landed, completed, delayed, and canceled. The server enforces the transition graph and records each transition. A delay requires a reason.
+- **Load states:** created, boarding, airborne, landed, completed, delayed, and canceled. The server enforces the forward graph and records every transition and correction. A delay requires a reason.
 - **Boarding guard:** open flags block boarding.
-- **Weather guard:** an active hold blocks boarding and airborne. Landing, completion, and assignment edits remain available. Readiness estimates are advisory.
+- **Weather guard:** an active hold blocks forward moves to boarding and airborne. Landing, completion, and assignment edits remain available. Readiness estimates are advisory.
 
 ## 6. Concurrency and consistency
 
@@ -262,7 +262,7 @@ docs/                  demo script, backup and restore, roadmap
 Earnings and payroll, expenses, media workflow, payment processing, waiver text and signatures, other role screens, customer kiosk, installable app with offline sync, public booking, cloud replication, and automated weather alerts. These are tracked in `docs/roadmap.md`.
 
 
-### Revision 1 scheduling
+### Revision 1 decision record
 
 New loads may omit planned time and stay in sequence order. SQLite already allows NULL in `loads.planned_at` from migration 001, so existing databases need no scheduling schema change. When both times exist, the overlap window applies, including completed loads. When either time is absent, there is a scheduling conflict only if both loads are boarding or airborne. The unique active-person rule still applies in every load state. Back-to-back restrictions use aircraft and sequence within the operating day. Unscheduled loads use creation time to determine the operating day.
 
@@ -280,3 +280,5 @@ Forward transitions retain their existing graph and guards. A DZM may rewind to 
 Reopening a completed load requires a choice. Keeping its completions locks the corresponding assignments and their containing group until the counted jumps are voided. The workload excludes voided records and avoids counting retained jumps as committed. A later completion reuses the unique historical record. Corrections, following resets, and void records share one transactional audit group. Milestones later than the target state are retained in the audit and cleared from the current load. Landing-derived estimates ignore superseded timestamps. The correction preserves capacity, eligibility, nesting, and the one-active-assignment rule. An occupied crew member must be released from their other assignment before a completed load can reopen.
 
 The far-right New load tile posts an untimed load, selects the first configured aircraft in the same stable order as the form, and focuses the new column once the hub acknowledges it. The separate create form remains available.
+
+The operation has one versioned turnaround checklist. A landing or manual reset clears it in a transaction. Checked, unchecked, and not-needed states are explicit, with not-needed items excluded from progress. The DZM configures order, labels, and visibility in Admin. Readiness values are supporting context and never change checklist marks.

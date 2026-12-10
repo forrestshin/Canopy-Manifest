@@ -1,3 +1,4 @@
+import { TurnaroundChecklist } from './Turnaround.js'
 import { MediaBadge, MediaKey } from './Media.js'
 import { blockIcons } from './block-design.js'
 import { AnimatedNotice, AutofillList, Badge, Button, Choice, Dialog, EmptyMessage, Icon, Input, Menu, Notice, Meter, Progress, RollingValue, Select } from './ui/index.js'
@@ -460,7 +461,7 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
     block.blockType === 'instructor' && (openAssignments.has(block.id) ||
       load.assignments.some(child => child.parentId === block.id && openAssignments.has(child.id)))).map(block => block.personId)))
   return <div className="manifest-layout"><div className="manifest-board">
-    <div className="page-heading"><h1>Manifest</h1><MediaKey /></div>
+    <div className="page-heading"><h1>Manifest</h1><TurnaroundChecklist live={live} readiness={readiness.data} /><MediaKey /></div>
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     {data && <>
       <Setup data={data} action={action} />
@@ -477,6 +478,7 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
         </AnimatedNotice>
         <p className="muted">Seat counts are a scheduling aid. Drag a block or use Pick and choose a slot. Open an empty slot to search by name.</p>
       </div>
+      {!data.loads.length && <EmptyMessage>Create a load to start the manifest.</EmptyMessage>}
       <div ref={columns} className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}>
         {data.loads.map(load => <LoadColumn key={load.id} load={load} loads={data.loads}
           aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now}

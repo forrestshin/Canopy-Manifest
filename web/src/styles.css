@@ -756,3 +756,9 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 .load-correction, .load-correction fieldset { display: grid; gap: var(--space-8px); }
 
 .button.new-load-tile { inline-size: 100%; min-block-size: 8rem; border: 2px dashed var(--outline); border-radius: var(--shape-md); }
+
+.turnaround-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8px); }
+.turnaround-strip .menu-surface { inset-inline-start: 0; inset-inline-end: auto; inline-size: min(24rem, 50vw); }
+.turnaround-menu { display: grid; gap: var(--space-4px); margin-block-end: var(--space-8px); }
+.turnaround-menu li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4px); }
+.turnaround-menu p { flex-basis: 100%; }

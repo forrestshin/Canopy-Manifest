@@ -4,13 +4,13 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Build 1 prototype with the completed visual overhaul on the `design-v2` branch. See [Status and limitations](#status-and-limitations).
+> **Status:** Build 1 prototype with Revision 1 Part A. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
 ## Build 1 product scope
 
-- **Block-based manifest.** Loads appear as side-by-side columns. Instructors are container blocks with the tandem passenger nested inside. Media flyers, fun jumpers, and AFF jumpers are separate blocks on the load.
+- **Block-based manifest.** Loads appear as side-by-side columns. Instructors contain tandem passengers. Media flyers dock beneath tandem passengers with a flyer-including package. Fun jumpers and AFF jumpers have their own load slots.
 - **Two ways to assign.** Drag and drop blocks, or click an empty slot and type to search with autofill.
 - **Color-coded blocks.** Each block type has its own color family. A flagged block, such as a passenger over the weight limit, uses a darker shade of the same color, always with an icon and a text label.
 - **Capacity limits.** Every person takes one seat. The seat limit is configurable per aircraft.
@@ -91,10 +91,15 @@ Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The seed schedu
 
 ### Try the manifest
 
-1. Open **Manifest** and choose **Create load** after setting the planned Denver time.
+1. Open **Manifest** and activate **New load** at the right end of the columns. Add a planned Denver time when you have one.
 2. Drag an instructor from the tray into the load, then drag a tandem passenger into the instructor’s open slot. For keyboard use, activate **Pick** on a block and choose a destination slot. You can also open an empty slot and search for a person by name.
-3. Use **Edit time** or the order controls on an editable load. Use the next state selector to board the load, delay it with a reason, cancel it, or advance it through the normal progression.
+3. Use **Edit time** or the order controls on an editable load. Use the state menu in the column header to advance the load, delay it with a reason, or correct its state. Reopening may ask what to do with following loads or completed jumps.
 4. Use **Remove** or drag a block back to the tray while the load is editable. An instructor and their tandem passenger move or leave together.
+
+### Try Revision 1 media and turnaround
+
+- Edit a package in **Admin** using dollar prices and media checkboxes. Use **Media key** on Customers or Manifest to read the badge letters. Attach a flyer below an Ultimate tandem passenger. The missing-flyer warning is advisory.
+- Open **Turnaround** above the Manifest. Mark the shared items checked or not needed. The next landing resets the list in every open browser. Configure labels, order, and enabled items in **Admin**.
 
 ### Display preferences
 

@@ -5,7 +5,7 @@ export const hubTimeZone = 'America/Denver'
 
 export type ChangeTopic =
   | 'staff' | 'restrictions' | 'customers' | 'packages' | 'aircraft' | 'loads'
-  | 'assignments' | 'flags' | 'readiness' | 'weather' | 'settings' | 'completions'
+  | 'turnaround' | 'assignments' | 'flags' | 'readiness' | 'weather' | 'settings' | 'completions'
 
 export interface HubStatus {
   asOf: string

@@ -38,7 +38,7 @@ it('makes migrations and seed repeatable while preserving modified values and th
   db.exec("UPDATE aircraft SET seat_capacity = 19 WHERE id = 'demo-aircraft'")
   migrate(db)
   await seed(db, false)
-  expect(db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count).toBe(8)
+  expect(db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count).toBe(9)
   expect(db.prepare('SELECT COUNT(*) AS count FROM staff').get()?.count).toBe(7)
   expect(db.prepare("SELECT COUNT(*) AS count FROM customers WHERE id LIKE 'demo-customer-%'").get()?.count).toBe(13)
   expect(db.prepare('SELECT id, password_hash, version FROM accounts').get()).toEqual(account)

@@ -149,7 +149,7 @@ When an assignment conflicts with a restriction, the assignment is still allowed
 - The estimate combines manual entries with the day's historical averages, such as average landing-to-ready time. Require a minimum number of samples (configurable, default 3). Until then, show unknown and name the missing input. Do not invent precision.
 - Show what is blocking the next load and the earliest estimated readiness time when enough information exists.
 - Fueling is recorded manually only. Do not recommend shutdown thresholds, fuel quantities, reserves, or aircraft procedures.
-- A manual weather hold prevents any load moving to boarding or airborne until it is lifted. It is visible on every screen with the reason and who set it. Automated weather alerts are deferred.
+- A manual weather hold prevents forward moves to boarding or airborne until it is lifted. It is visible on every screen with the reason and who set it. Automated weather alerts are deferred.
 
 ## 10. Admin panel
 
@@ -243,3 +243,5 @@ Forward transitions retain their existing graph and guards. A DZM may rewind to 
 Reopening a completed load requires a choice. Keeping its completions locks the corresponding assignments and their containing group until the counted jumps are voided. The workload excludes voided records and avoids counting retained jumps as committed. A later completion reuses the unique historical record. Corrections, following resets, and void records share one transactional audit group. Milestones later than the target state are retained in the audit and cleared from the current load. Landing-derived estimates ignore superseded timestamps. The correction preserves capacity, eligibility, nesting, and the one-active-assignment rule. An occupied crew member must be released from their other assignment before a completed load can reopen.
 
 The far-right New load tile posts an untimed load, selects the first configured aircraft in the same stable order as the form, and focuses the new column once the hub acknowledges it. The separate create form remains available.
+
+The operation has one versioned turnaround checklist. A landing or manual reset clears it in a transaction. Checked, unchecked, and not-needed states are explicit, with not-needed items excluded from progress. The DZM configures order, labels, and visibility in Admin. Readiness values are supporting context and never change checklist marks.

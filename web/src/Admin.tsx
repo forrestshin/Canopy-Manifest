@@ -1,3 +1,4 @@
+import { TurnaroundAdmin } from './Turnaround.js'
 import { formatPrice, parsePriceDollars } from '../../shared/src/money.js'
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -186,6 +187,7 @@ export function Admin({ live }: { live: LiveData }) {
           </Editor>)}
           {!data.aircraft.length && <EmptyMessage>No aircraft configured.</EmptyMessage>}
         </Card>
+        <TurnaroundAdmin live={live} />
         <Card className="editor-panel" variant="outlined" aria-labelledby="admin-packages"><h2 id="admin-packages">Packages</h2>
           <p className="muted">Package prices are display data.</p>
           {data.packages.map(item => <PackageEditor key={`${item.id}:${item.version}`} item={item} controls={controls} />)}

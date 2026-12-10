@@ -43,3 +43,10 @@ The smoke rehearsal used a Python PTY to check password input without putting pa
 - Linux or Windows hosts, unattended startup after reboot, scheduled backups, or copying backups to another device or USB drive.
 - Node.js 24 and 25, browsers other than Chromium, and a clean browser-tool download without the available cache.
 - A real operating day, actual turnaround durations, or feedback from the intended operator. Use the [rehearsal checklist](rehearsal-checklist.md) and [feedback log](feedback-log.md).
+
+## Revision 1 Part A
+
+- `npm test` passed **228 tests across 10 files**. Coverage includes migration from schema revisions 0 through 8, historical flyer preservation, optional times and overlap, the transition matrix, transactional corrections and workload counting, dollar parsing, checklist synchronization and version checks, and contrast.
+- `npm run test:e2e` built the production bundle and passed **30 Chromium tests**. The keyboard-only walkthrough covered media badges and attachment, turnaround, the new load tile and time editor, state corrections, and Admin. Separate browser tests saved a planned time, verified both completion choices on the workload panel, exercised drag and keyboard placement, and verified checklist updates in two sessions.
+- The **1440 px** and **1920 px** Manifest checks passed with at least three and four fully visible columns of at least 300 px, respectively. The existing browser text scaling and zoom checks also passed.
+- The separate Part B workload screen and theme are pending. This run used fictional data on a local Chromium hub. It did not use a production database, physical drop-zone devices, or another browser.

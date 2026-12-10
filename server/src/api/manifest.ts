@@ -1,3 +1,4 @@
+import { turnaroundStore } from '../db/turnaround.js'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
 import { denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
@@ -35,6 +36,7 @@ export function registerManifest(
   const store = manifestStore(db)
   const flags = flagStore(db)
   const readiness = readinessStore(db)
+  const turnaroundChecklist = turnaroundStore(db)
   const workload = workloadStore(db)
 
   function findLoad(loadId: string) {
@@ -342,7 +344,7 @@ export function registerManifest(
         }
       }
       store.transition(before.id, state, delayReason, now)
-      const turnaround = state === 'landed' ? readiness.landed(before.id, request.session!.staffId, now) : []
+      const turnaround = state === 'landed' ? [...readiness.landed(before.id, request.session!.staffId, now), turnaroundChecklist.reset(now, before.id)] : []
       const result = findLoad(before.id)
       return { ...auditLoad('load_transitioned', before, result), related: [...related, ...turnaround, ...flags.reconcile(now)], result }
     })
