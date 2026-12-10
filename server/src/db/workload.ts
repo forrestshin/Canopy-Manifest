@@ -52,7 +52,7 @@ export function workloadStore(db: DatabaseSync) {
     const schedules = db.prepare(`
       SELECT a.staff_id AS staffId, l.planned_at AS plannedAt, l.state, l.sequence
       FROM assignments a JOIN loads l ON l.id = a.load_id
-      WHERE a.block_type = 'instructor' AND a.state <> 'canceled'
+      WHERE a.block_type IN ('instructor','media_flyer') AND a.state <> 'canceled'
         AND l.state <> 'canceled' AND l.id <> ?
     `).all(load.id) as unknown as (Pick<Schedule, 'plannedAt' | 'state'> & { staffId: string; sequence: number })[]
     return schedules.filter(other => schedulingConflict(load, other, minutes))
@@ -76,7 +76,7 @@ export function workloadStore(db: DatabaseSync) {
       const active = db.prepare(`
         SELECT a.staff_id AS staffId, l.id, l.state, l.planned_at AS plannedAt
         FROM assignments a JOIN loads l ON l.id = a.load_id
-        WHERE a.block_type = 'instructor' AND a.state = 'active'
+        WHERE a.block_type IN ('instructor','media_flyer') AND a.state = 'active'
       `).all() as unknown as (Schedule & { staffId: string })[]
       for (const load of active) {
         const other = overlapping(load, minutes).find(item => item.staffId === load.staffId)

@@ -171,7 +171,7 @@ it('retains an unreadable standalone original while restoring a verified snapsho
   expect(await readFile(previous!)).toEqual(invalid)
   const restored = openDatabase(path)
   try {
-    expect(restored.prepare('SELECT count(*) AS count FROM customers').get()?.count).toBe(12)
+    expect(restored.prepare('SELECT count(*) AS count FROM customers').get()?.count).toBe(13)
   } finally { restored.close() }
 })
 

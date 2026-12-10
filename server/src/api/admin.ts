@@ -101,6 +101,11 @@ export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: Re
       const values = [name, input.priceCents, Number(media.photos), Number(media.video), Number(media.flyer)] as const
       if (existing && before) {
         requireVersion(before, existing.version)
+        if (before.flyer && !media.flyer && db.prepare(`
+          SELECT 1 FROM customers c JOIN assignments p ON p.customer_id = c.id
+          JOIN assignments f ON f.media_parent_id = p.id
+          WHERE c.package_id = ? AND p.state = 'active' AND f.state = 'active'
+        `).get(id)) throw new ManifestError(409, 'MEDIA_FLYER_ATTACHED', 'Remove active media flyers before disabling flyer inclusion on this package.')
         db.prepare('UPDATE packages SET name = ?, price_cents = ?, photos = ?, video = ?, flyer = ?, version = version + 1, updated_at = ? WHERE id = ?')
           .run(...values, now, id)
       } else {

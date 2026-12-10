@@ -38,9 +38,9 @@ it('makes migrations and seed repeatable while preserving modified values and th
   db.exec("UPDATE aircraft SET seat_capacity = 19 WHERE id = 'demo-aircraft'")
   migrate(db)
   await seed(db, false)
-  expect(db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count).toBe(6)
+  expect(db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count).toBe(7)
   expect(db.prepare('SELECT COUNT(*) AS count FROM staff').get()?.count).toBe(7)
-  expect(db.prepare("SELECT COUNT(*) AS count FROM customers WHERE id LIKE 'demo-customer-%'").get()?.count).toBe(12)
+  expect(db.prepare("SELECT COUNT(*) AS count FROM customers WHERE id LIKE 'demo-customer-%'").get()?.count).toBe(13)
   expect(db.prepare('SELECT id, password_hash, version FROM accounts').get()).toEqual(account)
   expect(db.prepare('SELECT seat_capacity FROM aircraft').get()?.seat_capacity).toBe(19)
   expect(db.prepare('SELECT overweight_limit_lb, turnaround_min_samples FROM settings').get()).toEqual({
@@ -60,7 +60,7 @@ it('requires a tandem parent that is an instructor on the same load', () => {
     expect(() => db.prepare(`
       INSERT INTO assignments (id, load_id, staff_id, block_type, parent_assignment_id)
       VALUES ('wrong', 'first', 'demo-instructor-2', ?, 'parent')
-    `).run(block)).toThrow(/CHECK/)
+    `).run(block)).toThrow(/CHECK|Media flyer requires/)
   }
   expect(() => db.exec("UPDATE assignments SET block_type = 'media_flyer' WHERE id = 'parent'")).toThrow(/FOREIGN KEY/)
   expect(() => db.exec("DELETE FROM assignments WHERE id = 'parent'")).toThrow(/FOREIGN KEY/)

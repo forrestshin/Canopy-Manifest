@@ -27,7 +27,7 @@ const selectLoads = `
 `
 const selectAssignments = `
   SELECT b.id, b.load_id AS loadId, b.person_id AS personId, b.staff_id AS staffId,
-    b.customer_id AS customerId, b.parent_assignment_id AS parentId, b.block_type AS blockType,
+    b.customer_id AS customerId, COALESCE(b.parent_assignment_id,b.media_parent_id) AS parentId, b.block_type AS blockType,
     b.state, b.version, COALESCE(s.name, c.name) AS name, j.passenger_weight_lb AS recordedWeight
   FROM assignments b LEFT JOIN staff s ON s.id = b.staff_id LEFT JOIN customers c ON c.id = b.customer_id
   LEFT JOIN jump_completions j ON j.assignment_id = b.id
@@ -138,16 +138,17 @@ export function manifestStore(db: DatabaseSync) {
     instructorSchedules(id: string, exceptLoad: string, movingFrom: string | null) {
       return db.prepare(`
         SELECT l.sequence, l.state, l.planned_at AS plannedAt FROM assignments b JOIN loads l ON l.id = b.load_id
-        WHERE b.person_id = ? AND b.block_type = 'instructor' AND b.state <> 'canceled'
+        WHERE b.person_id = ? AND b.block_type IN ('instructor','media_flyer') AND b.state <> 'canceled'
           AND l.id <> ? AND l.id IS NOT ? AND l.state <> 'canceled'
       `).all(id, exceptLoad, movingFrom) as unknown as Pick<LoadRow, 'sequence' | 'plannedAt' | 'state'>[]
     },
     add(loadId: string, input: AssignmentInput, now: string) {
       const id = randomUUID()
       db.prepare(`
-        INSERT INTO assignments (id, load_id, staff_id, customer_id, block_type, parent_assignment_id, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(id, loadId, input.staffId, input.customerId, input.blockType, input.parentId, now, now)
+        INSERT INTO assignments (id, load_id, staff_id, customer_id, block_type, parent_assignment_id, media_parent_id, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, loadId, input.staffId, input.customerId, input.blockType, input.blockType === 'media_flyer' ? null : input.parentId,
+        input.blockType === 'media_flyer' ? input.parentId : null, now, now)
       return id
     },
     closeAssignment(id: string, state: 'canceled' | 'completed', now: string) {
@@ -165,10 +166,11 @@ export function manifestStore(db: DatabaseSync) {
       for (const member of members) {
         const parent = members.find(candidate => candidate.id === member.parentId)
         const passenger = members.find(candidate => candidate.parentId === member.id)
+        const instructor = member.blockType === 'media_flyer' ? members.find(candidate => candidate.id === parent?.parentId) : parent
         const customerId = member.customerId ?? passenger?.customerId
         const weight = customerId ? customers.get(customerId)?.weightLb ?? null : null
         insert.run(randomUUID(), member.id, loadId, member.customerId, member.blockType,
-          parent?.staffId ?? (member.blockType === 'instructor' ? member.staffId : null), weight, now, now, now)
+          instructor?.staffId ?? (member.blockType === 'instructor' ? member.staffId : null), weight, now, now, now)
         db.prepare("UPDATE assignments SET state = 'completed', version = version + 1, updated_at = ? WHERE id = ?").run(now, member.id)
       }
       return members

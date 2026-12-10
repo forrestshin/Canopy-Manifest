@@ -227,7 +227,7 @@ describe('readiness and weather API', () => {
       expect(blocked.json().code).toBe('WEATHER_HOLD')
     }
     const assignment = await call('POST', `/manifest/loads/${ground}/assignments`, {
-      version: (await load(ground)).version, personId: 'demo-media-1', blockType: 'media_flyer', parentId: null,
+      version: (await load(ground)).version, personId: 'demo-customer-5', blockType: 'aff', parentId: null,
     })
     expect(assignment.statusCode).toBe(201)
     expect((await transition(air, 'landed')).statusCode).toBe(200)

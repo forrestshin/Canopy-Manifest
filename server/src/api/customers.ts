@@ -121,6 +121,13 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     if (current.hasActiveAssignment && (rescheduled || request.body.jumpType !== current.jumpType || request.body.paymentStatus === 'owes')) {
       rejectAssigned()
     }
+    if (request.body.packageId !== current.packageId && !db.prepare('SELECT flyer FROM packages WHERE id = ?')
+      .get(request.body.packageId)?.flyer && db.prepare(`
+        SELECT 1 FROM assignments p JOIN assignments f ON f.media_parent_id = p.id
+        WHERE p.customer_id = ? AND p.state = 'active' AND f.state = 'active'
+      `).get(current.id)) {
+      throw new CustomerRequestError(409, 'MEDIA_FLYER_ATTACHED', 'Remove the assigned media flyer before changing to this package.')
+    }
     store.updateBooking(current.id, request.body, scheduledAt, now)
     return audit(rescheduled ? 'rescheduled' : 'booking_updated', current, find(current.id))
   }))

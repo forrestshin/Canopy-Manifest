@@ -18,7 +18,7 @@ export function seedCustomers(db: DatabaseSync, now: Date) {
       ('demo-ultimate', 'Ultimate', 39900, 1, 1, 1)
     ON CONFLICT(id) DO NOTHING
   `)
-  const mediaPackages: Record<number, string> = { 0: 'demo-photos', 1: 'demo-ultimate', 2: 'demo-ultimate', 5: 'demo-video', 9: 'demo-both' }
+  const mediaPackages: Record<number, string> = { 0: 'demo-photos', 1: 'demo-ultimate', 2: 'demo-ultimate', 5: 'demo-video', 9: 'demo-both', 12: 'demo-ultimate' }
   const insert = db.prepare(`
     INSERT INTO customers (id, name, phone, jump_type, booking_type, scheduled_at, package_id,
       weight_lb, weighed_at, arrival_status, waiver_signed, payment_status)
@@ -39,6 +39,7 @@ export function seedCustomers(db: DatabaseSync, now: Date) {
     ['Tatum Gray', 'tandem', 'reservation', '12:15', null, 'expected', 0, 'owes'],
     ['Ari Reed', 'aff', 'reservation', '13:00', 190, 'arrived', 1, 'owes'],
     ['Devon Lake', 'tandem', 'reservation', '14:00', null, 'expected', 0, 'owes'],
+    ['Finley Reed', 'tandem', 'walk_in', '10:45', 168, 'arrived', 1, 'paid'],
   ] as const
   const packageIds = { tandem: 'demo-tandem', fun_jumper: 'demo-sport', aff: 'demo-aff' }
   for (const [index, [name, jump, type, time, weight, arrival, waiver, payment]] of bookings.entries()) {

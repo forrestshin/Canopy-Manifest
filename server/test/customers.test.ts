@@ -213,7 +213,7 @@ describe('customer API', () => {
     `)
     const tray = (await app.inject({ url: '/api/tray', cookies })).json().people as TrayPerson[]
     expect(tray.map(person => person.id).sort()).toEqual([
-      'demo-customer-2', 'demo-customer-3', 'demo-customer-5', 'demo-instructor-2', 'demo-instructor-3', 'demo-media-1',
+      'demo-customer-13', 'demo-customer-2', 'demo-customer-3', 'demo-customer-5', 'demo-instructor-2', 'demo-instructor-3', 'demo-media-1',
     ])
     expect(tray).toContainEqual(expect.objectContaining({ id: 'demo-media-1', blockType: 'media_flyer' }))
     expect(tray).toContainEqual(expect.objectContaining({ id: 'demo-customer-5', blockType: 'aff' }))

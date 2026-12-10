@@ -739,7 +739,7 @@ test('shows a weather hold on every screen, disables both blocked transitions, a
     for (const load of [ground, boarded]) {
       await expect(load.getByText('Lift the weather hold before boarding or going airborne.')).toBeVisible()
     }
-    await expect(ground.getByRole('button', { name: 'Media flyer slot' })).toBeEnabled()
+    await expect(ground.getByRole('button', { name: 'Fun jumper slot' })).toBeEnabled()
 
     for (const name of ['Today', 'Customers', 'Admin', 'Workload', 'Manifest']) {
       await page.getByRole('link', { name, exact: true }).click()
@@ -1030,4 +1030,30 @@ test('shows package letters with hover and keyboard explanations', async ({ page
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await page.getByText('Media key', { exact: true }).press('Enter')
   await expect(page.getByText('Ultimate package with media flyer', { exact: true })).toBeVisible()
+})
+
+test('attaches a flyer only to a tandem passenger with a flyer package', async ({ page, hub }) => {
+  await openManifest(page, hub.origin)
+  const load = page.getByRole('region', {name:'Load 4', exact:true})
+  await expect(load.getByText('1 media flyer needed')).toBeVisible()
+  const slot = load.getByRole('button', {name:'Media flyer slot'})
+  await slot.press('Enter')
+  await load.getByRole('searchbox', {name:'Find media flyer'}).fill('Sam')
+  await load.getByRole('button', {name:'Sam Mercer', exact:true}).press('Enter')
+  await expect(load.locator('.media-dock .block-title').getByText('Sam Mercer')).toBeVisible()
+  await expect(load.getByText('1 media flyer needed')).toHaveCount(0)
+  await load.getByRole('button', {name:'Remove Sam Mercer'}).press('Enter')
+  const pick = page.getByRole('button', {name:'Pick Sam Mercer'})
+  await expect(pick).toBeEnabled()
+  await pick.press('Enter')
+  await expect(pick).toHaveAttribute('aria-pressed', 'true')
+  await slot.press('Enter')
+  await expect(load.locator('.media-dock .block-title').getByText('Sam Mercer')).toBeVisible()
+  await load.getByRole('button', {name:'Remove Sam Mercer'}).press('Enter')
+  const tray = page.getByRole('region', {name:'Unassigned tray'})
+  const sam = tray.getByRole('listitem').filter({hasText:'Sam Mercer'})
+  await dragBlock(page, sam, load.getByRole('button', {name:'Fun jumper slot'}))
+  await expect(page.getByRole('alert')).toContainText('does not match')
+  await dragBlock(page, sam, slot)
+  await expect(load.locator('.media-dock .block-title').getByText('Sam Mercer')).toBeVisible()
 })

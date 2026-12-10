@@ -743,3 +743,8 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
   background: var(--inverse-surface); color: var(--inverse-on-surface);
 }
 .media-key > div { display: grid; grid-template-columns: 1.5rem 1fr; gap: var(--space-8px); padding-block: var(--space-4px); }
+
+.media-dock { position: relative; margin: var(--space-8px) 0 0 var(--space-8px);
+  padding: var(--space-8px); border: 1px dashed var(--outline); border-radius: var(--shape-md);
+  background: var(--surface-container-lowest); color: var(--on-surface); }
+.load-media-note { padding: 0 var(--space-16px) var(--space-8px); }

@@ -63,7 +63,7 @@ export function registerManifest(
   }
   function checkPlan(load: Load, minutes: number) {
     for (const block of store.assignments(load.id)) {
-      if (block.state === 'active' && block.blockType === 'instructor') checkOverlap(block.personId, load, minutes)
+      if (block.state === 'active' && block.staffId) checkOverlap(block.personId, load, minutes)
     }
   }
   function checkPerson(person: Person) {
@@ -85,6 +85,20 @@ export function registerManifest(
     return { staffId: null, customerId: customer.id }
   }
   function checkParent(person: Person, target: Load, movingId?: string) {
+    if (person.blockType === 'media_flyer') {
+      const passenger = person.parentId && store.assignment(person.parentId)
+      if (!passenger || passenger.loadId !== target.id || passenger.blockType !== 'tandem_passenger'
+        || passenger.state !== 'active' || !passenger.customerId) {
+        throw new ManifestError(409, 'INVALID_NESTING', 'Choose a media flyer slot under a tandem passenger on this load.')
+      }
+      if (!store.customers.get(passenger.customerId)?.media.flyer) {
+        throw new ManifestError(409, 'PACKAGE_EXCLUDES_FLYER', 'This tandem passenger’s package does not include a media flyer.')
+      }
+      if (store.assignments(target.id).some(block => block.parentId === passenger.id && block.id !== movingId)) {
+        throw new ManifestError(409, 'MEDIA_SLOT_TAKEN', 'This tandem passenger already has a media flyer.')
+      }
+      return
+    }
     if (person.blockType !== 'tandem_passenger') {
       if (person.parentId) throw new ManifestError(409, 'INVALID_NESTING', 'Only tandem passengers can go inside an instructor block.')
       return
@@ -108,7 +122,7 @@ export function registerManifest(
       if (member.state !== 'active' || except.includes(member.id)) continue
       checkPerson(member)
       checkParent(member, load, member.id)
-      if (member.blockType === 'instructor') checkOverlap(member.personId, load, minutes)
+      if (member.staffId) checkOverlap(member.personId, load, minutes)
     }
   }
   function auditAssignment(action: string, id: string, from: string | null, to: string | null, replacement?: string) {
@@ -125,7 +139,10 @@ export function registerManifest(
     return { topic: 'loads' as const, entityId: after.id, action, before: before && summary(before), after: summary(after) }
   }
   function group(assignment: Assignment) {
-    return [assignment, ...store.assignments(assignment.loadId).filter(block => block.parentId === assignment.id)]
+    const assignments = store.assignments(assignment.loadId)
+    const descendants = (parent: Assignment): Assignment[] =>
+      [parent, ...assignments.filter(block => block.parentId === parent.id).flatMap(descendants)]
+    return descendants(assignment)
   }
   function currentAssignment(id: string, expected: number) {
     const assignment = store.assignment(id)
@@ -244,7 +261,7 @@ export function registerManifest(
     if (store.assignments(load.id).length >= load.capacity) return { people: [] }
     const minutes = duration()
     return { people: store.candidates(type).filter(person => {
-      if (type !== 'instructor') return true
+      if (type !== 'instructor' && type !== 'media_flyer') return true
       try {
         checkOverlap(person.id, load, minutes)
         return true
@@ -294,7 +311,7 @@ export function registerManifest(
       if (store.activeFor(person.personId)) throw new ManifestError(409, 'PERSON_ALREADY_ASSIGNED', 'This person already has an active assignment.')
       const references = checkPerson(person)
       checkParent(person, target)
-      if (person.blockType === 'instructor') checkOverlap(person.personId, target, duration())
+      if (references.staffId) checkOverlap(person.personId, target, duration())
       const passenger = passengerId ? previewPassenger(passengerId) : null
       if (passenger?.id === person.personId) throw new ManifestError(409, 'PERSON_ALREADY_ASSIGNED', 'Use different people for the instructor and passenger.')
       checkCapacity(target, passenger ? 2 : 1)
@@ -338,16 +355,17 @@ export function registerManifest(
     const members = group(assignment)
     const validated = members.map(member => ({ ...checkPerson(member), blockType: member.blockType }))
     checkParent({ ...assignment, parentId }, target, assignment.id)
-    if (assignment.blockType === 'instructor') {
-      // The source active assignment is removed by this same transaction.
-      checkOverlap(assignment.personId, target, duration(), source.id)
+    for (const member of members) {
+      if (member.staffId) checkOverlap(member.personId, target, duration(), source.id)
     }
     checkCapacity(target, source.id === target.id ? 0 : members.length)
     checkOccupants(target, members.map(member => member.id))
     for (const member of members) store.closeAssignment(member.id, 'canceled', now)
     const rootId = store.add(target.id, { ...validated[0], parentId }, now)
+    const replacements = new Map([[assignment.id, rootId]])
     const related = members.slice(1).map((child, index) => {
-      const replacement = store.add(target.id, { ...validated[index + 1], parentId: rootId } satisfies AssignmentInput, now)
+      const replacement = store.add(target.id, { ...validated[index + 1], parentId: replacements.get(child.parentId!)! } satisfies AssignmentInput, now)
+      replacements.set(child.id, replacement)
       return auditAssignment('assignment_moved', child.id, source.id, target.id, replacement)
     })
     store.versionLoad(source.id, now)

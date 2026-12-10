@@ -222,8 +222,8 @@ it('reorders and updates a planned time with version checks', async () => {
 it('cancels an editable load and returns all active people to the tray with audit events', async () => {
   const load = await create()
   const parent = await add(load, 'demo-instructor-1', 'instructor')
-  await add(load, 'demo-customer-2', 'tandem_passenger', parent)
-  await add(load, 'demo-media-1', 'media_flyer')
+  const passenger = await add(load, 'demo-customer-2', 'tandem_passenger', parent)
+  await add(load, 'demo-media-1', 'media_flyer', passenger)
   const canceled = await advance(load, ['delayed', 'canceled'])
   expect(canceled.assignments).toEqual([])
   expect(await tray()).toEqual(expect.arrayContaining(['demo-instructor-1', 'demo-customer-2', 'demo-media-1']))
@@ -255,8 +255,8 @@ it('enforces every edge of the transition graph plus delays and registered guard
 it('locks airborne assignments and snapshots all completions exactly once', async () => {
   const load = await create()
   const instructor = await add(load, 'demo-instructor-1', 'instructor')
-  await add(load, 'demo-customer-2', 'tandem_passenger', instructor)
-  await add(load, 'demo-media-1', 'media_flyer')
+  const passenger = await add(load, 'demo-customer-2', 'tandem_passenger', instructor)
+  await add(load, 'demo-media-1', 'media_flyer', passenger)
   await add(load, 'demo-customer-5', 'aff')
   const boarded = await advance(load, ['boarding', 'airborne'])
   const target = await create('11:30')
@@ -309,4 +309,60 @@ it('uses time windows for timed loads and underway states for untimed loads', ()
   expect(schedulingConflict(boarding, { ...airborne, state: 'landed' }, 30)).toBe(false)
   expect(schedulingConflict({ ...boarding, plannedAt: '2026-12-05T18:00:00Z' }, airborne, 30)).toBe(false)
   expect(schedulingConflict({ ...boarding, plannedAt: '2026-12-05T17:10:00Z' }, airborne, 30)).toBe(true)
+})
+
+it('requires the flyer parent and package, enforces one seat per person, and moves the whole group', async () => {
+  const source = await create()
+  const target = await create('13:00')
+  const instructor = await add(source, 'demo-instructor-1', 'instructor')
+  const passenger = await add(source, 'demo-customer-2', 'tandem_passenger', instructor)
+  const flyer = 'demo-media-1'
+  expect((await assign(await view(source.id), flyer, 'media_flyer')).json().code).toBe('INVALID_NESTING')
+  expect(() => db.prepare("INSERT INTO assignments(id,load_id,staff_id,block_type) VALUES ('loose',?,?,'media_flyer')").run(source.id, flyer))
+    .toThrow(/requires an eligible tandem/)
+  db.prepare("UPDATE customers SET package_id='demo-standard' WHERE id='demo-customer-2'").run()
+  expect((await assign(await view(source.id), flyer, 'media_flyer', passenger)).json().code).toBe('PACKAGE_EXCLUDES_FLYER')
+  db.prepare("UPDATE customers SET package_id='demo-ultimate' WHERE id='demo-customer-2'").run()
+  db.exec("UPDATE aircraft SET seat_capacity=2")
+  expect((await assign(await view(source.id), flyer, 'media_flyer', passenger)).json().code).toBe('LOAD_FULL')
+  db.exec("UPDATE aircraft SET seat_capacity=18")
+  await add(source, flyer, 'media_flyer', passenger)
+  expect((await assign(await view(source.id), 'demo-media-2', 'media_flyer', passenger)).json().code).toBe('MEDIA_SLOT_TAKEN')
+  expect((await app.inject({method:'PATCH', url:'/api/admin/packages/demo-ultimate', cookies,
+    payload:{ version:1, name:'Ultimate', priceCents:39900, flyer:false }})).json().code).toBe('MEDIA_FLYER_ATTACHED')
+  const result = await request('POST', `/assignments/${instructor}/move`, {
+    assignmentVersion: 1, fromVersion: (await view(source.id)).version, targetVersion: target.version, targetId: target.id, parentId: null,
+  })
+  expect(result.statusCode, result.body).toBe(200)
+  const group = (await view(target.id)).assignments
+  expect(group).toHaveLength(3)
+  expect(group.find(block => block.blockType === 'media_flyer')?.parentId).toBe(group.find(block => block.blockType === 'tandem_passenger')?.id)
+  const movedPassenger = group.find(block => block.blockType === 'tandem_passenger')!
+  const removed = await request('POST', `/assignments/${movedPassenger.id}/remove`, {
+    assignmentVersion: movedPassenger.version, loadVersion: (await view(target.id)).version,
+  })
+  expect(removed.statusCode, removed.body).toBe(200)
+  expect((await view(target.id)).assignments.map(block => block.blockType)).toEqual(['instructor'])
+  expect(await tray()).toContain(flyer)
+})
+
+it('applies active-assignment and time-window protections to flyers', async () => {
+  const first = await create('10:00')
+  const later = await create('10:15')
+  const firstInstructor = await add(first, 'demo-instructor-1', 'instructor')
+  const secondInstructor = await add(later, 'demo-instructor-2', 'instructor')
+  const firstPassenger = await add(first, 'demo-customer-2', 'tandem_passenger', firstInstructor)
+  const secondPassenger = await add(later, 'demo-customer-3', 'tandem_passenger', secondInstructor)
+  const flyer = 'demo-media-1'
+  await add(first, flyer, 'media_flyer', firstPassenger)
+  expect((await assign(await view(later.id), flyer, 'media_flyer', secondPassenger)).json().code).toBe('PERSON_ALREADY_ASSIGNED')
+  await advance(first, ['boarding', 'airborne', 'landed', 'completed'])
+  expect((await assign(await view(later.id), flyer, 'media_flyer', secondPassenger)).json().code).toBe('INSTRUCTOR_OVERLAP')
+  const planned = await request('PATCH', `/loads/${later.id}/plan`, {
+    version: (await view(later.id)).version, plannedLocal: '2026-12-05T10:30',
+  })
+  expect(planned.statusCode, planned.body).toBe(200)
+  await add(later, flyer, 'media_flyer', secondPassenger)
+  await advance(later, ['canceled'])
+  expect(await tray()).toContain(flyer)
 })

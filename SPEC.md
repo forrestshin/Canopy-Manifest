@@ -232,3 +232,5 @@ New loads may omit planned time and stay in sequence order. SQLite already allow
 Package prices use formatted USD in the interface. Admin parses decimal strings exactly, with a $1,000,000.00 maximum. The hub accepts and stores integer cents.
 
 Packages carry independent photos, video, and flyer flags, defaulting to false on existing rows. The demo preserves the original package IDs and adds five fictional media tiers. Flyer inclusion requires video. The badges display P, V, B, or U from flags, with descriptions available on hover and focus.
+
+A flyer occupies one seat and follows the tandem passenger through group moves and removals. The additional media-parent foreign key and triggers preserve the original instructor nesting constraint and historical IDs. An editable legacy load releases its standalone flyers during migration. Completed records retain their previous shape. Staff scheduling checks both instructor and media flyer assignments. The missing flyer indicator is advisory.

@@ -24,7 +24,7 @@ import type { ReadinessView } from '../../shared/src/readiness.js'
 import { WorkloadPanel } from './Workload.js'
 
 const apiRoot = '/api/manifest'
-const slotTypes = ['instructor', 'media_flyer', 'fun_jumper', 'aff'] as const
+const slotTypes = ['instructor', 'fun_jumper', 'aff'] as const
 const stateIcon: Record<LoadState, string> = {
   created: 'schedule', boarding: 'arrow_forward', airborne: 'arrow_upward', landed: 'arrow_downward',
   completed: 'check_circle', delayed: 'pause', canceled: 'close',
@@ -51,6 +51,7 @@ function allowDrop(event: DragEvent<HTMLElement>, action: ManifestInteraction, l
   const reason = !editableLoad(load.state) ? 'This load is closed for assignments.'
     : slot && slot.type !== picked.blockType ? 'Jump type does not match this slot.'
     : picked.blockType === 'tandem_passenger' && !parent ? 'Choose an instructor’s passenger slot.'
+    : picked.blockType === 'media_flyer' && !parent ? 'Choose an Ultimate passenger’s media flyer slot.'
     : parent && load.assignments.some(block => block.parentId === parent && block.id !== picked.id) ? 'This instructor already has a tandem passenger.'
     : load.assignments.length >= load.capacity && picked.original?.loadId !== load.id ? 'This load has no open seats.'
     : undefined
@@ -99,6 +100,8 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
   const pending = action.pending === block.id
   const child = load.assignments.find(candidate => candidate.parentId === block.id)
   const isInstructor = block.blockType === 'instructor'
+  const needsMedia = block.blockType === 'tandem_passenger' && block.media?.flyer && !child
+  const nestedSlot: Slot = { type: isInstructor ? 'tandem_passenger' : 'media_flyer', parentId: block.id }
   const item = fromLoad(block, load)
   const settled = action.settled?.id === block.id ? action.settled : null
   const element = useRef<HTMLDivElement>(null)
@@ -160,18 +163,19 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
             onClick={() => action.remove(item)}>Remove</Button>
         </div>}
       </div>
-      {isInstructor && <div className="instructor-mouth"
-        onDragOver={event => allowDrop(event, action, load, { type: 'tandem_passenger', parentId: block.id })}
+      {needsMedia && editable && <Badge tone="warning" icon="warning">Media flyer needed</Badge>}
+      {(isInstructor || child || needsMedia && editable) && <div className={isInstructor ? 'instructor-mouth' : 'media-dock'}
+        onDragOver={event => allowDrop(event, action, load, nestedSlot)}
         onDragLeave={event => leaveDropTarget(event.currentTarget, event.relatedTarget)}
-        onDrop={editable ? event => onDrop(event, action, load, { type: 'tandem_passenger', parentId: block.id }) : undefined}>
+        onDrop={editable ? event => onDrop(event, action, load, nestedSlot) : undefined}>
         <span data-drop-aperture aria-hidden="true" />
         {child ? <AssignmentBlock block={child} load={load} action={action} live={live} highlights={highlights} flags={flags} />
           : editable ? <>
             <Button type="button" className="secondary slot-button" disabled={!action.enabled}
-              onClick={() => action.picked ? action.place(action.picked, load, 'tandem_passenger', block.id) : setShowSlot(!showSlot)}>
-              Tandem passenger slot
+              onClick={() => action.picked ? action.place(action.picked, load, nestedSlot.type, block.id) : setShowSlot(!showSlot)}>
+              {blockLabels[nestedSlot.type]} slot
             </Button>
-            {showSlot && <CandidateSearch load={load} slot={{ type: 'tandem_passenger', parentId: block.id }}
+            {showSlot && <CandidateSearch load={load} slot={nestedSlot}
               action={action} live={live} close={() => setShowSlot(false)} />}
           </> : <span className="sealed-slot">No tandem passenger</span>}
       </div>}
@@ -262,6 +266,8 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
 }) {
   const [slot, setSlot] = useState<BlockType | null>(null)
   const status = useFeedback<HTMLDivElement>(load.state, load.state === 'completed' ? 'success' : 'status')
+  const missingMedia = load.assignments.filter(block => block.blockType === 'tandem_passenger' && block.media?.flyer &&
+    !load.assignments.some(child => child.parentId === block.id && child.blockType === 'media_flyer')).length
   const assignments = useRef<HTMLDivElement>(null)
   useLayoutSpring(assignments, load.assignments, '[data-motion-block]')
   const editable = editableLoad(load.state)
@@ -294,6 +300,9 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
           ] }} compact />
         </div>
         {load.state === 'delayed' && <Notice icon="pause"><strong>Delay reason</strong> {load.delayReason}</Notice>}
+        {editable && missingMedia > 0 && <div className="load-media-note"><Badge icon="warning" tone="warning">
+          {missingMedia} media {missingMedia === 1 ? 'flyer needed' : 'flyers needed'}
+        </Badge></div>}
       </header>
       <div ref={assignments} className="load-assignment-list">
         {load.assignments.filter(block => !block.parentId).map(block => <AssignmentBlock key={block.id}
