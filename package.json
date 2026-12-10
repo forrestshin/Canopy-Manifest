@@ -20,7 +20,9 @@
     "build": "npm run design:tokens -- --check && tsc -p tsconfig.json && tsc -p server/tsconfig.build.json && vite build",
     "start": "node dist/server/src/index.js",
     "test": "vitest run",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "test:smoke": "npm run build && node --import tsx scripts/smoke.ts",
+    "test:verify": "npm test && npm run test:e2e && npm run test:smoke"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.0",

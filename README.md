@@ -85,6 +85,8 @@ Use `npm run db:seed-demo -- --with-history` on a new demo database, or `npm run
 | `npm test` | Run Vitest |
 | `npx playwright install chromium` | Install the Playwright test browser |
 | `npm run test:e2e` | Build the app and run the Chromium workflows |
+| `npm run test:smoke` | Launch development and production hubs on disposable databases and exercise sign-in and main routes |
+| `npm run test:verify` | Run Vitest, Chromium workflows, and both startup smoke checks |
 
 ### Try check-in
 

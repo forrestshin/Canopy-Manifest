@@ -167,15 +167,16 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   registerWeather(app, db, commitChange)
 
   if (serveWeb) {
+    const webRoot = resolve('dist/client')
     await app.register(staticFiles, {
-      root: resolve('dist/web/assets'),
+      root: resolve(webRoot, 'assets'),
       prefix: '/assets/',
       redirect: false,
       index: false,
     })
     app.get('/', async (_request, reply) => {
       const { css, seed } = appearance.initialStyle()
-      const html = readFileSync(resolve('dist/web/index.html'), 'utf8')
+      const html = readFileSync(resolve(webRoot, 'index.html'), 'utf8')
         .replace('</head>', `<style id="canopy-initial-theme" data-seed="${seed}">${css}</style></head>`)
       return reply.header('Content-Security-Policy', `${securityPolicy}; style-src 'self' ${styleHash(css)}`)
         .type('text/html').send(html)

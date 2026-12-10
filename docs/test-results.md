@@ -74,3 +74,23 @@ The development TSX loader was compiling the server login template without the J
 - Before the fix, Chromium showed all seven choices for each state in both a disposable copy of the development database and a fresh demo fixture. In the isolated matrix, none of the 12 earlier destinations was missing or disabled. Created had no earlier destination. Delayed and Canceled could return to Created. Current states and disallowed forward skips were disabled with reasons.
 - On the copied operating data, the initial two completed loads had members already active on a later load. Their Created options were enabled, but applying either correction returned `PERSON_ALREADY_ASSIGNED`. Boarding-to-Created succeeded on the two later loads. The existing browser fixtures had no such conflict and the unit suite explicitly expected the rejection.
 - After the fix, the four copied loads all moved to Created through the browser. The hub kept the later active assignments and closed the affected historical groups in the correction audit. The working database was opened read-only to make the disposable copy.
+
+The following menu availability was observed in both baseline fixtures with the hub connected and no active hold. The current state was disabled with “Current state.” Every other disabled option listed here showed “Advance one state at a time.” Forward moves may also be disabled by a hold, boarding flags, or counted assignments on cancellation.
+
+| Starting state | Earlier options enabled | Other options disabled |
+| --- | --- | --- |
+| Created | None | Airborne, Landed, Completed |
+| Boarding | Created | Landed, Completed |
+| Airborne | Created, Boarding | Completed, Delayed, Canceled |
+| Landed | Created, Boarding, Airborne | Delayed, Canceled |
+| Completed | Created, Boarding, Airborne, Landed | Delayed, Canceled |
+| Delayed | Created | Airborne, Landed, Completed |
+| Canceled | Created | Boarding, Airborne, Landed, Completed, Delayed |
+
+## Polish 1 demo and startup
+
+- The fresh seed populated 13 fictional bookings on the Denver business date, with two empty untimed loads. Chromium confirmed the empty workload chart, unknown estimates, and eligible customers in the tray.
+- On a disposable database, the CLI repeated the fresh seed, reset to the history-rich profile, repeated that seed, rejected a production-mode reset, then reset to a fresh day. It retained two timestamped snapshots. Unit checks also refused private, previously unmarked, and converted demo databases and compared the file bytes after refusal.
+- The first production smoke run found that the web build deleted part of the compiled login renderer. Browser assets now build under `dist/client`, separate from the compiled renderer. Both modes then passed actual startup, browser sign-in, seven screens, and 12 hub read routes.
+
+The final `npm run test:verify` completed with **251 Vitest tests across 12 files**, **58 Playwright tests**, and **two passing startup smoke modes**. The keyboard walkthrough, 20 layout configurations, and both 12-edge load-state matrices passed. The existing 18-seat board check measured 16.7 ms p95 at normal speed and 16.7 ms at 4× CPU slowdown. Other browser engines, screen readers, physical displays and devices, and an operating drop-zone network were outside this run.

@@ -6,7 +6,8 @@ export default defineConfig({
   root: 'web',
   plugins: [tailwindcss()],
   build: {
-    outDir: resolve('dist/web'), emptyOutDir: true,
+    // TypeScript emits the server-rendered UI under dist/web/src.
+    outDir: resolve('dist/client'), emptyOutDir: true,
     rolldownOptions: { output: { codeSplitting: {
       groups: [{ name: 'material-color', test: /[\\/]@material[\\/]material-color-utilities[\\/]/ }],
     } } },

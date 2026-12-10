@@ -29,6 +29,7 @@ npm ci
 npm run db:migrate
 npm run db:setup           # production data
 npm run db:seed-demo       # separate demo database
+npm run demo:reset         # stop the marked demo hub first
 npm run user:set-password  # stop the hub first
 npm run backup
 npm run restore -- <file>  # stop the hub first
@@ -39,4 +40,6 @@ npm start
 npm test
 npx playwright install chromium
 npm run test:e2e
+npm run test:smoke        # start both real hub entry points and check sign-in and routes
+npm run test:verify       # Vitest, Chromium workflows, and both startup modes
 ```

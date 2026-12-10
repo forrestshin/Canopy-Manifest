@@ -174,6 +174,7 @@ The workload unit is the tandem passenger completion record. The interface shows
 
 - **Vitest (domain and integration):** capacity, nesting, eligibility, ranking and ties, tier 3 exclusion, zero-jump averages, committed workload after moves and cancellations, flag lifecycle, daily reset, turnaround estimates, idempotent completion, version conflicts.
 - **Playwright (workflows):** check in a reservation and a walk-in, build a load, take a suggestion, clear a flag, progress load states, apply a weather hold, two sessions competing for one instructor, hub-unreachable behavior, and operation with the internet disabled but the local network up.
+- **Startup smoke:** launch the development watcher and compiled production process in sequence against temporary databases. Sign in through Chromium and request the protected app routes and data. Fail on a 5xx, uncaught browser error, or server error log.
 - **Not automated:** testing on real tablets and the drop zone network. Record these as not performed unless someone does them.
 
 ## 14. Backup and restore
@@ -215,6 +216,7 @@ docs/                  demo script, backup and restore, roadmap
 | Terminal loads require closed assignments | Future state workflows must complete or cancel their active assignments in the same transaction before closing the load |
 | Version checks, audit, and SSE at the write boundary | Change handlers read and check the version in the immediate transaction, include a safe audit summary, and emit the topic only after commit |
 | Built assets served by Fastify in development and production | Vite rebuilds assets in development and every browser request uses the same origin and authentication rules |
+| Separate client assets from compiled hub modules | Vite empties `dist/client` when building or watching. Compiled server and server-rendered UI modules stay in their own output trees so that clearing browser assets cannot invalidate `npm start`. |
 | Midnight Denver default for the operating day | Gives the future daily reset a configurable baseline |
 | Locally bundled Manrope and Material Symbols | The variable UI font and the icon subset total about 28.6 kB. The sign-in page embeds both fonts in its inline, CSP-hashed stylesheet. Authenticated screens use Vite assets |
 | Accept measured weights from 40 to 500 lb inclusive | Rejects common entry errors while keeping the settings-based overweight indicator independent of eligibility. These bounds are input validation for the prototype |
