@@ -144,10 +144,11 @@ function RecentWeights({ person, index }: { person: Workload; index: number }) {
   const [table, setTable] = useState(false)
   const max = Math.max(0, ...person.recentWeights)
   const label = `${person.name}’s recent passenger weights`
-  if (!person.recentWeights.length) return <p className="muted">No completed jumps today.</p>
   return <div className="workload-recent">
-    <div className="workload-heading"><h4>Recent passenger weights</h4><ChartToggle table={table} label={label} onToggle={() => setTable(!table)} /></div>
-    {table ? <DataTable aria-label={label}>
+    <div className="workload-heading"><h4>Recent passenger weights</h4>
+      {person.recentWeights.length > 0 && <ChartToggle table={table} label={label} onToggle={() => setTable(!table)} />}
+    </div>
+    {!person.recentWeights.length ? <p className="muted">No completed jumps today.</p> : table ? <DataTable aria-label={label}>
       <thead><tr><th scope="col">Jump</th><th scope="col">Weight (lb)</th></tr></thead>
       <tbody>{person.recentWeights.map((weight, jump) => <tr key={jump}><th scope="row">{jump === 0 ? 'Latest' : `Jump ${jump + 1}`}</th><td>{weight}</td></tr>)}</tbody>
     </DataTable> : <figure>
@@ -176,7 +177,7 @@ function WorkloadOverview({ data }: { data: WorkloadView }) {
     <Card variant="filled" className="workload-card">
       <h2>Instructors</h2><p><strong><RollingValue value={working} /></strong> working · <strong><RollingValue value={available} /></strong> available</p>
     </Card>
-    <Card variant="filled" className="workload-card">
+    <Card variant="filled" className="workload-card workload-top-suggestion">
       <h2>Top suggestion</h2>
       {top && recommendation ? <>
         <p><strong>{top.name}</strong> · Load {data.suggestion?.loadSequence}</p>
@@ -206,17 +207,17 @@ export function WorkloadPage({ live, now }: { live: LiveData; now: string }) {
           <h2 id="workload-roster-title">Instructor workload</h2>
           <div className="workload-instructors">
             {data.instructors.map((person, index) => {
-              return <Card variant="outlined" className="workload-card" key={person.id} aria-labelledby={`profile-${person.id}`}>
+              return <Card variant="outlined" className="workload-card instructor-profile" key={person.id} aria-labelledby={`profile-${person.id}`}>
                 <div className="workload-heading"><h3 id={`profile-${person.id}`}>{person.name}</h3><InstructorStatus status={person.status} /></div>
                 <p className="muted">Tier {person.tier}{person.tier === 3 && ' · Opt-in'}</p>
-                <InstructorRank detail={data.rankDetails?.find(entry => entry.id === person.id)} />
+                <div className="profile-rank"><InstructorRank detail={data.rankDetails?.find(entry => entry.id === person.id)} /></div>
                 <InstructorStats person={person} asOf={data.asOf} />
-                {(person.restrictions.length > 0 || data.openFlags.some(flag => flag.staffId === person.id)) && <ul className="workload-tags">
+                <ul className="workload-tags" aria-hidden={person.restrictions.length === 0 && !data.openFlags.some(flag => flag.staffId === person.id) || undefined}>
                   {person.restrictions.map(rule => <li key={rule.id}><Badge tone="neutral" icon="info">{restrictionText(rule)}</Badge></li>)}
                   {data.openFlags.filter(flag => flag.staffId === person.id).map(flag => <li key={flag.id}>
                     <Badge tone="warning" icon="warning">Open flag · {flag.reason}</Badge>
                   </li>)}
-                </ul>}
+                </ul>
                 <RecentWeights person={person} index={index} />
               </Card>
             })}

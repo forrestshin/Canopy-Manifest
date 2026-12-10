@@ -1,7 +1,7 @@
 import { MediaBadge } from './Media.js'
 import { blockIcons } from './block-design.js'
 import { useLayoutEffect, useRef } from 'react'
-import { Button, ButtonLink, PageHeader, Card, EmptyMessage, Icon, Notice, Progress, Skeleton } from './ui/index.js'
+import { Button, ButtonLink, PageHeader, Card, EmptyMessage, Icon, IconLabel, Notice, Progress, Skeleton } from './ui/index.js'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { Customer, TodayView, TrayPerson } from '../../shared/src/customers.js'
 import { arrivalTimeFormat, CustomerState } from './customer-display.js'
@@ -85,11 +85,14 @@ export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: 
 
 function TodaySection({ title, customers, empty, icon }: { title: string; customers: Customer[]; empty: string; icon: string }) {
   return <Card variant="outlined" className="panel today-section">
-    <div className="section-heading"><h2><Icon name={icon} /> {title}</h2><span className="count">{customers.length}</span></div>
+    <div className="section-heading"><h2><IconLabel icon={icon}>{title}</IconLabel></h2><span className="count">{customers.length}</span></div>
     {customers.length ? <ul className="today-arrivals">
       {customers.map(customer => <li key={customer.id}>
-        <div><a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a><MediaBadge media={customer.media} />
-          <time dateTime={customer.scheduledAt}>{arrivalTimeFormat.format(new Date(customer.scheduledAt))}</time></div>
+        <div className="arrival-row">
+          <span className="arrival-customer"><a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a>
+            <MediaBadge media={customer.media} /></span>
+          <time dateTime={customer.scheduledAt}>{arrivalTimeFormat.format(new Date(customer.scheduledAt))}</time>
+        </div>
         <CustomerState customer={customer} />
       </li>)}
     </ul> : <div className="panel-message"><EmptyMessage>{empty}</EmptyMessage></div>}

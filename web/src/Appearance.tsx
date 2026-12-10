@@ -5,7 +5,7 @@ import type { AppearanceSettings } from '../../shared/src/theme-palette.js'
 import type { LiveData } from './data.js'
 import { changeScene } from './motion.js'
 import { useOperationalMutation } from './operational-mutation.js'
-import { Badge, Button, Choice, FormField, FormRow, Input, Notice, SectionCard, TextField } from './ui/index.js'
+import { Badge, Button, FormField, FormRow, Input, Notice, SectionCard, SwatchChoice, TextField } from './ui/index.js'
 
 export function useHubTheme(appearance?: AppearanceSettings) {
   const applied = useRef(document.getElementById('canopy-initial-theme')?.dataset.seed ?? defaultThemeSeed)
@@ -58,10 +58,8 @@ export function Appearance({ current, live }: { current: AppearanceSettings; liv
     }}>
       <fieldset className="appearance-presets" disabled={action.disabled}>
         <legend>Theme presets</legend>
-        <div>{themePresets.map(preset => <Choice kind="radio" key={preset.seed} name="theme-preset" value={preset.seed}
-          checked={seed === preset.seed} onChange={event => preview(event.currentTarget.value)} label={<>
-            <span className="appearance-swatch" style={{ backgroundColor: preset.seed }} aria-hidden="true" />{preset.name}
-          </>} />)}</div>
+        <div>{themePresets.map(preset => <SwatchChoice key={preset.seed} name="theme-preset" value={preset.seed}
+          checked={seed === preset.seed} onChange={preview} label={preset.name} />)}</div>
       </fieldset>
       <FormRow>
         <FormField label="Custom color"><Input type="color" value={seed ?? current.seed}

@@ -1,4 +1,4 @@
-import { AnimatedNotice, Badge, Button, Icon, Menu, NavigationRail, RailLink, Segmented, TopAppBar } from './ui/index.js'
+import { AnimatedNotice, Badge, Button, IconLabel, Menu, NavigationRail, RailLink, Segmented, TopAppBar } from './ui/index.js'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { hubTimeZone } from '../../shared/src/hub.js'
@@ -50,7 +50,8 @@ export function App() {
     return () => window.removeEventListener('scroll', update)
   }, [])
   useEffect(() => {
-    if (path === 'workload') document.getElementById('workload-page-title')?.focus()
+    window.scrollTo({ top: 0, left: 0 })
+    if (path === 'workload') document.getElementById('workload-page-title')?.focus({ preventScroll: true })
   }, [path])
   const isCustomers = path === 'customers' || path.startsWith('customers/')
   const customerId = path.startsWith('customers/') ? path.slice('customers/'.length) : ''
@@ -88,7 +89,7 @@ export function App() {
   return (
     <div className="app-shell">
       <TopAppBar title="Canopy" raised={raised}>
-        <time className="hub-date" dateTime={date.toISOString()}><Icon name="schedule" />{dateFormat.format(date)}</time>
+        <time className="hub-date" dateTime={date.toISOString()}><IconLabel icon="schedule">{dateFormat.format(date)}</IconLabel></time>
         <Badge icon={stale ? 'cloud_off' : connected ? 'cloud_done' : 'schedule'}
           tone={stale ? 'error' : connected ? 'good' : 'neutral'}>{connectionLabel}</Badge>
         <span ref={weatherChip} className="weather-chip"><Badge icon={hold?.active ? 'pause' : 'wb_sunny'} tone={hold?.active ? 'error' : 'neutral'}>

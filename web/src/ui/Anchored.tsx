@@ -3,15 +3,15 @@ import type { ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Icon } from './index.js'
 
-export function AnchoredSurface({ anchor, id, open, onClose, children, className = '', role, label, portal = false }:
+export function AnchoredSurface({ anchor, id, open, onClose, children, className = '', role, label, portal = false, native = false, onOpen }:
   { anchor: RefObject<HTMLElement | null>; id: string; open: boolean; onClose: () => void; children: ReactNode;
-    className?: string; role?: string; label?: string; portal?: boolean }) {
+    className?: string; role?: string; label?: string; portal?: boolean; native?: boolean; onOpen?: () => void }) {
   const surface = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const panel = surface.current
     const button = anchor.current
     if (!open || !panel || !button) return
-    panel.showPopover()
+    if (!native) panel.showPopover()
     const position = () => {
       const rect = button.getBoundingClientRect()
       const gap = 8
@@ -28,28 +28,35 @@ export function AnchoredSurface({ anchor, id, open, onClose, children, className
     }
     position()
     const resize = new ResizeObserver(position)
-    resize.observe(panel)
+    const content = panel.firstElementChild
+    if (content) resize.observe(content)
     window.addEventListener('resize', position)
     window.addEventListener('scroll', position, true)
-    panel.querySelector<HTMLElement>('[data-anchor-focus]')?.focus({ preventScroll: true })
+    if (!panel.contains(document.activeElement) && (!native || document.activeElement === button)) {
+      panel.querySelector<HTMLElement>('[data-anchor-focus]')?.focus({ preventScroll: true })
+    }
     return () => {
       resize.disconnect()
       window.removeEventListener('resize', position)
       window.removeEventListener('scroll', position, true)
-      if (panel.matches(':popover-open')) panel.hidePopover()
+      if (!native && panel.matches(':popover-open')) panel.hidePopover()
     }
-  }, [open, anchor])
-  if (!open) return null
+  }, [open, anchor, native])
+  if (!native && !open) return null
   const contents = <div ref={surface} id={id} popover="auto"
     className={`load-state-popover ${className}`} role={role} aria-label={label}
-    onToggle={event => { if (!event.currentTarget.matches(':popover-open')) onClose() }}
+    onToggle={event => {
+      if (event.currentTarget.matches(':popover-open')) onOpen?.()
+      else onClose()
+    }}
     onKeyDown={event => {
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopPropagation()
+      if (native && event.currentTarget.matches(':popover-open')) event.currentTarget.hidePopover()
       onClose()
       anchor.current?.focus({ preventScroll: true })
-    }}>{children}</div>
+    }}><div className="anchored-content">{children}</div></div>
   return portal ? createPortal(contents, document.body) : contents
 }
 
@@ -69,21 +76,37 @@ export function AnchorMenu({ label, accessibleLabel, description, options, selec
   const typed = useRef({ value: '', at: 0 })
   const selectedMenu = selected !== undefined
   const first = options.find(option => !option.reason)?.id
-  function show() {
+  function menu() { return document.getElementById(id) }
+  function showSelection() {
     typed.current = { value: '', at: 0 }
     setOpen(true)
   }
+  function close() {
+    const panel = menu()
+    if (panel?.matches(':popover-open')) panel.hidePopover()
+    setOpen(false)
+  }
   return <>
     <Button ref={anchor} type="button" variant={active ? 'tonal' : 'outlined'} icon={icon} disabled={disabled}
-      aria-label={accessibleLabel} aria-description={description} aria-expanded={open} aria-controls={open ? id : undefined}
-      aria-haspopup={selectedMenu ? 'menu' : undefined} onClick={() => open ? setOpen(false) : show()}
+      aria-label={accessibleLabel} aria-description={description} aria-expanded={open} aria-controls={id}
+      aria-haspopup={selectedMenu ? 'menu' : undefined} popoverTarget={selectedMenu ? undefined : id}
+      onClick={selectedMenu ? () => open ? close() : showSelection() : undefined}
       onKeyDown={event => {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); show() }
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+        event.preventDefault()
+        if (selectedMenu) {
+          showSelection()
+          return
+        }
+        const panel = menu()
+        if (panel && !panel.matches(':popover-open')) panel.showPopover()
       }}>{label}<span className="state-chevron" aria-hidden="true" /></Button>
-    <AnchoredSurface anchor={anchor} id={id} open={open} onClose={() => setOpen(false)} label={accessibleLabel}
+    <AnchoredSurface native={!selectedMenu} anchor={anchor} id={id} open={open} onClose={() => setOpen(false)}
+      onOpen={selectedMenu ? undefined : showSelection}
+      label={selectedMenu ? accessibleLabel : 'Load state options'}
       role={selectedMenu ? 'menu' : 'group'} className="load-state-menu">
       <div role={selectedMenu ? 'none' : undefined} className="anchored-menu-items" onKeyDown={event => {
-        if (event.key === 'Tab') { setOpen(false); anchor.current?.focus(); return }
+        if (selectedMenu && event.key === 'Tab') { close(); anchor.current?.focus(); return }
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
         if (!buttons.length) return
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
@@ -103,9 +126,9 @@ export function AnchorMenu({ label, accessibleLabel, description, options, selec
         {options.map(option => <div key={option.id} role={selectedMenu ? 'none' : undefined}>
           <Button type="button" variant="text" icon={option.icon} disabled={Boolean(option.reason)}
             role={selectedMenu ? 'menuitemradio' : undefined} aria-checked={selectedMenu ? selected === option.id : undefined}
-            data-anchor-focus={option.id === first ? '' : undefined} tabIndex={-1}
+            data-anchor-focus={option.id === first ? '' : undefined} tabIndex={selectedMenu ? -1 : undefined}
             aria-describedby={option.reason ? `${id}-${option.id}` : undefined} onClick={() => {
-              setOpen(false)
+              close()
               anchor.current?.focus({ preventScroll: true })
               onChoose(option.id)
             }}>{selectedMenu && <span className="menu-check">{selected === option.id && <Icon name="check" />}</span>}{option.label}</Button>

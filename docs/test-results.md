@@ -94,3 +94,11 @@ The following menu availability was observed in both baseline fixtures with the 
 - The first production smoke run found that the web build deleted part of the compiled login renderer. Browser assets now build under `dist/client`, separate from the compiled renderer. Both modes then passed actual startup, browser sign-in, seven screens, and 12 hub read routes.
 
 The final `npm run test:verify` completed with **251 Vitest tests across 12 files**, **58 Playwright tests**, and **two passing startup smoke modes**. The keyboard walkthrough, 20 layout configurations, and both 12-edge load-state matrices passed. The existing 18-seat board check measured 16.7 ms p95 at normal speed and 16.7 ms at 4× CPU slowdown. Other browser engines, screen readers, physical displays and devices, and an operating drop-zone network were outside this run.
+
+## Polish 2 customer workflows and desktop alignment
+
+The final `npm run test:verify` passed **261 Vitest tests across 15 files**, **60 Chromium tests**, and both development and production startup smoke checks. The layout matrix covered 1280, 1366, 1440, 1536, and 1920 CSS px at DPR 1 and 2 with 100% and 150% text. The keyboard-only tests covered the filters, media confirmation, tandem picker, and Appearance radio tiles. The media test also confirmed that a second session received the updated flyer slot without a refresh.
+
+Earlier runs exposed a focus race when entering a load-state menu. The positioned surface now honors focus already inside it. The keyboard operating-day walkthrough passed four consecutive isolated runs and passed again during full verification. The existing drag check measured p95 at **16.7 ms** normally and **16.8 ms** at 4× CPU slowdown in the final run.
+
+The Chromium capture runs passed at 1440 and 1920 CSS px, DPR 2. The audit and screenshots are stored with the project. Safari, Firefox, screen readers, physical displays, and live drop-zone hardware were outside this run. [Alignment audit](design/polish/audit.md) · [Screenshots](design/polish-2/README.md)

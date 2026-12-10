@@ -30,6 +30,8 @@ body {
   vertical-align: middle;
   user-select: none;
 }
+.icon-label { display: inline-flex; align-items: center; gap: var(--space-4px); min-inline-size: 0; }
+.icon-label > span:last-child { min-inline-size: 0; }
 .symbol::before { content: attr(data-symbol); }
 .symbol[data-filled] { font-variation-settings: 'FILL' 1, 'opsz' 24; }
 .badge .symbol, .block-type .symbol, .block-state .symbol { font-variation-settings: 'FILL' 0, 'opsz' 20; }
@@ -159,10 +161,21 @@ body {
   border: 0;
   outline: 0;
   box-shadow: none;
-  padding: var(--space-4px) 0;
+  padding: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  line-height: var(--type-body-lg-leading);
+}
+.text-field-outline > input:is([type="number"], [type="date"], [type="datetime-local"], [type="time"]) {
+  font-variant-numeric: tabular-nums;
+}
+.text-field-outline > input::-webkit-datetime-edit,
+.text-field-outline > input::-webkit-datetime-edit-fields-wrapper {
+  display: flex;
+  align-items: center;
+  padding-block: 0;
+  line-height: var(--type-body-lg-leading);
 }
 .text-field-outline > textarea { resize: vertical; padding-block: var(--space-8px); }
 .text-field-outline > input[type="color"] { min-inline-size: var(--control-height); cursor: pointer; }
@@ -246,7 +259,7 @@ body {
 
 .banner, .toast, .ui-snackbar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-8px);
   padding: var(--space-8px) var(--space-16px);
   border: 1px solid var(--warning);

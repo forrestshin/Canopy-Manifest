@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { useFeedback, useResolutions } from './motion.js'
 import type { FormEvent } from 'react'
-import { FormField, Badge, Button, EmptyMessage, Icon, Input, Notice, SectionCard, Select } from './ui/index.js'
+import { FormField, Badge, Button, EmptyMessage, Icon, IconLabel, Input, Notice, SectionCard, Select } from './ui/index.js'
 import { denverLocal } from '../../shared/src/denver-time.js'
 import { aircraftStatusLabels, aircraftStatuses } from '../../shared/src/readiness.js'
 import type { AircraftStatus, ReadinessEntry, ReadinessEstimate, ReadinessKind, ReadinessView } from '../../shared/src/readiness.js'
@@ -140,7 +140,7 @@ export function ReadinessPanel({ data, live, error, retry, mutation }: {
   useResolutions(blockers, next?.id, next?.blockers)
   return <SectionCard className="readiness-panel" aria-labelledby="next-load-title">
     <div className="readiness-title">
-      <h2 id="next-load-title"><Icon name="schedule" /> Next load{next ? ` · Load ${next.sequence}` : ''}</h2>
+      <h2 id="next-load-title"><IconLabel icon="schedule">Next load{next ? ` · Load ${next.sequence}` : ''}</IconLabel></h2>
       {next && <Estimate estimate={next.estimate} compact />}
     </div>
     {mutation.error && <Notice role="alert" tone="error" icon="error">{mutation.error}</Notice>}
@@ -205,7 +205,7 @@ export function TodayReadiness({ live, now, activeHold }: { live: LiveData; now:
       </li>)}</ul> : <EmptyMessage>{readiness.data ? 'No upcoming loads.' : 'Waiting for load data from the hub.'}</EmptyMessage>}
     </SectionCard>
     <SectionCard className="today-weather">
-      <h2><Icon name="wb_sunny" /> Weather hold</h2>
+      <h2><IconLabel icon="wb_sunny">Weather hold</IconLabel></h2>
         <Badge icon={activeHold ? 'pause' : 'wb_sunny'} tone={activeHold ? 'warning' : 'neutral'}>
           {activeHold ? 'Weather operations on hold' : 'Weather operations clear'}
         </Badge>

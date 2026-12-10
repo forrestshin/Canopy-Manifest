@@ -91,20 +91,21 @@ Use `npm run db:seed-demo -- --with-history` on a new demo database, or `npm run
 ### Try check-in
 
 1. Open **Today** for expected arrivals, incomplete check-ins, and eligible customers waiting for a load.
-2. Open **Customers** to search by name or scheduled Denver date. Choose **New booking** and select **Phone reservation** or **Walk-in**. Walk-ins are marked arrived when created.
+2. Open **Customers** to search by name and combine the Date, Status, Jump type, Media package, and Paid menus. Use **Clear filters** to clear the menus while keeping the name search. Choose **New booking** and select **Phone reservation** or **Walk-in**. Walk-ins are marked arrived when created.
 3. Open a booking, complete the check-in checklist, and save it. Once all four steps are complete, the customer's block appears in the unassigned tray in each open session.
 4. Use **Edit booking** to update details or change the scheduled arrival time. Use **Cancel booking** to cancel it and review both events under **Booking history**.
 
 ### Try the manifest
 
 1. Open **Manifest** and activate **New load** at the right end of the columns. Add a planned Denver time when you have one.
-2. Drag an instructor from the tray into the load, then drag a tandem passenger into the instructor’s open slot. For keyboard use, activate **Pick** on a block and choose a destination slot. You can also open an empty slot and search for a person by name.
+2. Drag an instructor from the tray into the load, then drag a tandem passenger into the instructor’s open slot. For keyboard use, activate **Pick** on a block and choose a destination slot. Open an empty tandem passenger slot for weight-fit recommendations. Search by name, use the arrow keys to review matches, and press Enter to assign.
 3. Use **Edit time** or the order controls on an editable load. Use the state menu in the column header to advance the load, delay it with a reason, or correct its state. Reopening may ask what to do with following loads or completed jumps.
 4. Use **Remove** or drag a block back to the tray while the load is editable. An instructor and their tandem passenger move or leave together.
 
 ### Try Revision 1 media and turnaround
 
 - Edit a package in **Admin** using dollar prices and media checkboxes. Use **Media key** on Customers or Manifest to read the badge letters. Attach a flyer below an Ultimate tandem passenger. The missing-flyer warning is advisory.
+- Change a tandem passenger’s package from **Customers**, the booking detail, or the passenger block. Compare the prices and choose **Paid** or **Owes** before confirming.
 - Open **Turnaround** above the Manifest. Mark the shared items checked or not needed. The next landing resets the list in every open browser. Configure labels, order, and enabled items in **Admin**.
 
 ### Display preferences

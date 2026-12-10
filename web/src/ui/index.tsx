@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useId, useRef, useState } from 'react'
+import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ComponentPropsWithoutRef, CSSProperties, PointerEvent, ReactElement, ReactNode } from 'react'
 
 import { feedbackPress, leaveDialog, motionMs, pressShape, toggleMotion, useFeedback, useMeter, useRailMotion } from '../motion.js'
@@ -15,6 +15,11 @@ function ripple(event: PointerEvent<HTMLElement>) {
 
 export function Icon({ name, filled }: { name: string; filled?: boolean }) {
   return <span className="symbol" data-symbol={name} data-filled={filled || undefined} aria-hidden="true" />
+}
+
+export function IconLabel({ icon, children, className = '' }:
+  { icon: string; children: ReactNode; className?: string }) {
+  return <span className={`icon-label ${className}`}><Icon name={icon} /><span>{children}</span></span>
 }
 
 export function Button({ className = '', icon, variant = 'filled', children, onPointerDown, onPointerUp, onPointerCancel, onPointerLeave, ...props }:
@@ -56,7 +61,7 @@ export function Select({ className = '', ...props }: ComponentProps<'select'>) {
 export function Badge({ icon, tone = 'good', children }: {
   icon: string; tone?: 'good' | 'neutral' | 'warning' | 'error'; children: ReactNode
 }) {
-  return <span className={`badge ${tone}`}><Icon name={icon} /><span>{children}</span></span>
+  return <IconLabel className={`badge ${tone}`} icon={icon}>{children}</IconLabel>
 }
 
 export function Notice({ children, icon = 'warning', tone = 'warning', role, hidden }: {
@@ -152,7 +157,18 @@ export function NavigationRail({ children }: { children: ReactNode }) {
 }
 
 export function TopAppBar({ title, children, raised }: { title: string; children: ReactNode; raised: boolean }) {
-  return <header className="top-app-bar" data-raised={raised || undefined}>
+  const bar = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const node = bar.current
+    if (!node) return
+    const root = document.documentElement
+    const measure = () => root.style.setProperty('--app-bar-actual', `${node.offsetHeight}px`)
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(node)
+    return () => { observer.disconnect(); root.style.removeProperty('--app-bar-actual') }
+  }, [])
+  return <header ref={bar} className="top-app-bar" data-raised={raised || undefined}>
     <div className="app-bar-title"><span className="app-mark"><Icon name="airplanemode_active" /></span>{title}</div>
     <div className="app-bar-actions">{children}</div>
   </header>
@@ -261,6 +277,18 @@ Omit<ComponentProps<'input'>, 'type'> & { kind: 'switch' | 'checkbox' | 'radio';
       onChange={event => { toggleMotion(event.currentTarget); onChange?.(event) }} />
     {kind === 'switch' ? <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
       : <span className="choice-indicator" aria-hidden="true"><Icon name="check" /></span>}
+    <span className="choice-label">{label}</span>
+  </label>
+}
+
+export function SwatchChoice({ name, value, label, checked, onChange }:
+  { name: string; value: string; label: string; checked: boolean; onChange: (value: string) => void }) {
+  return <label className="choice swatch-choice state-layer">
+    <Input type="radio" name={name} value={value} checked={checked}
+      onChange={event => { toggleMotion(event.currentTarget); onChange(value) }} />
+    <span className="swatch-sample" style={{ backgroundColor: value }} aria-hidden="true">
+      {checked && <Icon name="check" />}
+    </span>
     <span className="choice-label">{label}</span>
   </label>
 }
