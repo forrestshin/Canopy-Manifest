@@ -19,6 +19,12 @@ Initial package installation and browser test tooling need network access or a p
 - Reserve the hub’s IPv4 address in the router’s DHCP settings. Allow inbound TCP to the configured port on the trusted network only. Check Wi-Fi client isolation if devices cannot reach each other. Keep the port closed to the public internet.
 - `HOST`, `PORT`, and `CANOPY_DB_PATH` override the defaults. On macOS or Linux, use `HOST=0.0.0.0 PORT=3000 npm start`. In Windows PowerShell, set `$env:HOST = '0.0.0.0'` and `$env:PORT = '3000'` before `npm start`. Use an absolute database path when configuring unattended startup.
 
+### Fresh demo day
+
+Set `CANOPY_DB_PATH` to a new, separate file and run `npm run db:seed-demo`. The demo starts with two untimed loads and fictional bookings scheduled for the current Denver date. Run `npm run dev` with that same path.
+
+To restart the day, stop the demo hub and run `npm run demo:reset` with the same path. The command prints the location of its timestamped snapshot in `CANOPY_BACKUP_DIR` or `data/backups`. It requires a demo marker and the original demo sign-in, and refuses production mode and unmarked files. A pre-polish demo can remain available on its original path while you create a new marked demo. Use `-- --with-history` with either demo command to load the history-rich sample.
+
 ## Start after reboot
 
 - **macOS** — Use a LaunchAgent for login startup, or a LaunchDaemon under a dedicated account for unattended startup. Set the repository as the working directory and use the absolute Node executable with `dist/server/src/index.js`. Allow inbound Node connections on the trusted network.

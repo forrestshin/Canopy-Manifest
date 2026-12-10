@@ -5,8 +5,9 @@ import { demoCredentials } from './demo.js'
 import { seedCustomers } from './customers.js'
 import { seedReadiness } from './readiness.js'
 import { seedManifest } from './manifest.js'
+import type { DemoMode } from './database.js'
 
-export async function seed(db: DatabaseSync, includeManifest = true) {
+export async function seed(db: DatabaseSync, mode: DemoMode | 'bookings' = 'history', clock = new Date()) {
   const passwordHash = await hashPassword(demoCredentials.password)
   writeTransaction(db, () => {
     const insertStaff = db.prepare(`
@@ -33,8 +34,7 @@ export async function seed(db: DatabaseSync, includeManifest = true) {
         ('demo-media-1', 'Jules North', 1), ('demo-media-2', 'Sam Mercer', 1)
       ON CONFLICT(id) DO NOTHING
     `)
-    const clock = new Date()
-    seedCustomers(db, clock)
+    seedCustomers(db, clock, mode === 'fresh')
     db.prepare(`
       INSERT INTO accounts (id, username, password_hash, staff_id, role)
       VALUES ('demo-account', ?, ?, 'demo-dzm', 'dzm') ON CONFLICT(id) DO NOTHING
@@ -51,9 +51,21 @@ export async function seed(db: DatabaseSync, includeManifest = true) {
         ('demo-max-passenger','demo-instructor-2','max_passenger_weight',205)
       ON CONFLICT(id) DO NOTHING
     `)
-    if (includeManifest) {
+    if (mode === 'history') {
       seedManifest(db, clock)
       seedReadiness(db, clock)
+    }
+    if (mode === 'fresh') {
+      const insert = db.prepare(`
+        INSERT INTO loads(id, aircraft_id, sequence, created_at, updated_at)
+        SELECT ?, 'demo-aircraft', COALESCE(MAX(sequence), 0) + 1, ?, ?
+        FROM loads WHERE aircraft_id = 'demo-aircraft' ON CONFLICT(id) DO NOTHING
+      `)
+      const now = clock.toISOString()
+      for (const id of ['demo-load-1', 'demo-load-2']) insert.run(id, now, now)
+    }
+    if (mode !== 'bookings') {
+      db.prepare("INSERT INTO demo_dataset (id, mode) VALUES ('demo', ?) ON CONFLICT(id) DO NOTHING").run(mode)
     }
   })
 }

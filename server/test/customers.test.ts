@@ -66,7 +66,7 @@ describe('customer API', () => {
   beforeEach(async () => {
     db = openDatabase(':memory:')
     migrate(db)
-    await seed(db, false)
+    await seed(db, 'bookings')
     app = (await createHub(db, false)).app
     const auth = await app.inject({ method: 'POST', url: '/login', payload: demoCredentials })
     expect(auth.statusCode).toBe(303)

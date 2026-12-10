@@ -10,7 +10,7 @@ let db: DatabaseSync
 beforeEach(async () => {
   db = openDatabase(':memory:')
   migrate(db)
-  await seed(db, false)
+  await seed(db, 'bookings')
   db.exec(`
     INSERT INTO loads (id, aircraft_id, sequence) VALUES
       ('first', 'demo-aircraft', 1), ('second', 'demo-aircraft', 2);
@@ -37,8 +37,8 @@ it('makes migrations and seed repeatable while preserving modified values and th
   const account = db.prepare('SELECT id, password_hash, version FROM accounts').get()
   db.exec("UPDATE aircraft SET seat_capacity = 19 WHERE id = 'demo-aircraft'")
   migrate(db)
-  await seed(db, false)
-  expect(db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count).toBe(10)
+  await seed(db, 'bookings')
+  expect(db.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get()?.count).toBe(11)
   expect(db.prepare('SELECT COUNT(*) AS count FROM staff').get()?.count).toBe(7)
   expect(db.prepare("SELECT COUNT(*) AS count FROM customers WHERE id LIKE 'demo-customer-%'").get()?.count).toBe(13)
   expect(db.prepare('SELECT id, password_hash, version FROM accounts').get()).toEqual(account)

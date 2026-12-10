@@ -18,7 +18,7 @@ let blockBoarding: boolean
 beforeEach(async () => {
   db = openDatabase(':memory:')
   migrate(db)
-  await seed(db, false)
+  await seed(db, 'bookings')
   blockBoarding = false
   app = (await createHub(db, false, [(_load, next) => {
     if (blockBoarding && next === 'boarding') throw new ManifestError(409, 'TEST_GUARD', 'Boarding stopped by test guard.')

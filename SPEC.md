@@ -205,7 +205,7 @@ Document a hub database backup and restore procedure and test it on the seed dat
 
 ## 13. Seed data
 
-Repeatable fictional seed: about 12 customers (reservations and walk-ins, varied weights including one over the limit, mixed paid and owes), 4 instructors across tiers 1 to 3 (one with a restriction), 2 media flyers, a few fun jumpers and AFF students, 4 loads in varied states, and some completed jumps so workload and turnaround averages have data.
+The default fictional seed creates about 12 unassigned bookings for the current Denver day. It includes reservations, walk-ins, varied check-in states, five media package options, a passenger over the weight threshold, fun jumpers, AFF, four instructors across tiers 1 to 3, two media flyers, and one 18-seat aircraft. Start with two empty, untimed loads in Created and no jump, readiness, or weather hold history. The history-rich option provides four varied loads, completed jumps, and readiness samples dated relative to today. Rerunning preserves existing work. Resetting requires a marked demo database, takes a timestamped backup, and replaces it with the selected seed.
 
 ## 14. Build sequence for Codex
 

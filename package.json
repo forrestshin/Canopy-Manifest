@@ -11,6 +11,7 @@
     "db:setup": "node --import tsx server/src/cli/setup.ts",
     "db:seed-demo": "node --import tsx server/src/seed/index.ts",
     "db:seed": "npm run db:seed-demo",
+    "demo:reset": "node --import tsx server/src/seed/reset.ts",
     "user:set-password": "node --import tsx server/src/cli/setup.ts reset",
     "backup": "node --import tsx server/src/cli/recovery.ts backup",
     "restore": "node --import tsx server/src/cli/recovery.ts restore",

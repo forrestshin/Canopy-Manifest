@@ -40,7 +40,7 @@ for (const upgraded of [false, true]) {
         const db = openDatabase(':memory:')
         if (upgraded) upgradeFixture(db)
         else migrate(db)
-        await seed(db, false)
+        await seed(db, 'bookings')
         const store = manifestStore(db)
         const now = new Date().toISOString()
         const planned = fromDenverLocal(`${denverDay(now)}T10:00`)

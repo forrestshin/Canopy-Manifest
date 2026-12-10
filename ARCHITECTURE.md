@@ -79,6 +79,7 @@ All records have an id, created and updated timestamps, and a version number. Mo
 | Weather hold | Active state, reason, who set it, and when |
 | Setting | Admin-configured values |
 | Appearance setting | One hub-wide light theme seed, with an independent version and UTC timestamps |
+| Demo dataset | A marker written with the seed in a dedicated demo database, including the seed profile |
 | Audit event | Actor, time, action, and before/after summary, including booking schedule and status history |
 
 ### Block nesting
@@ -178,6 +179,8 @@ The workload unit is the tandem passenger completion record. The interface shows
 ## 14. Backup and restore
 
 The hub uses SQLite in WAL mode. The backup command uses SQLite's online snapshot API, verifies the result, and publishes a standalone timestamped file. Restore holds an exclusive database-directory lock, verifies and migrates a working copy, discards its sessions, retains the previous database, and replaces the target file on the same filesystem. The hub and offline maintenance commands share the lock. Backup uses a separate lock so the hub can continue writing while restore and backup cannot overlap. See [backup and restore](docs/backup-restore.md).
+
+Demo reset requires the marker introduced in migration 011 and a verified demo account. It checks these read-only while holding the database lock, saves a verified snapshot, and builds the replacement beside the target. It settles SQLite sidecars before the atomic rename. A legacy or private database remains ineligible even if it has previously contained demonstration data.
 
 ## 15. Repository layout
 

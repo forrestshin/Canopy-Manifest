@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { denverDay, fromDenverLocal } from '../../../shared/src/denver-time.js'
 
-export function seedCustomers(db: DatabaseSync, now: Date) {
+export function seedCustomers(db: DatabaseSync, now: Date, fresh: boolean) {
   db.exec(`
     INSERT INTO packages (id, name, price_cents) VALUES
       ('demo-tandem', 'Tandem Jump', 23500),
@@ -19,6 +19,7 @@ export function seedCustomers(db: DatabaseSync, now: Date) {
     ON CONFLICT(id) DO NOTHING
   `)
   const mediaPackages: Record<number, string> = { 0: 'demo-photos', 1: 'demo-ultimate', 2: 'demo-ultimate', 5: 'demo-video', 9: 'demo-both', 12: 'demo-ultimate' }
+  if (fresh) mediaPackages[11] = 'demo-standard'
   const insert = db.prepare(`
     INSERT INTO customers (id, name, phone, jump_type, booking_type, scheduled_at, package_id,
       weight_lb, weighed_at, arrival_status, waiver_signed, payment_status)

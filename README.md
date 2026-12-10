@@ -56,12 +56,15 @@ Use a separate checkout or a separate `CANOPY_DB_PATH` for the demo. From a fres
 
 ```bash
 npm ci
+export CANOPY_DB_PATH=data/canopy-demo.sqlite
 npm run db:migrate
 npm run db:seed-demo
 npm run dev
 ```
 
-Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The seed schedules its fictional bookings on their first insertion’s Denver date. Rerunning it preserves the existing dates. The [demo script](docs/demo-script.md) walks through a full fictional day.
+Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The fresh demo starts with today’s Denver bookings, two empty untimed loads, and no jump or readiness history. Rerunning the seed preserves existing activity. With the hub stopped, run `npm run demo:reset` to back up a marked demo database and start a new day.
+
+Use `npm run db:seed-demo -- --with-history` on a new demo database, or `npm run demo:reset -- --with-history` on a marked demo, for the history-rich sample used by the demo script. Private and older unmarked databases require a separate new demo file. [Demo scripts](docs/demo-script.md)
 
 ### Command reference
 
@@ -70,7 +73,8 @@ Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The seed schedu
 | `npm ci` | Install the lockfile dependencies |
 | `npm run db:migrate` | Apply SQLite migrations with the hub stopped |
 | `npm run db:setup` | Create the private DZM account and base records after migrating |
-| `npm run db:seed-demo` | Add fictional data to a demo database. `npm run db:seed` is an alias |
+| `npm run db:seed-demo` | Seed a fresh fictional day. Pass `-- --with-history` for completed loads and readiness samples. `npm run db:seed` is an alias |
+| `npm run demo:reset` | Back up and recreate the marked demo database while the hub is stopped. Accepts `-- --with-history` |
 | `npm run user:set-password` | Reset the DZM password with a hidden prompt, with the hub stopped |
 | `npm run dev` | Start the development hub with Vite rebuilds. Refresh the browser after frontend edits and restart after server edits |
 | `npm run design:tokens` | Regenerate the checked-in Material 3 palette, scales, and Tailwind mappings |
@@ -127,7 +131,7 @@ Use the port printed by the hub if it differs from 3000. The normal production b
 
 ### Try readiness and weather hold
 
-1. Open **Today** or **Manifest** and review **Next load**. The demo includes an estimate from recorded fueling samples and an aircraft blocker with missing inputs.
+1. Open **Today** or **Manifest** and review **Next load**. The history-rich demo includes an estimate from recorded fueling samples and an aircraft blocker with missing inputs.
 2. Expand **Aircraft and fueling records** to record the aircraft status or tap the fueling timestamps. Use **Mark ready** when an instructor is ready after landing. You can enter an estimated ready time while a resource is pending.
 3. Select **Set weather hold** in the status bar and enter a reason. The banner stays visible while you navigate. Use **Lift weather hold** to re-enable the affected transitions.
 4. In **Admin**, set the operating day start and the number of recorded samples required for turnaround estimates.

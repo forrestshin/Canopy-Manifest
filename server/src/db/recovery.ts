@@ -44,6 +44,18 @@ export function createBackup(path: string, directory: string) {
   return withDatabaseLock(path, () => writeSnapshot(path, directory, 'canopy'), '.backup.lock')
 }
 
+export function settleSidecars(path: string) {
+  const current = new DatabaseSync(path, { timeout: 5000 })
+  try {
+    const checkpoint = current.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+    if (checkpoint?.busy) throw new OperatorError('Stop all programs using the Canopy database and retry.')
+    current.exec('PRAGMA journal_mode=DELETE')
+  } finally { current.close() }
+  if (['-wal', '-shm', '-journal'].some(suffix => existsSync(path + suffix))) {
+    throw new OperatorError('SQLite sidecar files remain. Close every program using the database before retrying.')
+  }
+}
+
 async function writeSnapshot(path: string, directory: string, prefix: string) {
   mkdirSync(directory, { mode: 0o700, recursive: true })
   const staging = mkdtempSync(join(directory, '.backup-'))
@@ -90,12 +102,7 @@ export async function restoreBackup(path: string, source: string) {
       if (existsSync(path)) {
         // Recover a previous crash's WAL before taking the retained snapshot.
         try {
-          const current = new DatabaseSync(path, { timeout: 5000 })
-          try {
-            const checkpoint = current.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-            if (checkpoint?.busy) throw new OperatorError('Stop all programs using the Canopy database and retry.')
-            current.exec('PRAGMA journal_mode=DELETE')
-          } finally { current.close() }
+          settleSidecars(path)
           previous = await writeSnapshot(path, dirname(path), 'canopy-before-restore')
         } catch (error) {
           if (error instanceof OperatorError || ['-wal', '-shm', '-journal'].some(suffix => existsSync(path + suffix))) throw error
