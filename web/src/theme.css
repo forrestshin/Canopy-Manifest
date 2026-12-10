@@ -130,50 +130,61 @@ body {
 }
 .input::placeholder { color: var(--on-surface-variant); opacity: 1; }
 .input:hover:not(:disabled) { border-color: var(--primary); }
-.text-field { min-inline-size: 0; }
+.form-field { display: grid; align-content: start; gap: var(--space-4px); min-inline-size: 0; }
+.field-label {
+  display: block;
+  color: var(--on-surface);
+  font-size: var(--type-label-lg-size);
+  line-height: var(--type-label-lg-leading);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 .text-field-outline {
   display: flex;
   align-items: center;
   gap: var(--space-8px);
-  position: relative;
+  min-inline-size: 0;
   min-block-size: var(--field-height);
   padding-inline: var(--space-12px);
   box-shadow: inset 0 0 0 1px var(--field-border, var(--outline));
   background: var(--surface-container-lowest);
   border-radius: var(--shape-xs);
 }
-.text-field-outline > .input {
+.text-field-outline > :is(.input, textarea) {
+  flex: 1;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--field-height);
+  block-size: var(--field-height);
   border: 0;
   outline: 0;
   box-shadow: none;
-  min-block-size: var(--field-height);
-  padding: var(--space-16px) 0 var(--space-4px);
+  padding: var(--space-4px) 0;
   background: transparent;
+  color: inherit;
+  font: inherit;
 }
-.text-field-outline:has(.input:focus-visible) {
+.text-field-outline > textarea { resize: vertical; padding-block: var(--space-8px); }
+.text-field-outline > input[type="color"] { min-inline-size: var(--control-height); cursor: pointer; }
+.text-field-outline:has(:focus-visible) {
   --field-border: var(--primary);
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.text-field-outline > label {
-  position: absolute;
-  inset-inline-start: var(--space-12px);
-  inset-block-start: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: var(--on-surface-variant);
-  transition: transform var(--duration-short3) var(--ease-standard), inset-block-start var(--duration-short3) var(--ease-standard);
+.form-field[data-error] .text-field-outline, .text-field-outline:has(:user-invalid) { --field-border: var(--error); }
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-4px) var(--space-12px);
+  min-inline-size: 0;
 }
-.text-field-outline:has(> .symbol) > label { inset-inline-start: var(--space-48px); }
-.text-field-outline:has(.input:is(:focus, :not(:placeholder-shown), [type="datetime-local"], [type="number"], [type="date"])) > label {
-  inset-block-start: 0;
-  transform: translateY(-50%);
-  background: var(--surface-container-lowest);
-  padding-inline: var(--space-4px);
-  font-size: var(--type-label-md-size);
+.form-row > :is(.form-field, .form-row-actions) {
+  display: grid;
+  grid-row: auto / span 3;
+  grid-template-rows: subgrid;
 }
-.text-field-outline .input:not(:focus)::placeholder { color: transparent; }
-.text-field[data-error] .text-field-outline, .text-field-outline:has(.input:user-invalid) { --field-border: var(--error); }
+.form-row-actions > .toolbar { grid-row: 2; align-self: center; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8px); min-inline-size: 0; }
 .field-support {
   display: flex;
   gap: var(--space-4px);
@@ -182,13 +193,14 @@ body {
   font-size: var(--type-body-sm-size);
   color: var(--on-surface-variant);
 }
-.text-field[data-error] :is(.field-support, label) { color: var(--error); }
+.form-field[data-error] :is(.field-support, .field-label) { color: var(--error); }
 .field-support .symbol { font-size: var(--type-title-md-size); }
 
 .choice { display: inline-flex; gap: var(--space-8px); align-items: center; min-block-size: var(--control-height); cursor: pointer; }
 .checkbox, input[type="radio"] { inline-size: 1.125rem; block-size: 1.125rem; flex: none; accent-color: var(--primary); }
 .choice { position: relative; }
 .choice > input { position: absolute; opacity: 0; }
+.choice-label { min-inline-size: 0; overflow-wrap: anywhere; }
 .choice-indicator { display: inline-grid; place-items: center; flex: none; inline-size: 1.125rem; block-size: 1.125rem; border: 1px solid var(--outline); border-radius: var(--shape-xs); }
 .choice-radio .choice-indicator { border-radius: 50%; }
 .choice-indicator .symbol { visibility: hidden; font-size: 1rem; }

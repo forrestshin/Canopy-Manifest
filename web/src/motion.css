@@ -112,14 +112,6 @@
 .press-ripple-clip > span { position: absolute; border-radius: 50%; background-color: currentColor; }
 .weather-chip { border-radius: var(--shape-sm); }
 .ui-card:has(:is(.text-link,.button):hover) { box-shadow: var(--elevation-1); transition: box-shadow var(--duration-short2) var(--ease-standard); }
-.app-shell[data-scrolled] .page-heading .button-link[data-variant="extended-fab"]:not(:focus-visible) {
-  clip-path: inset(0 calc(100% - var(--field-height)) 0 0 round var(--shape-lg));
-}
-.page-heading .button-link[data-variant="extended-fab"] { transition: clip-path var(--duration-short3) var(--ease-standard); clip-path: inset(0 0 0 0 round var(--shape-lg)); }
-@media (min-width: 76rem) {
-  :is(.customers-toolbar, .today-toolbar) { position: sticky; inset-block-start: var(--app-bar-height); z-index: 2; pointer-events: none; }
-  :is(.customers-toolbar, .today-toolbar) .button-link { pointer-events: auto; }
-}
 :where(.today-readiness, .today-grid, .admin-layout) > :is(.hub-card,.admin-stack) { animation: canopy-enter var(--duration-short3) var(--ease-standard-decelerate) both; }
 :where(.today-readiness, .today-grid, .admin-layout) > :nth-child(2) { animation-delay: var(--motion-stagger); }
 :where(.today-readiness, .today-grid, .admin-layout) > :nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
@@ -184,8 +176,7 @@
 :root[data-reduced-motion='true'] .resource-progress-track .ui-skeleton::after,
 :root[data-reduced-motion='true'] .ui-progress.circular { animation: none; }
 :root[data-reduced-motion='true'] .resource-progress-track .ui-skeleton { background: var(--surface-container-highest); }
-:root[data-reduced-motion='true'] :is(.rail-indicator .symbol, .text-field-outline > label, .app-shell .fab-label,
-  .page-heading .button-link[data-variant="extended-fab"], .ui-card) { transition: none; }
+:root[data-reduced-motion='true'] :is(.rail-indicator .symbol, .ui-card) { transition: none; }
 :root[data-reduced-motion='true'] :is(.banner,.toast) { transform: none; transition: opacity var(--duration-short2) var(--ease-standard); }
 :root[data-reduced-motion='true'] .motion-meter > span { scale: none; inline-size: calc(var(--meter-fraction) * 100%); }
 :root[data-reduced-motion='true'] .live-marker:is([data-live-highlight='true'],[data-confirmed='true'])::after {

@@ -37,7 +37,8 @@ Make the manifest quick to scan and operate. Use clear type, quiet controls, sol
 
 ### 3.2 App scaffold
 
-- **Top app bar (64 px).** Page title on the left. On the right: connection status, the weather hold chip, and a user menu. It gains a tonal elevation change when the page scrolls.
+- **Top app bar (64 px).** The Canopy wordmark stays on the left. Connection, weather, and the user menu stay on the right. The bar gains tonal elevation when the page scrolls.
+- **Page header.** Show the page title once, in the content header. Reserve space for its actions on the right, and wrap them below the title when needed. Keep booking actions in the header’s normal flow.
 - **Navigation rail on the left (80 px).** Icon above label for Today, Customers, Manifest, Admin, and each later destination. The active destination uses a pill-shaped active indicator with a filled icon. This replaces the current top navigation links.
 - **Content area.** A warm surface background. Content sits on cards and containers, never directly on dividers and borders.
 - Keep the rail visible on every screen. Verify the Manifest board remains usable beside it (see acceptance checks).
@@ -47,7 +48,7 @@ Make the manifest quick to scan and operate. Use clear type, quiet controls, sol
 - **Login:** a centered card on a tonal background, with the wordmark, large title, outlined text fields, and a filled button. Entrance animation only on first load.
 - **Today:** a responsive card grid. Cards: Arrivals, Missing check-in steps, Waiting for a load, Next load and blockers, Weather hold. Each card has a title row with an icon, a clear primary number or status, and a list.
 - **Customers:** a search field and filter chips (date, status, jump type) above a table or list. Row height 48 px (dense) with hover state layer. A extended FAB reads "New booking."
-- **Booking form and customer detail:** group fields into titled sections on cards. Outlined text fields with floating labels, inline validation messages with icon plus text. A sticky action bar holds Save and Cancel. Check-in checklist uses clear check rows with status chips.
+- **Booking form and customer detail:** group fields into titled section cards. Place the same label above each outlined input, select, and textarea. Align control boxes across a form row and put errors or supporting text below them. Keep a checkbox or switch inline before its label. Save and Cancel occupy their own action row.
 - **Manifest:** keep the structure (tray under the top bar, load columns, workload panel on the right).
   - Tray: 96 px tall, horizontally scrolling, with a subtle container background and a label.
   - Load columns: 300 to 340 px wide, 16 px gaps. The column header is a high-container surface with the load number, a state chip, the planned time, a seat meter, and the readiness estimate.
@@ -221,9 +222,9 @@ Spatial springs may overshoot. Effects springs never do. Overshoot is allowed on
 - **Menus and autofill lists:** expand from their anchor (scale Y from 80% with the origin at the anchor, plus fade) over 150 ms.
 - **Snackbars:** slide up and fade in, then dismiss after about 5 seconds, with an optional action. They are announced politely to assistive tech.
 - **Banners (connection lost, weather hold):** animate height and opacity open and closed. The weather hold chip pulses once when activated, not repeatedly.
-- **Text fields:** the label floats with standard easing (150 ms), the outline color and thickness transition, and supporting text fades in.
+- **Form fields:** labels stay above the control. Use the outlined focus state and fade in supporting text.
 - **Switches, checkboxes, radios, segmented buttons, chips:** thumb and indicator movement use the spatial fast spring. The checkmark draws in over 150 ms.
-- **FAB:** the extended FAB collapses to an icon on scroll and expands back at the top.
+- **Extended action:** keep the label visible inside the page header so the action retains its space when the page scrolls.
 - **Progress:** linear indeterminate progress for page-level loading. A small circular indicator on a block while the hub has not acknowledged its change.
 - **Skeletons:** shown only if loading takes longer than 150 ms, with a slow shimmer.
 - **First-load entrance:** cards and list rows fade in and rise 8 px with a 30 ms stagger for at most 8 items (about 240 ms total). Plays once when a screen mounts, never on live data updates.

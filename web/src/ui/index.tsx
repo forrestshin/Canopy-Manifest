@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import type { ComponentProps, ComponentPropsWithoutRef, CSSProperties, PointerEvent, ReactNode } from 'react'
+import { cloneElement, useEffect, useId, useRef, useState } from 'react'
+import type { ComponentProps, ComponentPropsWithoutRef, CSSProperties, PointerEvent, ReactElement, ReactNode } from 'react'
 
 import { feedbackPress, leaveDialog, motionMs, pressShape, toggleMotion, useFeedback, useMeter, useRailMotion } from '../motion.js'
 
@@ -166,37 +166,70 @@ export function EmptyMessage({ children }: { children: ReactNode }) {
   return <p className="muted empty-message">{children}</p>
 }
 
-export function TextField({ label, supporting, error, leading, trailing, id, className = '', onInvalid, onInput, ...props }:
-ComponentProps<'input'> & { label: string; supporting?: string; error?: string; leading?: string; trailing?: ReactNode }) {
-  const fallback = useId()
-  const fieldId = id ?? fallback
-  const [invalid, setInvalid] = useState('')
-  const problem = error ?? invalid
-  const description = problem || supporting
-  return <div className={`text-field ${className}`} data-error={Boolean(problem) || undefined}>
+export function Toolbar({ className = '', ...props }: ComponentProps<'div'>) {
+  return <div className={`toolbar ${className}`} {...props} />
+}
+
+export function PageHeader({ title, actions, back, headingId }: {
+  title: ReactNode; actions?: ReactNode; back?: ReactNode; headingId?: string
+}) {
+  return <header className="page-heading">
+    <div>{back}<h1 id={headingId} tabIndex={headingId ? -1 : undefined}>{title}</h1></div>
+    {actions && <Toolbar className="page-header-actions">{actions}</Toolbar>}
+  </header>
+}
+
+export function FormRow({ children }: { children: ReactNode }) {
+  return <div className="form-row">{children}</div>
+}
+
+export function FormRowActions({ children }: { children: ReactNode }) {
+  return <div className="form-row-actions"><Toolbar>{children}</Toolbar></div>
+}
+
+type FieldDetails = { label: ReactNode; supporting?: string; error?: string; leading?: string; trailing?: ReactNode }
+type LabeledControl = Pick<ComponentProps<'input'>, 'id' | 'aria-describedby' | 'aria-invalid'>
+
+export function FormField({ label, supporting, error, leading, trailing, children, className = '' }:
+FieldDetails & { children: ReactElement<LabeledControl>; className?: string }) {
+  const fallbackId = useId()
+  const id = children.props.id ?? fallbackId
+  const description = error || supporting
+  return <div className={`form-field ${className}`} data-error={Boolean(error) || undefined}>
+    <label htmlFor={id} className="field-label">{label}</label>
     <div className="text-field-outline">
       {leading && <Icon name={leading} />}
-      <Input {...props} id={fieldId} aria-invalid={problem ? true : props['aria-invalid']} onInvalid={event => {
-        if (event.currentTarget.validationMessage) setInvalid(event.currentTarget.validationMessage)
-        onInvalid?.(event)
-      }} onInput={event => {
-        if (invalid) setInvalid(event.currentTarget.validationMessage)
-        onInput?.(event)
-      }}
-        aria-describedby={[props['aria-describedby'], description ? `${fieldId}-support` : ''].filter(Boolean).join(' ') || undefined}
-        placeholder={props.placeholder ?? ' '} />
-      <label htmlFor={fieldId}>{label}</label>
+      {cloneElement(children, { id, 'aria-invalid': error ? true : children.props['aria-invalid'],
+        'aria-describedby': [children.props['aria-describedby'], description ? `${id}-support` : ''].filter(Boolean).join(' ') || undefined })}
       {trailing && <span className="field-trailing">{trailing}</span>}
     </div>
-    {description && <p id={`${fieldId}-support`} className="field-support">
-      {problem && <Icon name="warning" />}{description}
+    {description && <p id={`${id}-support`} className="field-support">
+      {error && <Icon name="warning" />}{description}
     </p>}
   </div>
+}
+
+export function TextField({ label, supporting, error, leading, trailing, className, onInvalid, onInput, ...props }:
+ComponentProps<'input'> & FieldDetails) {
+  const [invalid, setInvalid] = useState('')
+  return <FormField label={label} supporting={supporting} error={error ?? invalid} leading={leading} trailing={trailing} className={className}>
+    <Input {...props} onInvalid={event => {
+      if (event.currentTarget.validationMessage) setInvalid(event.currentTarget.validationMessage)
+      onInvalid?.(event)
+    }} onInput={event => {
+      if (invalid) setInvalid(event.currentTarget.validationMessage)
+      onInput?.(event)
+    }} />
+  </FormField>
 }
 
 export function Card({ as: Element = 'section', variant = 'filled', className = '', ...props }:
 ComponentPropsWithoutRef<'section'> & { as?: 'section' | 'article' | 'div'; variant?: 'filled' | 'elevated' | 'outlined' }) {
   return <Element className={`ui-card hub-card ${className}`} data-variant={variant} {...props} />
+}
+
+export function SectionCard({ className = '', ...props }: ComponentProps<typeof Card>) {
+  return <Card variant="outlined" className={`section-card ${className}`} {...props} />
 }
 
 export function Chip({ kind, pressed, icon, children, ...props }:
@@ -227,7 +260,8 @@ Omit<ComponentProps<'input'>, 'type'> & { kind: 'switch' | 'checkbox' | 'radio';
     <Input {...props} type={kind === 'radio' ? 'radio' : 'checkbox'} role={kind === 'switch' ? 'switch' : undefined}
       onChange={event => { toggleMotion(event.currentTarget); onChange?.(event) }} />
     {kind === 'switch' ? <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
-      : <span className="choice-indicator" aria-hidden="true"><Icon name="check" /></span>}{label}
+      : <span className="choice-indicator" aria-hidden="true"><Icon name="check" /></span>}
+    <span className="choice-label">{label}</span>
   </label>
 }
 

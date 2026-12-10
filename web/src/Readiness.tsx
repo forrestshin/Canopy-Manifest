@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { useFeedback, useResolutions } from './motion.js'
 import type { FormEvent } from 'react'
-import { Badge, Button, Card, EmptyMessage, Icon, Input, Notice, Select } from './ui/index.js'
+import { FormField, Badge, Button, EmptyMessage, Icon, Input, Notice, SectionCard, Select } from './ui/index.js'
 import { denverLocal } from '../../shared/src/denver-time.js'
 import { aircraftStatusLabels, aircraftStatuses } from '../../shared/src/readiness.js'
 import type { AircraftStatus, ReadinessEntry, ReadinessEstimate, ReadinessKind, ReadinessView } from '../../shared/src/readiness.js'
@@ -46,9 +46,9 @@ function EstimateEditor({ entry, kind, id, action, disabled = false }: {
       void action.write(`${endpoint(kind, id)}/estimate`, 'PATCH', { ...token(entry), estimatedLocal: picked || null }, 'Estimated time updated.')
     }}>
       <fieldset className="readiness-controls" disabled={action.disabled || disabled}>
-        <label className="manifest-field">Estimated ready time (Denver)
+        <FormField label="Estimated ready time (Denver)">
           <Input type="datetime-local" name="estimate" defaultValue={entry?.estimatedAt ? denverLocal(entry.estimatedAt) : ''} required />
-        </label>
+        </FormField>
         <Button type="submit" className="secondary">Save estimate</Button>
         {entry?.estimatedAt && <Button type="button" className="secondary" onClick={() =>
           void action.write(`${endpoint(kind, id)}/estimate`, 'PATCH', { ...token(entry), estimatedLocal: null }, 'Estimate cleared.')}>Clear estimate</Button>}
@@ -78,10 +78,10 @@ function AircraftControls({ plane, action }: { plane: ReadinessView['aircraft'][
       <Recorded entry={readiness} />
       <form key={versionKey(readiness)} onSubmit={changeStatus}>
         <fieldset className="readiness-controls" disabled={action.disabled}>
-          <label className="manifest-field">Aircraft status
+          <FormField label="Aircraft status">
             <Select name="status" defaultValue={status}>{aircraftStatuses.map(value =>
               <option value={value} key={value}>{aircraftStatusLabels[value]}</option>)}</Select>
-          </label>
+          </FormField>
           <Button type="submit" className="secondary">Record aircraft status</Button>
         </fieldset>
       </form>
@@ -138,7 +138,7 @@ export function ReadinessPanel({ data, live, error, retry, mutation }: {
   const next = data?.loads.find(load => load.id === data.nextLoadId)
   const blockers = useRef<HTMLUListElement>(null)
   useResolutions(blockers, next?.id, next?.blockers)
-  return <section className="readiness-panel hub-card editor-panel" aria-labelledby="next-load-title">
+  return <SectionCard className="readiness-panel" aria-labelledby="next-load-title">
     <div className="readiness-title">
       <h2 id="next-load-title"><Icon name="schedule" /> Next load{next ? ` · Load ${next.sequence}` : ''}</h2>
       {next && <Estimate estimate={next.estimate} compact />}
@@ -186,7 +186,7 @@ export function ReadinessPanel({ data, live, error, retry, mutation }: {
         {data.returningInstructors.map(person => <InstructorReadiness key={person.id} person={person} action={mutation} />)}
       </details>}
     </>}
-  </section>
+  </SectionCard>
 }
 
 export function TodayReadiness({ live, now, activeHold }: { live: LiveData; now: string; activeHold: boolean }) {
@@ -194,7 +194,7 @@ export function TodayReadiness({ live, now, activeHold }: { live: LiveData; now:
   const mutation = useOperationalMutation(live)
   return <div className="today-readiness">
     <ReadinessPanel {...readiness} live={live} mutation={mutation} />
-    <Card variant="outlined" className="editor-panel" aria-labelledby="today-upcoming">
+    <SectionCard aria-labelledby="today-upcoming">
       <div className="readiness-title">
         <h2 id="today-upcoming">Upcoming loads</h2>
       </div>
@@ -203,12 +203,12 @@ export function TodayReadiness({ live, now, activeHold }: { live: LiveData; now:
         {load.plannedAt ? <time dateTime={load.plannedAt}>{stamp.format(new Date(load.plannedAt))}</time> : <span> · No time set</span>}
         <Estimate estimate={load.estimate} compact />
       </li>)}</ul> : <EmptyMessage>{readiness.data ? 'No upcoming loads.' : 'Waiting for load data from the hub.'}</EmptyMessage>}
-    </Card>
-    <Card variant="outlined" className="editor-panel today-weather">
+    </SectionCard>
+    <SectionCard className="today-weather">
       <h2><Icon name="wb_sunny" /> Weather hold</h2>
         <Badge icon={activeHold ? 'pause' : 'wb_sunny'} tone={activeHold ? 'warning' : 'neutral'}>
           {activeHold ? 'Weather operations on hold' : 'Weather operations clear'}
         </Badge>
-    </Card>
+    </SectionCard>
   </div>
 }

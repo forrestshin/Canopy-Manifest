@@ -1,7 +1,7 @@
 import { MediaBadge } from './Media.js'
 import { blockIcons } from './block-design.js'
 import { useLayoutEffect, useRef } from 'react'
-import { Button, ButtonLink, Card, EmptyMessage, Icon, Notice, Progress, Skeleton } from './ui/index.js'
+import { Button, ButtonLink, PageHeader, Card, EmptyMessage, Icon, Notice, Progress, Skeleton } from './ui/index.js'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { Customer, TodayView, TrayPerson } from '../../shared/src/customers.js'
 import { arrivalTimeFormat, CustomerState } from './customer-display.js'
@@ -101,10 +101,8 @@ export function Today({ live, now, activeHold }: { live: LiveData; now: string; 
   const customers = data?.customers ?? []
   return (
     <>
-      <div className="page-heading today-toolbar">
-        <h1>Today</h1>
-        {live.connected && <ButtonLink icon="add" variant="extended-fab" href="#customers/new">New booking</ButtonLink>}
-      </div>
+      <PageHeader title="Today" actions={live.connected &&
+        <ButtonLink icon="add" variant="extended-fab" href="#customers/new">New booking</ButtonLink>} />
       <TodayReadiness live={live} now={now} activeHold={activeHold} />
       {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
       {data && <div className="today-grid">

@@ -1,6 +1,6 @@
 import { MediaBadge, MediaKey } from './Media.js'
-import { AnimatedNotice, Button, ButtonLink, Card, Chip, Choice, Dialog, EmptyMessage, Input, Notice, Select, TextField } from './ui/index.js'
-import { useId, useState } from 'react'
+import { AnimatedNotice, Button, ButtonLink, Card, Chip, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Notice, PageHeader, SectionCard, Select, TextField, Toolbar } from './ui/index.js'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { bookingTypes, jumpLabels, jumpTypes, paymentStatuses, weightBounds } from '../../shared/src/customers.js'
 import type {
@@ -40,19 +40,22 @@ export function Customers({ live }: { live: LiveData }) {
   const showFilter = (field: typeof openFilter) => setOpenFilter(current => current === field ? null : field)
   return (
     <>
-      <div className="page-heading customers-toolbar">
-        <h1>Customers</h1><MediaKey />
+      <PageHeader title="Customers" actions={<><MediaKey />
         {live.connected && <ButtonLink icon="add" variant="extended-fab" href="#customers/new">New booking</ButtonLink>}
-      </div>
+      </>} />
       <Card variant="outlined" className="panel">
         <form className="search-form" onSubmit={search} onReset={() => {
           setFilter(''); setDate(''); setStatusFilter(''); setJumpFilter('')
         }} aria-label="Find customers" autoComplete="off">
-          <TextField label="Search by name" leading="search" type="search" name="name" maxLength={120} />
-          <Button type="submit" icon="search" disabled={!live.connected}>Search</Button>
-          <Button type="reset" variant="text" disabled={!live.connected}>Clear</Button>
+          <FormRow>
+            <TextField label="Search by name" leading="search" type="search" name="name" maxLength={120} />
+            <FormRowActions>
+              <Button type="submit" icon="search" disabled={!live.connected}>Search</Button>
+              <Button type="reset" variant="text" disabled={!live.connected}>Clear</Button>
+            </FormRowActions>
+          </FormRow>
         </form>
-        <div className="filter-fields" aria-label="Customer filters">
+        <Toolbar className="filter-fields" aria-label="Customer filters">
           <Chip kind="filter" icon="schedule" pressed={Boolean(date)} aria-expanded={openFilter === 'date'} onClick={() => showFilter('date')}>
             {date ? `Date · ${date}` : 'Date'}
           </Chip>
@@ -62,7 +65,7 @@ export function Customers({ live }: { live: LiveData }) {
           <Chip kind="filter" pressed={Boolean(jumpFilter)} aria-expanded={openFilter === 'jump'} onClick={() => showFilter('jump')}>
             {jumpFilter ? jumpLabels[jumpFilter as keyof typeof jumpLabels] : 'Jump type'}
           </Chip>
-          {openFilter === 'date' && <label>Scheduled date<Input type="date" name="date" value={date}
+          {openFilter === 'date' && <TextField label="Scheduled date" type="date" name="date" value={date}
             onChange={event => {
               const next = event.target.value
               setDate(next)
@@ -70,14 +73,14 @@ export function Customers({ live }: { live: LiveData }) {
               if (next) params.set('date', next)
               else params.delete('date')
               setFilter(params.size ? `?${params}` : '')
-            }} /></label>}
-          {openFilter === 'status' && <label>Arrival status<Select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+            }} />}
+          {openFilter === 'status' && <FormField label="Arrival status"><Select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
             <option value="">All statuses</option>{Object.entries(arrivalLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </Select></label>}
-          {openFilter === 'jump' && <label>Jump type<Select value={jumpFilter} onChange={event => setJumpFilter(event.target.value)}>
+          </Select></FormField>}
+          {openFilter === 'jump' && <FormField label="Jump type"><Select value={jumpFilter} onChange={event => setJumpFilter(event.target.value)}>
             <option value="">All jump types</option>{jumpTypes.map(value => <option key={value} value={value}>{jumpLabels[value]}</option>)}
-          </Select></label>}
-        </div>
+          </Select></FormField>}
+        </Toolbar>
         {(error || !data) && <div className="panel-message"><ResourceMessage error={error} retry={retry} connected={live.connected} /></div>}
         {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate />
           : <div className="panel-message"><EmptyMessage>No customers match this search.</EmptyMessage></div>)}
@@ -121,10 +124,9 @@ function useSave(live: LiveData) {
 }
 
 function PaymentField({ value }: { value: PaymentStatus }) {
-  const label = useId()
-  return <label><span id={label}>Paid status</span><Select name="paymentStatus" defaultValue={value} aria-labelledby={label}>
+  return <FormField label="Paid status"><Select name="paymentStatus" defaultValue={value}>
     {paymentStatuses.map(status => <option key={status} value={status}>{paymentLabels[status]}</option>)}
-  </Select></label>
+  </Select></FormField>
 }
 
 function BookingForm({
@@ -154,22 +156,22 @@ function BookingForm({
     {action.error && <Notice role="alert" tone="error" icon="error">{action.error}</Notice>}
     <fieldset className="form-grid" disabled={!live.connected || action.busy || action.conflict}>
       <section className="booking-group"><h3>Customer and booking</h3>
-      {!customer && <label><span id="booking-type-label">Booking type</span><Select name="bookingType" defaultValue="reservation" aria-labelledby="booking-type-label">
+      {!customer && <FormField label="Booking type"><Select name="bookingType" defaultValue="reservation">
         {bookingTypes.map(type => <option key={type} value={type}>{bookingLabels[type]}</option>)}
-      </Select></label>}
+      </Select></FormField>}
       <TextField label="Name" name="name" required maxLength={120} defaultValue={customer?.name} />
       <TextField label="Phone" name="phone" type="tel" required maxLength={32} defaultValue={customer?.phone} />
       </section>
       <section className="booking-group"><h3>Jump and arrival</h3>
-      <label><span id="jump-type-label">Jump type</span><Select name="jumpType" defaultValue={customer?.jumpType ?? 'tandem'} aria-labelledby="jump-type-label">
+      <FormField label="Jump type"><Select name="jumpType" defaultValue={customer?.jumpType ?? 'tandem'}>
         {jumpTypes.map(jump => <option key={jump} value={jump}>{jumpLabels[jump]}</option>)}
-      </Select></label>
+      </Select></FormField>
       <TextField label="Scheduled arrival (Denver time)" name="scheduledLocal" type="datetime-local" required
         defaultValue={customer ? denverLocal(customer.scheduledAt) : defaultTime} />
-      <label><span id="package-label">Package</span><Select name="packageId" required defaultValue={customer?.packageId ?? ''} aria-labelledby="package-label">
+      <FormField label="Package"><Select name="packageId" required defaultValue={customer?.packageId ?? ''}>
         <option value="" disabled>Choose a package</option>
         {packages.map(item => <option key={item.id} value={item.id}>{item.name} · {price(item.priceCents)}</option>)}
-      </Select></label>
+      </Select></FormField>
       <PaymentField value={customer?.paymentStatus ?? 'owes'} />
       </section>
     </fieldset>
@@ -186,13 +188,13 @@ function BookingForm({
 export function NewBooking({ live, now }: { live: LiveData; now: string }) {
   const { data, error, retry } = useResource<{ packages: Package[] }>('/api/packages', live)
   return <>
-    <div className="page-heading"><div><a className="text-link" href="#customers">Customers</a><h1>New booking</h1></div></div>
-    <Card variant="outlined" className="editor-panel">
+    <PageHeader title="New booking" back={<a className="text-link" href="#customers">Customers</a>} />
+    <SectionCard>
       {error && data && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
       {data ? <BookingForm live={live} packages={data.packages} defaultTime={denverLocal(now)}
         onDone={customer => { window.location.hash = `customers/${customer.id}` }} />
         : <ResourceMessage error={error} retry={retry} connected={live.connected} />}
-    </Card>
+    </SectionCard>
   </>
 }
 
@@ -210,13 +212,17 @@ function CheckInForm({ customer, live, onDone }: { customer: Customer; live: Liv
   }
   return <form className="editor-form" onSubmit={submit} aria-label="Check-in checklist">
     {action.error && <Notice role="alert" tone="error" icon="error">{action.error}</Notice>}
-    <fieldset className="form-grid" disabled={!live.connected || action.busy || action.conflict}>
-      <div className="check-row"><Choice kind="checkbox" label="Arrived" name="arrived" defaultChecked={customer.arrivalStatus === 'arrived'} /></div>
-      <div className="check-row"><Choice kind="checkbox" label="Waiver signed" name="waiver" defaultChecked={customer.waiverSigned} /></div>
-      <TextField label="Measured weight (lb)" type="number" name="weight" min={weightBounds.min} max={weightBounds.max} step={1}
-        defaultValue={customer.weightLb ?? ''} supporting={customer.weighedAt
-          ? `Recorded ${appointmentFormat.format(new Date(customer.weighedAt))}` : 'No measurement recorded'} />
-      <PaymentField value={customer.paymentStatus} />
+    <fieldset className="check-in-fields" disabled={!live.connected || action.busy || action.conflict}>
+      <Toolbar>
+        <Choice kind="checkbox" label="Arrived" name="arrived" defaultChecked={customer.arrivalStatus === 'arrived'} />
+        <Choice kind="checkbox" label="Waiver signed" name="waiver" defaultChecked={customer.waiverSigned} />
+      </Toolbar>
+      <FormRow>
+        <TextField label="Measured weight (lb)" type="number" name="weight" min={weightBounds.min} max={weightBounds.max} step={1}
+          defaultValue={customer.weightLb ?? ''} supporting={customer.weighedAt
+            ? `Recorded ${appointmentFormat.format(new Date(customer.weighedAt))}` : 'No measurement recorded'} />
+        <PaymentField value={customer.paymentStatus} />
+      </FormRow>
       <div className="form-actions"><Button type="submit">{action.busy ? 'Saving…' : 'Save check-in'}</Button></div>
     </fieldset>
   </form>
@@ -238,7 +244,7 @@ function AuditItems({ before, after }: { before: ScheduleSummary | null; after: 
 }
 
 function History({ history }: { history: CustomerDetail['history'] }) {
-  return <section className="hub-card editor-panel" aria-labelledby="history-title">
+  return <SectionCard aria-labelledby="history-title">
     <h2 id="history-title">Booking history</h2>
     {!history.length && <EmptyMessage>No recorded changes yet.</EmptyMessage>}
     <ol className="history-list">
@@ -248,7 +254,7 @@ function History({ history }: { history: CustomerDetail['history'] }) {
         <AuditItems before={event.before} after={event.after} />
       </li>)}
     </ol>
-  </section>
+  </SectionCard>
 }
 
 function CancelBooking({ customer, live, onDone, onClose }: {
@@ -297,19 +303,17 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
   }
 
   return <>
-    <div className="page-heading">
-      <div><a className="text-link" href="#customers">Customers</a><h1>{customer.name}</h1></div>
-      {customer.arrivalStatus !== 'canceled' && <div className="form-actions">
+    <PageHeader title={customer.name} back={<a className="text-link" href="#customers">Customers</a>}
+      actions={customer.arrivalStatus !== 'canceled' && <>
         <Button className="secondary" type="button" disabled={!live.connected || mode !== 'check-in'} onClick={() => openEditor('booking')}>Edit booking</Button>
         <Button className="secondary" type="button" disabled={!live.connected || mode !== 'check-in' || customer.hasActiveAssignment}
           onClick={() => openEditor('cancel')}>Cancel booking</Button>
-      </div>}
-    </div>
+      </>} />
     <AnimatedNotice show={Boolean(message)} tone="success" icon="check_circle" role="status">{message}</AnimatedNotice>
     {error && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     <div className="detail-grid">
       <div className="detail-column">
-        <Card className="editor-panel" variant="outlined">
+        <SectionCard>
           <h2>Booking details</h2>
           <MediaBadge media={customer.media} /> <CustomerState customer={customer} />
           <dl className="booking-details">
@@ -328,15 +332,15 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
           </dl>
           {mode === 'cancel' && draftStart && customer.arrivalStatus !== 'canceled' && <CancelBooking customer={draftStart} live={live} onDone={value => done(value, 'Booking canceled.')}
             onClose={() => setMode('check-in')} />}
-        </Card>
-        {mode === 'booking' && draftStart && customer.arrivalStatus !== 'canceled' && <section className="hub-card editor-panel panel-enter">
+        </SectionCard>
+        {mode === 'booking' && draftStart && customer.arrivalStatus !== 'canceled' && <SectionCard className="panel-enter">
           <h2>Edit or reschedule booking</h2>
           {packages.data ? <BookingForm live={live} packages={packages.data.packages} customer={draftStart} defaultTime=""
             onDone={value => done(value, value.scheduledAt === draftStart.scheduledAt ? 'Booking saved.' : 'Booking rescheduled.')}
             onClose={() => setMode('check-in')} />
             : <ResourceMessage error={packages.error} retry={packages.retry} connected={live.connected} />}
-        </section>}
-        {mode === 'check-in' && customer.arrivalStatus !== 'canceled' && <section className="hub-card editor-panel">
+        </SectionCard>}
+        {mode === 'check-in' && customer.arrivalStatus !== 'canceled' && <SectionCard>
           <h2>Check-in checklist</h2>
           <div onChange={() => { if (!checkInStart) setCheckInStart(current) }}>
             <CheckInForm key={checkInStart ? checkInKey + ':' + checkInStart.version : checkInKey + ':' + customer.version}
@@ -345,7 +349,7 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
           {checkInStart && customer.version !== checkInStart.version && <Notice icon="info">
             This booking changed on the hub. <Button type="button" className="secondary" onClick={() => { setCheckInStart(null); setCheckInKey(key => key + 1) }}>Load latest checklist</Button>
           </Notice>}
-        </section>}
+        </SectionCard>}
       </div>
       <History history={data?.history ?? []} />
     </div>

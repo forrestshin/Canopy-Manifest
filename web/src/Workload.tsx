@@ -1,4 +1,4 @@
-import { Badge, EmptyMessage, Icon, Meter, RollingValue, Select } from './ui/index.js'
+import { FormField, Badge, EmptyMessage, Icon, Meter, RollingValue, Select } from './ui/index.js'
 import type { Availability, Restriction, Workload as Instructor, WorkloadView } from '../../shared/src/workload.js'
 import { availabilityValues } from '../../shared/src/workload.js'
 import { useResource } from './data.js'
@@ -82,12 +82,12 @@ export function WorkloadPanel({ live, action, now }: {
               ? person.recentWeights.map(weight => `${weight} lb`).join(', ') : 'None recorded'}</p>
             <p><strong>Operational restrictions</strong></p>
             {person.restrictions.length ? <ul>{person.restrictions.map(rule => <li key={rule.id}>{restrictionText(rule)}</li>)}</ul> : <p>None active</p>}
-            <label className="manifest-field">Set availability
+            <FormField label="Set availability">
               <Select value={person.availability} disabled={!action.enabled} onChange={event => {
                 void action.write(`/api/admin/staff/${person.id}/availability`, { availability: event.target.value, version: person.version },
                   { method: 'PATCH', success: 'Availability updated.' })
               }}>{availabilityValues.map(value => <option key={value} value={value}>{availabilityLabels[value]}</option>)}</Select>
-            </label>
+            </FormField>
           </div>
         </section>
       </li>)}

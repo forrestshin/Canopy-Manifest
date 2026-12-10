@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import {
-  AutofillList, Badge, Button, Card, Chip, Choice, DataTable, Dialog, Icon, ListItem, Menu, Notice,
+  AutofillList, Badge, Button, Card, Chip, Choice, DataTable, Dialog, FormField, Icon, ListItem, Menu, Notice,
   Progress, RailLink, Segmented, Select, SideSheet, Skeleton, Snackbar, TabLink, TableRow, TextField, Tooltip, TopAppBar,
 } from './ui/index.js'
 import { blockIcons } from './block-design.js'
@@ -61,8 +61,8 @@ export default function DesignGallery() {
         <TextField label="With value" defaultValue="Canopy" trailing={<Icon name="check" />} />
         <TextField label="Error" error="Enter an operating value." defaultValue="Example" />
         <TextField label="Disabled" defaultValue="Unavailable" disabled />
-        <label>Aircraft<Select defaultValue="aircraft"><option value="aircraft">Aircraft</option></Select></label>
-        <label>Disabled select<Select disabled><option>Aircraft</option></Select></label>
+        <FormField label="Aircraft"><Select defaultValue="aircraft"><option value="aircraft">Aircraft</option></Select></FormField>
+        <FormField label="Disabled select"><Select disabled><option>Aircraft</option></Select></FormField>
       </div>
       <div className="gallery-row">
         <Menu label="Menu"><Button variant="text" onClick={() => setChoice('Menu choice')}>Choose</Button></Menu>

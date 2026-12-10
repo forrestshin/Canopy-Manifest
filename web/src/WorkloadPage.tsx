@@ -6,7 +6,7 @@ import { ResourceMessage } from './Operations.js'
 import { InstructorStats, InstructorStatus, restrictionText, useWorkload } from './Workload.js'
 import type { LiveData } from './data.js'
 import { useChartBar, useChartSlice } from './motion.js'
-import { Badge, Button, Card, DataTable, EmptyMessage, RollingValue, Segmented } from './ui/index.js'
+import { Badge, Button, Card, DataTable, EmptyMessage, PageHeader, RollingValue, Segmented } from './ui/index.js'
 
 const numbers = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
 const percentages = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
@@ -192,7 +192,7 @@ const waitingTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver
 export function WorkloadPage({ live, now }: { live: LiveData; now: string }) {
   const { data, error, retry } = useWorkload(live, now)
   return <div className="workload-page">
-    <div className="page-heading"><h1 id="workload-page-title" tabIndex={-1}>Workload</h1></div>
+    <PageHeader title="Workload" headingId="workload-page-title" />
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     {data && <>
       <WorkloadOverview data={data} />

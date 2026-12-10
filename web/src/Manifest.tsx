@@ -1,7 +1,7 @@
 import { TurnaroundChecklist } from './Turnaround.js'
 import { MediaBadge, MediaKey } from './Media.js'
 import { blockIcons } from './block-design.js'
-import { AnimatedNotice, AutofillList, Badge, Button, Choice, Dialog, EmptyMessage, Icon, Input, Menu, Notice, Meter, Progress, RollingValue, Select } from './ui/index.js'
+import { AnimatedNotice, AutofillList, Badge, Button, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Icon, Input, Menu, Notice, PageHeader, Meter, Progress, RollingValue, SectionCard, Select } from './ui/index.js'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
@@ -73,9 +73,9 @@ function CandidateSearch({ load, slot, action, live, close }: {
   const people = (data?.people ?? []).filter(person => person.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return (
     <div className="candidate-panel panel-enter" aria-label={`Choose ${blockLabels[slot.type]}`}>
-      <label className="manifest-field">Find {blockLabels[slot.type].toLowerCase()}
+      <FormField label={`Find ${blockLabels[slot.type].toLowerCase()}`}>
         <Input type="search" autoFocus value={query} onChange={event => setQuery(event.target.value)} />
-      </label>
+      </FormField>
       {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
       {data && (people.length ? <AutofillList
         choices={people.map(person => ({ id: person.id, label: person.name + (person.weightLb !== null ? ` · ${person.weightLb} lb` : '') }))}
@@ -229,9 +229,9 @@ function LoadControls({ load, editableNeighbors, action, planVersion, setPlanVer
       {!planning && <p className="muted">Assignments, planned time, and order are locked in {stateLabels[load.state].toLowerCase()}.</p>}
       {planning && planVersion !== null && <form onSubmit={plan} className="manifest-form">
         <fieldset disabled={!action.enabled}>
-          <label className="manifest-field">Planned time (Denver)
+          <FormField label="Planned time (Denver)">
             <Input type="datetime-local" name="planned" defaultValue={load.plannedAt ? denverLocal(load.plannedAt) : ''} />
-          </label>
+          </FormField>
           <Button type="submit">Save planned time</Button>
         </fieldset>
       </form>}
@@ -288,9 +288,9 @@ function LoadStateMenu({ load, loads, action, activeHold, hasFlags }: {
           : { ...(needsFollowing ? { following, followingVersions: decision.later.map(item => ({ id: item.id, version: item.version })) } : {}),
             ...(completed ? { completions } : {}) })
       }}>
-        {decision.state === 'delayed' ? <label className="manifest-field">Delay reason
+        {decision.state === 'delayed' ? <FormField label="Delay reason">
           <Input name="reason" maxLength={250} required />
-        </label> : <>
+        </FormField> : <>
           <p>Move this load to {stateLabels[decision.state]}.</p>
           {needsFollowing && <fieldset><legend>Following loads</legend>
             <p>{decision.later.map(item => `Load ${item.sequence}`).join(', ')}</p>
@@ -406,28 +406,32 @@ function Setup({ data, action }: { data: ManifestView; action: ManifestInteracti
   }
   return (
     <div className="manifest-setup">
-      <form onSubmit={create} className="hub-card editor-panel manifest-form" aria-label="Create load">
-        <fieldset disabled={!action.enabled || !data.aircraft.length}>
-          <label className="manifest-field">Aircraft
-            <Select name="aircraft" required>{data.aircraft.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
-          </label>
-          <label className="manifest-field">Planned time (Denver)
-            <Input type="datetime-local" name="planned" />
-          </label>
-          <Button icon="add" type="submit">Create load</Button>
-        </fieldset>
-        {!data.aircraft.length && <p className="muted">Seed the aircraft before creating a load.</p>}
-      </form>
-      {data.duration && <form key={data.duration.version} onSubmit={changeDuration} className="hub-card editor-panel manifest-form"
-        aria-label="Instructor overlap window">
-        <fieldset disabled={!action.enabled}>
-          <label className="manifest-field">Instructor overlap window (min)
-            <Input type="number" name="duration" min={durationBounds.min} max={durationBounds.max}
-              defaultValue={data.duration.minutes} step={1} required />
-          </label>
-          <Button className="secondary" type="submit">Save window</Button>
-        </fieldset>
-      </form>}
+      <SectionCard>
+        <form onSubmit={create} className="manifest-form" aria-label="Create load">
+          <fieldset className="form-setup-fields" disabled={!action.enabled || !data.aircraft.length}>
+            <FormRow>
+              <FormField label="Aircraft"><Select name="aircraft" required>
+                {data.aircraft.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </Select></FormField>
+              <FormField label="Planned time (Denver)"><Input type="datetime-local" name="planned" /></FormField>
+              <FormRowActions><Button icon="add" type="submit">Create load</Button></FormRowActions>
+            </FormRow>
+          </fieldset>
+          {!data.aircraft.length && <p className="muted">Seed the aircraft before creating a load.</p>}
+        </form>
+      </SectionCard>
+      {data.duration && <SectionCard key={data.duration.version}>
+        <form onSubmit={changeDuration} className="manifest-form" aria-label="Instructor overlap window">
+          <fieldset className="form-setup-fields" disabled={!action.enabled}>
+            <FormRow>
+              <FormField label="Instructor overlap window (min)"><Input type="number" name="duration"
+                min={durationBounds.min} max={durationBounds.max} defaultValue={data.duration.minutes} step={1} required />
+              </FormField>
+              <FormRowActions><Button className="secondary" type="submit">Save window</Button></FormRowActions>
+            </FormRow>
+          </fieldset>
+        </form>
+      </SectionCard>}
     </div>
   )
 }
@@ -457,7 +461,7 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
   ])), [data])
   const { highlights, announcement } = useLiveHighlights(snapshot, action.settled?.id)
   return <div className="manifest-layout"><div className="manifest-board">
-    <div className="page-heading"><h1>Manifest</h1><TurnaroundChecklist live={live} readiness={readiness.data} /><MediaKey /></div>
+    <PageHeader title="Manifest" actions={<><TurnaroundChecklist live={live} readiness={readiness.data} /><MediaKey /></>} />
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     {data && <>
       <Setup data={data} action={action} />

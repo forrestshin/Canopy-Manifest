@@ -1,11 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { defaultThemeSeed, normalizeThemeSeed, themePalette, themePresets } from '../../shared/src/theme-palette.js'
 import type { AppearanceSettings } from '../../shared/src/theme-palette.js'
 import type { LiveData } from './data.js'
 import { changeScene } from './motion.js'
 import { useOperationalMutation } from './operational-mutation.js'
-import { Badge, Button, Card, Choice, Input, Notice, TextField } from './ui/index.js'
+import { Badge, Button, Choice, FormField, FormRow, Input, Notice, SectionCard, TextField } from './ui/index.js'
 
 export function useHubTheme(appearance?: AppearanceSettings) {
   const applied = useRef(document.getElementById('canopy-initial-theme')?.dataset.seed ?? defaultThemeSeed)
@@ -24,7 +24,6 @@ export function useHubTheme(appearance?: AppearanceSettings) {
 
 export function Appearance({ current, live }: { current: AppearanceSettings; live: LiveData }) {
   const action = useOperationalMutation(live)
-  const picker = useId()
   const [draft, setDraft] = useState<AppearanceSettings | null>(null)
   const input = draft?.seed ?? current.seed
   const seed = normalizeThemeSeed(input)
@@ -47,7 +46,7 @@ export function Appearance({ current, live }: { current: AppearanceSettings; liv
   const previewStyle = palette && Object.fromEntries(Object.entries(palette)
     .map(([role, color]) => [`--${role}`, color])) as CSSProperties | null
 
-  return <Card variant="outlined" className="editor-panel appearance-settings" aria-labelledby="appearance-title">
+  return <SectionCard className="appearance-settings" aria-labelledby="appearance-title">
     <h2 id="appearance-title">Appearance</h2>
     <p className="muted">Preview a light theme before saving it for every browser on the hub.</p>
     {action.message && <Notice tone="success" icon="check" role="status">{action.message}</Notice>}
@@ -64,12 +63,12 @@ export function Appearance({ current, live }: { current: AppearanceSettings; liv
             <span className="appearance-swatch" style={{ backgroundColor: preset.seed }} aria-hidden="true" />{preset.name}
           </>} />)}</div>
       </fieldset>
-      <div className="appearance-custom">
-        <label htmlFor={picker}>Custom color <Input id={picker} type="color" value={seed ?? current.seed}
-          disabled={action.disabled} onChange={event => preview(event.currentTarget.value)} /></label>
+      <FormRow>
+        <FormField label="Custom color"><Input type="color" value={seed ?? current.seed}
+          disabled={action.disabled} onChange={event => preview(event.currentTarget.value)} /></FormField>
         <TextField label="Hex color" value={input} autoComplete="off" spellCheck={false} maxLength={24} disabled={action.disabled}
           error={problem} onChange={event => preview(event.currentTarget.value)} />
-      </div>
+      </FormRow>
       <section className="appearance-preview" aria-label="Theme preview" style={previewStyle ?? undefined}>
         <h3>Theme preview</h3>
         <div className="appearance-samples">
@@ -89,5 +88,5 @@ export function Appearance({ current, live }: { current: AppearanceSettings; liv
           onClick={() => void save(defaultThemeSeed, current.version)}>Reset to default</Button>
       </div>
     </form>
-  </Card>
+  </SectionCard>
 }

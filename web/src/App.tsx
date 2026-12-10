@@ -48,8 +48,6 @@ export function App() {
   }, [path])
   const isCustomers = path === 'customers' || path.startsWith('customers/')
   const customerId = path.startsWith('customers/') ? path.slice('customers/'.length) : ''
-  const title = isGallery ? 'Design gallery' : isAdmin ? 'Admin' : path === 'workload' ? 'Workload'
-    : isManifest ? 'Manifest' : customerId === 'new' ? 'New booking' : isCustomers ? 'Customers' : 'Today'
   const live = { connected, revision: `${revision}:${snapshot ? denverDay(snapshot.asOf) : ''}`, refresh: invalidate }
   const motion = useMotionPreference()
   useHubTheme(snapshot?.appearance)
@@ -82,8 +80,8 @@ export function App() {
   }
 
   return (
-    <div className="app-shell" data-scrolled={raised || undefined}>
-      <TopAppBar title={title} raised={raised}>
+    <div className="app-shell">
+      <TopAppBar title="Canopy" raised={raised}>
         <time className="hub-date" dateTime={date.toISOString()}><Icon name="schedule" />{dateFormat.format(date)}</time>
         <Badge icon={stale ? 'cloud_off' : connected ? 'cloud_done' : 'schedule'}
           tone={stale ? 'error' : connected ? 'good' : 'neutral'}>{connectionLabel}</Badge>

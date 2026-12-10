@@ -4,7 +4,7 @@ import type { AppearanceSettings } from '../../shared/src/theme-palette.js'
 import { formatPrice, parsePriceDollars } from '../../shared/src/money.js'
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { AnimatedNotice, Button, Card, Choice, EmptyMessage, Input, Segmented, Select, TextField } from './ui/index.js'
+import { FormField, AnimatedNotice, Button, Choice, EmptyMessage, FormRow, Input, PageHeader, SectionCard, Segmented, Select, TextField } from './ui/index.js'
 import { durationBounds } from '../../shared/src/manifest.js'
 import { availabilityValues, restrictionKinds } from '../../shared/src/workload.js'
 import type { AdminSettings, AdminView, Restriction, RestrictionKind, RosterMember } from '../../shared/src/workload.js'
@@ -49,9 +49,9 @@ function Editor({ controls, label, save, children, submit = 'Save changes' }: Ed
 function Numeric({ label, name, value, min, max }: {
   label: string; name: string; value?: number; min: number; max: number
 }) {
-  return <label className="manifest-field">{label}
+  return <FormField label={label}>
     <Input name={name} type="number" defaultValue={value} min={min} max={max} step={1} required />
-  </label>
+  </FormField>
 }
 
 function Settings({ settings, controls }: { settings: AdminSettings; controls: AdminControls }) {
@@ -59,12 +59,14 @@ function Settings({ settings, controls }: { settings: AdminSettings; controls: A
     version: settings.version, overweightLimitLb: number(fields, 'overweight'),
     durationMinutes: number(fields, 'duration'), operatingDayStart: clock(fields, 'start'), minimumSamples: number(fields, 'samples'),
   })}>
-    <Numeric label="Overweight limit (lb)" name="overweight" min={40} max={500} value={settings.overweightLimitLb} />
-    <Numeric label="Load duration window (min)" name="duration" min={durationBounds.min} max={durationBounds.max} value={settings.durationMinutes} />
-    <label className="manifest-field">Operating day start (Denver)
-      <Input name="start" type="time" defaultValue={settings.operatingDayStart} required />
-    </label>
-    <Numeric label="Turnaround minimum samples" name="samples" min={1} max={100} value={settings.minimumSamples} />
+    <FormRow>
+      <Numeric label="Overweight limit (lb)" name="overweight" min={40} max={500} value={settings.overweightLimitLb} />
+      <Numeric label="Load duration window (min)" name="duration" min={durationBounds.min} max={durationBounds.max} value={settings.durationMinutes} />
+      <FormField label="Operating day start (Denver)">
+        <Input name="start" type="time" defaultValue={settings.operatingDayStart} required />
+      </FormField>
+      <Numeric label="Turnaround minimum samples" name="samples" min={1} max={100} value={settings.minimumSamples} />
+    </FormRow>
   </Editor>
 }
 
@@ -80,7 +82,9 @@ function PackageEditor({ item, controls }: { item?: AdminView['packages'][number
       return controls.write(`${admin}/packages${item ? `/${item.id}` : ''}`,
         { name: clock(fields, 'name'), priceCents, photos: fields.has('photos'), video: fields.has('video'), flyer: fields.has('flyer'), ...(item ? { version: item.version } : {}) }, item ? 'PATCH' : 'POST')
     }}>
-    <label className="manifest-field">Package name<Input name="name" maxLength={100} required defaultValue={item?.name} /></label>
+    <FormField label="Package name">
+      <Input name="name" maxLength={100} required defaultValue={item?.name} />
+    </FormField>
     <TextField label="Price (USD)" name="price" inputMode="decimal" required defaultValue={item ? formatPrice(item.priceCents) : ''}
       error={priceError || undefined} onInput={() => setPriceError('')} />
     <Choice kind="checkbox" label="Photos included" name="photos" defaultChecked={item?.photos} />
@@ -101,10 +105,14 @@ function StaffEditor({ person, controls }: { person?: RosterMember; controls: Ad
       if (saved && !person) setInstructor(false)
       return saved
     }}>
-    <label className="manifest-field">Staff name<Input name="name" required maxLength={100} defaultValue={person?.name} /></label>
-    <label className="manifest-field">Availability<Select name="availability" defaultValue={person?.availability ?? 'available'}>
+    <FormField label="Staff name">
+      <Input name="name" required maxLength={100} defaultValue={person?.name} />
+    </FormField>
+    <FormField label="Availability">
+      <Select name="availability" defaultValue={person?.availability ?? 'available'}>
       {availabilityValues.map(value => <option key={value} value={value}>{availabilityLabels[value]}</option>)}
-    </Select></label>
+    </Select>
+    </FormField>
     <Choice kind="checkbox" label="Instructor" checked={instructor} onChange={event => setInstructor(event.target.checked)} />
     <Choice kind="checkbox" label="Media flyer" name="media" defaultChecked={person?.media} />
     {instructor && <Segmented label="Priority tier" name="tier" defaultValue={String(person?.tier ?? 3)}
@@ -124,15 +132,15 @@ function RestrictionEditor({ staff, restriction, controls }: { staff: RosterMemb
       if (saved && !restriction) setKind('max_passenger_weight')
       return saved
     }}>
-    <label className="manifest-field">Restriction type
+    <FormField label="Restriction type">
       <Select value={kind} onChange={event => setKind(event.target.value as RestrictionKind)}>
         {restrictionKinds.map(value => <option value={value} key={value}>{restrictionLabels[value]}</option>)}
       </Select>
-    </label>
+    </FormField>
     {kind === 'max_passenger_weight' && <Numeric label="Passenger limit (lb)" name="limit" min={40} max={500} value={restriction?.limitLb ?? undefined} />}
-    {kind === 'operational_note' && <label className="manifest-field">Operational note
+    {kind === 'operational_note' && <FormField label="Operational note">
       <Input name="note" maxLength={140} required defaultValue={restriction?.note ?? ''} />
-    </label>}
+    </FormField>}
     <Choice kind="switch" label="Active" name="active" defaultChecked={restriction?.active ?? true} />
   </Editor>
 }
@@ -169,7 +177,7 @@ export function Admin({ live, appearance }: { live: LiveData; appearance?: Appea
     },
   }
   return <>
-    <div className="page-heading"><h1>Admin</h1></div>
+    <PageHeader title="Admin" />
     <p className="muted">Demo limits are fictional, configurable examples. Seat counts are for scheduling.</p>
     <div ref={notice} tabIndex={-1} className="admin-notices">
       <AnimatedNotice show={Boolean(error)} tone="error" icon="error" role="alert">{error}</AnimatedNotice>
@@ -179,25 +187,25 @@ export function Admin({ live, appearance }: { live: LiveData; appearance?: Appea
     {data && <div className="admin-layout">
       <div className="admin-stack">
         {appearance && <Appearance current={appearance} live={live} />}
-        <Card className="editor-panel" variant="outlined" aria-labelledby="admin-settings"><h2 id="admin-settings">Operating settings</h2>
+        <SectionCard aria-labelledby="admin-settings"><h2 id="admin-settings">Operating settings</h2>
           <Settings key={data.settings.version} settings={data.settings} controls={controls} />
           <p className="muted">The turnaround sample count controls when the hub uses recorded durations.</p>
-        </Card>
-        <Card className="editor-panel" variant="outlined" aria-labelledby="admin-aircraft"><h2 id="admin-aircraft">Aircraft seating</h2>
+        </SectionCard>
+        <SectionCard aria-labelledby="admin-aircraft"><h2 id="admin-aircraft">Aircraft seating</h2>
           {data.aircraft.map(item => <Editor key={`${item.id}:${item.version}`} controls={controls} label={item.name} submit="Save capacity"
             save={fields => controls.write(`${admin}/aircraft/${item.id}`, { version: item.version, capacity: number(fields, 'capacity') })}>
             <Numeric label={`${item.name} seat capacity`} name="capacity" min={1} max={100} value={item.capacity} />
           </Editor>)}
           {!data.aircraft.length && <EmptyMessage>No aircraft configured.</EmptyMessage>}
-        </Card>
+        </SectionCard>
         <TurnaroundAdmin live={live} />
-        <Card className="editor-panel" variant="outlined" aria-labelledby="admin-packages"><h2 id="admin-packages">Packages</h2>
+        <SectionCard aria-labelledby="admin-packages"><h2 id="admin-packages">Packages</h2>
           <p className="muted">Package prices are display data.</p>
           {data.packages.map(item => <PackageEditor key={`${item.id}:${item.version}`} item={item} controls={controls} />)}
           <details className="admin-details"><summary>Add a package</summary><PackageEditor controls={controls} /></details>
-        </Card>
+        </SectionCard>
       </div>
-      <Card className="editor-panel" variant="outlined" aria-labelledby="admin-roster"><h2 id="admin-roster">Staff roster</h2>
+      <SectionCard aria-labelledby="admin-roster"><h2 id="admin-roster">Staff roster</h2>
         <p className="muted">Instructor restrictions are operational only. Leave out customer information, injury diagnoses, and medical details.</p>
         {data.staff.map(person => <details className="admin-details" key={person.id}>
           <summary>{person.name} <span className="muted">{person.instructor ? ` · Tier ${person.tier ?? 3}` : ''} · {availabilityLabels[person.availability]}</span></summary>
@@ -210,7 +218,7 @@ export function Admin({ live, appearance }: { live: LiveData; appearance?: Appea
           </div>}
         </details>)}
         <details className="admin-details"><summary>Add a staff member</summary><StaffEditor controls={controls} /></details>
-      </Card>
+      </SectionCard>
     </div>}
   </>
 }
