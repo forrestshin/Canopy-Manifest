@@ -100,10 +100,20 @@ function cloneAt(element: HTMLElement, rect: DOMRect) {
 }
 
 export function liftDragImage(element: HTMLElement, event: DragEvent) {
-  if (reducedMotion() || !event.dataTransfer) return
+  if (!event.dataTransfer) return
+  stopMotion(element, 'drop')
   const rect = element.getBoundingClientRect()
   const clone = cloneAt(element, rect)
   clone.classList.add('drag-ghost')
+  if (!reducedMotion()) {
+    clone.style.transform = 'scale(1.03)'
+    const siblings = Array.from(element.parentElement?.children ?? [])
+    for (const sibling of [siblings[siblings.indexOf(element) - 1], siblings[siblings.indexOf(element) + 1]]) {
+      if (sibling instanceof HTMLElement && sibling.hasAttribute('data-motion-block')) {
+        spring(sibling, 'drag-gap', [{ translate: '0 4px' }, { translate: 'none' }], 'spatial-default', 'medium1')
+      }
+    }
+  }
   event.dataTransfer.setDragImage(clone, event.clientX - rect.left, event.clientY - rect.top)
   requestAnimationFrame(() => clone.remove())
 }
@@ -117,11 +127,72 @@ export function returnBlock(id: string, point?: Point) {
   const rect = element.getBoundingClientRect()
   const clone = cloneAt(element, rect)
   clone.dataset.motionReturn = 'true'
-  const animation = playMotion(clone, 'return', [
-    { transform: `translate(${point.x - rect.left - rect.width / 2}px, ${point.y - rect.top - rect.height / 2}px) scale(.99)`, opacity: .88 },
-    { transform: 'translate(0, 0) scale(1)', opacity: .25 },
-  ], { duration: duration('--motion-long'), easing: motionToken('--ease-standard') })
-  void animation.finished.then(() => clone.remove(), () => clone.remove())
+  const animation = spring(clone, 'return', [
+    { translate: `${point.x - rect.left - rect.width / 2}px ${point.y - rect.top - rect.height / 2}px` },
+    { translate: 'none' },
+  ], 'spatial-default', 'long1')
+  if (animation) void animation.finished.then(() => clone.remove(), () => clone.remove())
+  else clone.remove()
+}
+
+let dragTarget: HTMLElement | null = null
+export function clearDropTarget() {
+  const target = dragTarget
+  dragTarget = null
+  if (!target) return
+  delete target.dataset.dropTarget
+  delete target.dataset.dropReason
+}
+
+export function markDropTarget(target: HTMLElement, reason?: string) {
+  if (dragTarget === target && target.dataset.dropReason === reason) return
+  clearDropTarget()
+  dragTarget = target
+  target.dataset.dropTarget = reason ? 'invalid' : 'valid'
+  if (reason) target.dataset.dropReason = reason
+  const aperture = target.querySelector('[data-drop-aperture]')
+  if (aperture && !reason) spring(aperture, 'aperture', [{ scale: '1 .3' }, { scale: '1 1' }], 'spatial-default', 'medium1')
+}
+
+export function leaveDropTarget(target: Element, next: EventTarget | null) {
+  if (dragTarget === target && !(next instanceof Node && target.contains(next))) clearDropTarget()
+}
+
+export function settleBlock(element: HTMLElement, nested: boolean, point?: Point) {
+  if (reducedMotion()) return
+  const area = element.getBoundingClientRect()
+  const offset = (distance: number) => Math.max(-32, Math.min(32, distance))
+  const x = point ? offset(point.x - area.left - area.width / 2) : 0
+  const y = point ? offset(point.y - area.top - area.height / 2) : 4
+  return spring(element, 'drop', [
+    { transform: `translate(${x}px, ${y}px) scale(${nested ? .96 : .98})` },
+    { transform: 'none' },
+  ], 'spatial-fast', 'medium2', true)
+}
+
+export function useLayoutSpring(root: RefObject<HTMLElement | null>, revision: unknown, selector: string) {
+  const previous = useRef(new Map<string, Point>())
+  useLayoutEffect(() => {
+    const next = new Map<string, Point>()
+    const children = Array.from(root.current?.children ?? []).flatMap(node => {
+      if (!(node instanceof HTMLElement) || !node.matches(selector)) return []
+      const key = node.dataset.motionBlock ?? node.dataset.motionColumn
+      if (!key) return []
+      const point = { x: node.offsetLeft, y: node.offsetTop }
+      next.set(key, point)
+      return [{ node, point, old: previous.current.get(key) }]
+    })
+    previous.current = next
+    if (reducedMotion()) return
+    for (const { node, point, old } of children) {
+      if (old && (old.x !== point.x || old.y !== point.y)) {
+        const current = getComputedStyle(node).translate
+        const [runningX = 0, runningY = 0] = current.split(' ').map(value => parseFloat(value) || 0)
+        spring(node, 'layout', [{ translate: `${old.x - point.x + runningX}px ${old.y - point.y + runningY}px` },
+          { translate: 'none' }], 'spatial-default', 'medium2')
+      }
+    }
+  }, [root, revision, selector])
 }
 
 interface TrayPosition { node: HTMLElement; rect: DOMRect }

@@ -4,7 +4,7 @@ import type { BlockType, ManifestAssignment, ManifestLoad } from '../../shared/s
 import type { TrayPerson } from '../../shared/src/customers.js'
 import { api, ApiError } from './data.js'
 import type { LiveData } from './data.js'
-import { liftDragImage, returnBlock } from './motion.js'
+import { clearDropTarget, liftDragImage, returnBlock } from './motion.js'
 import type { Point } from './motion.js'
 
 type Picked = {
@@ -34,15 +34,17 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
   const [message, setMessage] = useState('')
   const busy = useRef(false)
   const dragSource = useRef<string | null>(null)
-  const [settled, setSettled] = useState<{ id: string; nested: boolean } | null>(null)
+  const [settled, setSettled] = useState<{ id: string; nested: boolean; point?: Point } | null>(null)
 
   useEffect(() => {
     if (!open || !live.connected) {
+      clearDropTarget()
       setPicked(null)
       setDragging(false)
     }
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        clearDropTarget()
         setPicked(null)
         setDragging(false)
       }
@@ -73,6 +75,7 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
   }
 
   function end(event?: DragEvent) {
+    clearDropTarget()
     if (dragSource.current && event?.dataTransfer.dropEffect === 'none' && event.clientX) {
       returnBlock(dragSource.current, { x: event.clientX, y: event.clientY })
     }
@@ -97,7 +100,7 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(5000),
       })
-      if (result.id && options.nested !== undefined) setSettled({ id: result.id, nested: options.nested })
+      if (result.id && options.nested !== undefined) setSettled({ id: result.id, nested: options.nested, point: options.point })
       setMessage(options.success)
       options.done?.()
     } catch (error) {

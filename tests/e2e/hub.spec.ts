@@ -352,7 +352,12 @@ test('drags an instructor and a nested passenger onto a load and returns both to
   }
   await expect(load.locator('.block-title').getByText('Ellis Hart', { exact: true })).toBeVisible()
   await dragBlock(page, passenger, load.getByRole('button', { name: 'Tandem passenger slot' }))
-  await expect(load.locator('.instructor-mouth').getByText('Theo Park', { exact: true })).toBeVisible()
+  const nested = load.locator('.instructor-mouth .manifest-block')
+  await expect(nested.getByText('Theo Park', { exact: true })).toBeVisible()
+  const spring = () => nested.evaluate(element => element.getAnimations().some(animation => animation.id === 'canopy-drop'))
+  await expect.poll(spring).toBe(true)
+  await nested.dispatchEvent('pointerdown')
+  await expect.poll(spring).toBe(false)
   await expect(load.getByText('2 / 18 seats')).toBeVisible()
   await expect(instructor).toHaveCount(0)
   await expect(passenger).toHaveCount(0)
@@ -487,7 +492,8 @@ test('highlights an assignment received by a second session, then clears the hig
   }
 })
 
-test('keeps a full 18-seat load responsive across five columns during a live update', async ({ page, hub }, testInfo) => {
+for (const rate of [1, 4]) test(`keeps 18 seats across five columns responsive during drag at ${rate}× CPU slowdown`, async ({ page, hub }, info) => {
+  await page.setViewportSize({ width: 2240, height: 1200 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   hub.addCapacityPeople()
   await openManifest(page, hub.origin)
@@ -497,36 +503,49 @@ test('keeps a full 18-seat load responsive across five columns during a live upd
   expect(created.status()).toBe(201)
   const { id } = await created.json()
   const load = page.getByRole('region', { name: 'Load 5', exact: true })
-  const assign = async (index: number) => {
+  for (let index = 1; index <= 18; index++) {
     const response = await page.request.post(`${hub.origin}/api/manifest/loads/${id}/assignments`, {
       data: { version: index, personId: `full-load-${index}`, blockType: 'aff', parentId: null },
     })
     expect(response.status()).toBe(201)
   }
-  for (let index = 1; index <= 17; index++) await assign(index)
-  await expect(load.getByText('17 / 18 seats')).toBeVisible()
-
-  const frameSample = page.evaluate(() => new Promise<number[]>(resolve => {
-    const samples: number[] = []
-    let start = 0
-    let last = 0
-    function frame(now: number) {
-      if (!start) start = now
-      if (last) samples.push(now - last)
-      last = now
-      if (now - start < 800) requestAnimationFrame(frame)
-      else resolve(samples.sort((a, b) => a - b))
-    }
-    requestAnimationFrame(frame)
-  }))
-  await assign(18)
-  await expect(load.getByText('18 / 18 seats')).toBeVisible()
+  await expect(page.locator('.load-column')).toHaveCount(5)
   await expect(load.locator('.manifest-block')).toHaveCount(18)
-  const samples = await frameSample
-  const p95 = samples[Math.floor(samples.length * .95)]
-  testInfo.annotations.push({ type: 'frame sample', description: `p95 ${p95.toFixed(1)} ms across ${samples.length} frames` })
-  expect(samples.length).toBeGreaterThan(12)
-  expect(p95).toBeLessThan(60)
+  const source = load.locator('.manifest-block').filter({ has: page.locator('.block-title').getByText('AFF Demo 1', { exact: true }) })
+  const destination = page.getByRole('region', { name: 'Load 3', exact: true })
+  const target = destination.getByRole('button', { name: 'AFF slot', exact: true })
+  await target.scrollIntoViewIfNeeded()
+  await source.scrollIntoViewIfNeeded()
+  const client = await page.context().newCDPSession(page)
+  await client.send('Emulation.setCPUThrottlingRate', { rate })
+  try {
+    const frameSample = page.evaluate(() => new Promise<number[]>(resolve => {
+      const samples: number[] = []
+      let start = 0
+      let last = 0
+      function frame(now: number) {
+        if (!start) start = now
+        if (last) samples.push(now - last)
+        last = now
+        if (now - start < 1200) requestAnimationFrame(frame)
+        else resolve(samples.sort((a, b) => a - b))
+      }
+      requestAnimationFrame(frame)
+    }))
+    await dragBlock(page, source, target)
+    await expect(destination.locator('.block-title').getByText('AFF Demo 1', { exact: true })).toBeVisible()
+    await expect(load.locator('.manifest-block')).toHaveCount(17)
+    const samples = await frameSample
+    const p95 = samples[Math.ceil(samples.length * .95) - 1]
+    const measurement = `p95 ${p95.toFixed(1)} ms, ${samples.length} frames, CPU slowdown ${rate}×`
+    info.annotations.push({ type: 'frame sample', description: measurement })
+    console.log(measurement)
+    expect(samples.length).toBeGreaterThan(25)
+    expect(p95).toBeLessThan(34)
+  } finally {
+    await client.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await client.detach()
+  }
 })
 
 test('assigns from the ranked list and updates workload in a second session', async ({ page, browser, hub }) => {

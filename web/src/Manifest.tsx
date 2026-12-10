@@ -1,6 +1,6 @@
 import { blockIcons } from './block-design.js'
 import { AnimatedNotice, AutofillList, Badge, Button, Dialog, EmptyMessage, Icon, Input, Notice, Progress, Select } from './ui/index.js'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { TrayPerson } from '../../shared/src/customers.js'
@@ -13,7 +13,7 @@ import type { LiveData } from './data.js'
 import { fromLoad, fromTray } from './manifest-interaction.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
 import { ResourceMessage } from './Operations.js'
-import { useLiveHighlights } from './motion.js'
+import { leaveDropTarget, markDropTarget, settleBlock, stopMotion, useLayoutSpring, useLiveHighlights } from './motion.js'
 import type { AssignmentFlag } from '../../shared/src/workload.js'
 import { RankedInstructors } from './RankedInstructors.js'
 import { Estimate, InstructorReadiness, ReadinessPanel, useReadiness } from './Readiness.js'
@@ -42,12 +42,22 @@ function onDrop(event: DragEvent, action: ManifestInteraction, load: ManifestLoa
   action.place(picked, load, slot?.type ?? picked.blockType, slot?.parentId ?? null, undefined, { x: event.clientX, y: event.clientY })
 }
 
-function allowDrop(event: DragEvent, action: ManifestInteraction) {
-  if (action.dragging && action.picked && action.enabled) {
-    event.preventDefault()
-    event.stopPropagation()
-    event.dataTransfer.dropEffect = 'move'
-  }
+function allowDrop(event: DragEvent<HTMLElement>, action: ManifestInteraction, load: ManifestLoad, slot?: Slot) {
+  if (!action.dragging || !action.picked || !action.enabled) return
+  event.stopPropagation()
+  const { picked } = action
+  const parent = slot?.parentId
+  const reason = !editableLoad(load.state) ? 'This load is closed for assignments.'
+    : slot && slot.type !== picked.blockType ? 'Jump type does not match this slot.'
+    : picked.blockType === 'tandem_passenger' && !parent ? 'Choose an instructor’s passenger slot.'
+    : parent && load.assignments.some(block => block.parentId === parent && block.id !== picked.id) ? 'This instructor already has a tandem passenger.'
+    : load.assignments.length >= load.capacity && picked.original?.loadId !== load.id ? 'This load has no open seats.'
+    : undefined
+  markDropTarget(event.currentTarget, reason)
+  if (!editableLoad(load.state)) return
+  // Send drops on editable targets to the hub so its authoritative validation still supplies the result.
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'move'
 }
 
 function CandidateSearch({ load, slot, action, live, close }: {
@@ -90,10 +100,17 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
   const isInstructor = block.blockType === 'instructor'
   const item = fromLoad(block, load)
   const settled = action.settled?.id === block.id ? action.settled : null
+  const element = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (settled && element.current) settleBlock(element.current, settled.nested, settled.point)
+  }, [settled])
   return (
-    <div data-motion-block={block.id} data-live-highlight={highlights.has(block.id) || undefined}
+    <div ref={element} onPointerDown={event => {
+      const target = event.target as HTMLElement
+      if (target.closest('[data-motion-block]') === event.currentTarget) stopMotion(event.currentTarget, 'drop')
+    }} data-motion-block={block.id} data-live-highlight={highlights.has(block.id) || undefined}
       data-dragging={action.dragging && action.picked?.id === block.id}
-      className={`manifest-block live-marker person-block block-${block.blockType}${block.overweight || openFlags.length ? ' block-flagged' : ''}${isInstructor ? ' instructor-container' : ' notched-block'}${pending ? ' block-pending' : ''}${settled ? settled.nested ? ' motion-snap' : ' motion-settle' : ''}`}
+      className={`manifest-block live-marker person-block block-${block.blockType}${block.overweight || openFlags.length ? ' block-flagged' : ''}${isInstructor ? ' instructor-container' : ' notched-block'}${pending ? ' block-pending' : ''}`}
       draggable={action.enabled && editable}
       onDragStart={event => action.start(event, item)}
       onDragEnd={action.end}>
@@ -129,9 +146,11 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
             onClick={() => action.remove(item)}>Remove</Button>
         </div>}
       </div>
-      {isInstructor && <div className={`instructor-mouth ${editable && action.dragging ? 'drop-highlight' : ''}`}
-        onDragOver={editable ? event => allowDrop(event, action) : undefined}
+      {isInstructor && <div className="instructor-mouth"
+        onDragOver={event => allowDrop(event, action, load, { type: 'tandem_passenger', parentId: block.id })}
+        onDragLeave={event => leaveDropTarget(event.currentTarget, event.relatedTarget)}
         onDrop={editable ? event => onDrop(event, action, load, { type: 'tandem_passenger', parentId: block.id }) : undefined}>
+        <span data-drop-aperture aria-hidden="true" />
         {child ? <AssignmentBlock block={child} load={load} action={action} live={live} highlights={highlights} flags={flags} />
           : editable ? <>
             <Button type="button" className="secondary slot-button" disabled={!action.enabled}
@@ -227,11 +246,14 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
   activeHold: boolean; readiness?: ReadinessView['loads'][number]; mutation: OperationalMutation; isNext: boolean
 }) {
   const [slot, setSlot] = useState<BlockType | null>(null)
+  const assignments = useRef<HTMLDivElement>(null)
+  useLayoutSpring(assignments, load.assignments, '[data-motion-block]')
   const editable = editableLoad(load.state)
   return (
     <section className={`load-column hub-card${action.dragging && editable ? ' load-drop-active' : ''}`}
       aria-labelledby={`load-title-${load.id}`}
-      onDragOver={editable ? event => allowDrop(event, action) : undefined}
+      onDragOver={event => allowDrop(event, action, load)}
+      onDragLeave={event => leaveDropTarget(event.currentTarget, event.relatedTarget)}
       onDrop={editable ? event => onDrop(event, action, load) : undefined}>
       <header className="load-header live-marker" data-load-state={load.state} data-live-highlight={highlights.has(load.id) || undefined}>
         <span className="load-state-rail" key={load.state} aria-hidden="true" />
@@ -257,13 +279,14 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         </div>
         {load.state === 'delayed' && <Notice icon="pause"><strong>Delay reason</strong> {load.delayReason}</Notice>}
       </header>
-      <div className="load-assignment-list">
+      <div ref={assignments} className="load-assignment-list">
         {load.assignments.filter(block => !block.parentId).map(block => <AssignmentBlock key={block.id}
           block={block} load={load} action={action} live={live} highlights={highlights} flags={flags} />)}
         {editable && <div className="load-slots" aria-label="Assignment slots">
           {slotTypes.map(type => <Button className={`secondary slot-button ${action.dragging && action.picked?.blockType === type ? 'drop-highlight' : ''}`}
             key={type} type="button" disabled={!action.enabled}
-            onDragOver={event => allowDrop(event, action)}
+            onDragOver={event => allowDrop(event, action, load, { type, parentId: null })}
+            onDragLeave={event => leaveDropTarget(event.currentTarget, event.relatedTarget)}
             onDrop={event => onDrop(event, action, load, { type, parentId: null })}
             onClick={() => action.picked ? action.place(action.picked, load, type, null) : setSlot(slot === type ? null : type)}>
             {blockLabels[type]} slot
