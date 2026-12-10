@@ -59,3 +59,11 @@ The smoke rehearsal used a Python PTY to check password input without putting pa
 - **Full-board drag** measured p95 frame intervals of 16.7 ms at normal speed (73 samples) and 16.8 ms at 4× CPU slowdown (68 samples).
 - `npm run db:migrate` and two `npm run db:seed-demo` runs succeeded on a disposable database. The default appearance remained at version 1 after reseeding. The TypeScript unused symbol check also passed.
 - Verification used local Chromium and fictional data. Other browsers, screen readers, and physical drop-zone hardware and networks were outside this run.
+
+## Development login regression
+
+The development TSX loader was compiling the server login template without the JSX settings in `tsconfig.json`. The updated config includes server TSX files. A copied database reproduced `GET /login` returning 500 before the fix and 200 after it.
+
+- A disposable hub started with `npm run dev` returned 200 for the login form, 401 with the form for an invalid sign-in, 303 for a valid sign-in, and 200 for the authenticated app.
+- `npm test` passed 243 tests across 11 files, including the new development loader regression.
+- `npm run test:e2e` built the app and passed 35 Chromium tests.

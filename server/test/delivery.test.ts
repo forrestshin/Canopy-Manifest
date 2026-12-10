@@ -1,8 +1,10 @@
+import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createHub } from '../src/api/app.js'
 import { requirePrivateAccount, setDzmPassword } from '../src/cli/account.js'
@@ -26,6 +28,25 @@ const changes = ['customers', 'loads', 'assignments', 'jump_completions', 'flags
   'settings', 'weather_holds', 'accounts', 'staff', 'packages'] as const
 const snapshot = (db: DatabaseSync) => Object.fromEntries(changes.map(table =>
   [table, db.prepare(`SELECT * FROM ${table} ORDER BY id`).all()]))
+
+it('renders the login form under the same TSX loader as the development hub', async () => {
+  const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
+    import { createHub } from './server/src/api/app.ts'
+    import { openDatabase } from './server/src/db/connection.ts'
+    import { migrate } from './server/src/db/migrations.ts'
+    const db = openDatabase(':memory:')
+    migrate(db)
+    const { app } = await createHub(db, false)
+    try {
+      const response = await app.inject('/login')
+      console.log(response.statusCode, response.body.includes('Sign in to the hub'))
+    } finally {
+      await app.close()
+      db.close()
+    }
+  `], { timeout: 5000 })
+  expect(stdout.trim()).toBe('200 true')
+})
 
 it('sets up private credentials and usable base records without fictional data', async () => {
   const db = openDatabase(path)
