@@ -311,7 +311,8 @@ async function createLoad(page: Page, number: number, time: string) {
 }
 
 async function stateChoice(load: Locator, label: string) {
-  if (!(await load.locator('header details[open]').count())) await load.getByLabel('Load state', { exact: true }).press('Enter')
+  const trigger = load.getByRole('button', { name: 'Change load state', exact: true })
+  if (!(await load.locator('.load-state-popover:popover-open').count())) await trigger.press('Enter')
   return load.getByRole('button', { name: label, exact: true })
 }
 
@@ -413,11 +414,11 @@ test('builds a load with keyboard type-ahead and progresses it through load stat
   await (await stateChoice(load, 'Delayed')).press('Enter')
   await page.getByLabel('Delay reason').fill('Schedule adjustment')
   await page.getByRole('button', { name: 'Delay load', exact: true }).press('Enter')
-  await expect(load.getByLabel('Load state')).toHaveText('Delayed')
+  await expect(load.getByLabel('Change load state')).toHaveText('Delayed')
   await expect(load.getByText('Schedule adjustment')).toBeVisible()
   for (const [value, label] of [['boarding', 'Boarding'], ['airborne', 'Airborne'], ['landed', 'Landed'], ['completed', 'Completed']]) {
     await (await stateChoice(load, label)).press('Enter')
-    await expect(load.getByLabel('Load state')).toHaveText(label)
+    await expect(load.getByLabel('Change load state')).toHaveText(label)
     if (value === 'airborne') {
       await expect(load.getByText('Assignments, planned time, and order are locked in airborne.')).toBeVisible()
       await expect(load.getByRole('button', { name: 'Edit time' })).toBeDisabled()
@@ -625,7 +626,7 @@ test('records an override, blocks boarding on open flags, and boards after clear
   await picked.getByRole('button', { name: 'Avery Moss' }).click()
   await expect(await stateChoice(column, 'Boarding')).toBeDisabled()
   await expect(column.getByText('Clear all open flags on this load before boarding.', { exact: true })).toBeVisible()
-  await column.getByLabel('Load state').press('Escape')
+  await column.getByLabel('Change load state').press('Escape')
 
   const board = await (await page.request.get(hub.origin + '/api/manifest')).json()
   const actual = board.loads.find((load: { sequence: number }) => load.sequence === 5)
@@ -640,7 +641,7 @@ test('records an override, blocks boarding on open flags, and boards after clear
     await expect(column.getByRole('button', { name: label, exact: true })).toHaveCount(0)
   }
   await (await stateChoice(column, 'Boarding')).press('Enter')
-  await expect(column.getByLabel('Load state')).toHaveText('Boarding')
+  await expect(column.getByLabel('Change load state')).toHaveText('Boarding')
 })
 
 test('changing a staff tier in Admin changes the next ranked suggestion', async ({ page, hub }) => {
@@ -763,7 +764,7 @@ test('walks a demo operating day using only the keyboard', async ({ page, hub })
     await expect(control).toBeVisible()
     for (let tabs = 0; tabs < 220; tabs++) {
       if (await control.evaluate(element => element === document.activeElement)) {
-        expect(await control.evaluate(element => {
+        await expect.poll(() => control.evaluate(element => {
           const ring = element.closest('.text-field-outline, .segment') ?? element
           return getComputedStyle(ring).outlineStyle
         })).toBe('solid')
@@ -859,15 +860,15 @@ test('walks a demo operating day using only the keyboard', async ({ page, hub })
   await activate(page.getByRole('button', { name: 'Set weather hold', exact: true }))
   await type(page.getByLabel('Weather hold reason'), 'Low visibility')
   await activate(page.getByRole('button', { name: 'Confirm weather hold' }))
-  await activate(load.getByLabel('Load state'))
+  await activate(load.getByLabel('Change load state'))
   await expect(load.getByRole('button', { name: 'Boarding', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
   await activate(page.getByRole('button', { name: 'Lift weather hold', exact: true }))
   await activate(page.getByRole('button', { name: 'Confirm lift' }))
   for (const label of ['Boarding', 'Airborne', 'Landed', 'Completed']) {
-    await activate(load.getByLabel('Load state'))
+    await activate(load.getByLabel('Change load state'))
     await activate(load.getByRole('button', { name: label, exact: true }))
-    await expect(load.getByLabel('Load state')).toHaveText(label)
+    await expect(load.getByLabel('Change load state')).toHaveText(label)
   }
   await expect(page.getByText('Turnaround 0 of 5', { exact: true })).toBeVisible()
   await activate(page.getByRole('button', { name: 'New load', exact: true }), 'Space')
@@ -878,9 +879,9 @@ test('walks a demo operating day using only the keyboard', async ({ page, hub })
   await expect(next.getByLabel('Planned time (Denver)')).toBeVisible()
   await activate(next.getByRole('button', { name: 'Close time editor' }))
   for (const label of ['Boarding', 'Created']) {
-    await activate(next.getByLabel('Load state'))
+    await activate(next.getByLabel('Change load state'))
     await activate(next.getByRole('button', { name: label, exact: true }))
-    await expect(next.getByLabel('Load state')).toHaveText(label)
+    await expect(next.getByLabel('Change load state')).toHaveText(label)
   }
   await activate(nav.getByRole('link', { name: 'Workload' }))
   await expect(page.getByRole('region', { name: 'Instructor workload' })).toContainText('Avery Moss')
@@ -1119,21 +1120,21 @@ test('corrects load states through one dialog and supports keeping or voiding co
   await (await stateChoice(historical, 'Created')).press('Enter')
   let dialog = page.getByRole('dialog', { name: 'Correct load 2' })
   await dialog.getByRole('button', {name:'Cancel', exact:true}).press('Enter')
-  await expect(historical.getByLabel('Load state')).toHaveText('Completed')
+  await expect(historical.getByLabel('Change load state')).toHaveText('Completed')
   await (await stateChoice(historical, 'Created')).press('Enter')
   await dialog.getByRole('radio', {name:'Keep as they are'}).check()
   await dialog.getByRole('radio', {name:'Keep counted'}).check()
   await dialog.getByRole('button', {name:'Apply correction'}).press('Enter')
-  await expect(historical.getByLabel('Load state')).toHaveText('Created')
-  await expect(following.getByLabel('Load state')).toHaveText('Boarding')
+  await expect(historical.getByLabel('Change load state')).toHaveText('Created')
+  await expect(following.getByLabel('Change load state')).toHaveText('Boarding')
   await expect(historical.getByRole('button', {name:'Remove Nina Wells'})).toBeDisabled()
   await expect(completed(panel, 'Avery Moss')).toContainText('1 jump · 232 lb')
 
   const empty = await createLoad(page, 5, '16:00')
   await (await stateChoice(empty, 'Boarding')).press('Enter')
-  await expect(empty.getByLabel('Load state')).toHaveText('Boarding')
+  await expect(empty.getByLabel('Change load state')).toHaveText('Boarding')
   await (await stateChoice(empty, 'Created')).press('Enter')
-  await expect(empty.getByLabel('Load state')).toHaveText('Created')
+  await expect(empty.getByLabel('Change load state')).toHaveText('Created')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   const other = page.getByRole('region', { name: 'Load 1', exact: true })
@@ -1142,8 +1143,8 @@ test('corrects load states through one dialog and supports keeping or voiding co
   await dialog.getByRole('radio', {name:'Reset following loads'}).check()
   await dialog.getByRole('radio', {name:'Remove from workload until completed again'}).check()
   await dialog.getByRole('button', {name:'Apply correction'}).press('Enter')
-  await expect(other.getByLabel('Load state')).toHaveText('Created')
-  await expect(following.getByLabel('Load state')).toHaveText('Created')
+  await expect(other.getByLabel('Change load state')).toHaveText('Created')
+  await expect(following.getByLabel('Change load state')).toHaveText('Created')
   await expect(other.getByRole('button', {name:'Remove Theo Park'})).toBeEnabled()
   await expect(completed(panel, 'Ellis Hart')).toContainText('0 jumps · 0 lb')
   await page.getByRole('link', { name: 'Workload', exact: true }).press('Enter')
@@ -1180,7 +1181,7 @@ test('shares keyboard checklist updates and resets the operation on landing', as
     const load = await createLoad(page, 5, '15:30')
     for (const state of ['Boarding', 'Airborne', 'Landed']) {
       await (await stateChoice(load, state)).press('Enter')
-      await expect(load.getByLabel('Load state')).toHaveText(state)
+      await expect(load.getByLabel('Change load state')).toHaveText(state)
     }
     await expect(observer.getByText('Turnaround 0 of 5', { exact: true })).toBeVisible()
     await observer.getByText('Turnaround 0 of 5', { exact: true }).press('Enter')
@@ -1230,12 +1231,12 @@ test('keeps instructor stats, donut and bars consistent through keep, void and r
       await dialog.getByRole('radio', { name: 'Keep as they are' }).check()
       await dialog.getByRole('radio', { name: choice }).check()
       await dialog.getByRole('button', { name: 'Apply correction' }).press('Enter')
-      await expect(load.getByLabel('Load state')).toHaveText('Created')
+      await expect(load.getByLabel('Change load state')).toHaveText('Created')
     }
     async function complete() {
       for (const state of ['Boarding', 'Airborne', 'Landed', 'Completed']) {
         await (await stateChoice(load, state)).press('Enter')
-        await expect(load.getByLabel('Load state')).toHaveText(state)
+        await expect(load.getByLabel('Change load state')).toHaveText(state)
       }
     }
     async function expectEllis(counted: boolean) {

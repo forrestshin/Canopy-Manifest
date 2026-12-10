@@ -435,7 +435,7 @@ it('retains landing-derived readiness records while superseding the milestone us
     .estimate.missing).toContain('no instructor landing recorded')
 })
 
-it('rolls back the correction when a historical crew member is already active elsewhere', async () => {
+it('rejects stale corrections atomically and leaves already reassigned crew on their active load', async () => {
   const first = await create('09:00')
   const second = await create('13:00')
   await add(first, 'demo-instructor-3', 'instructor')
@@ -443,14 +443,22 @@ it('rolls back the correction when a historical crew member is already active el
   await add(second, 'demo-instructor-3', 'instructor')
   const later = await advance(second, ['boarding'])
   const before = db.prepare('SELECT count(*) AS n FROM audit_events').get()
-  const attempt = await request('POST', `/loads/${first.id}/transition`, {
+  const correct = (version: number) => request('POST', `/loads/${first.id}/transition`, {
     state: 'created', version: complete.version, following: 'reset', completions: 'void',
-    followingVersions: [{ id: second.id, version: later.version }],
+    followingVersions: [{ id: second.id, version }],
   })
-  expect(attempt.json().code).toBe('PERSON_ALREADY_ASSIGNED')
+  expect((await correct(later.version - 1)).json().code).toBe('FOLLOWING_LOADS_CHANGED')
   expect((await board()).loads.map(item => item.state)).toEqual(['completed', 'boarding'])
   expect(db.prepare('SELECT count(*) AS n FROM audit_events').get()).toEqual(before)
   expect(db.prepare('SELECT voided_at FROM jump_completions').get()?.voided_at).toBeNull()
+  const saved = await correct(later.version)
+  expect(saved.statusCode, saved.body).toBe(200)
+  expect(saved.json().releasedGroups).toBe(1)
+  expect((await view(first.id)).assignments).toEqual([])
+  expect((await view(second.id)).assignments).toHaveLength(1)
+  expect(db.prepare('SELECT voided_at FROM jump_completions').get()?.voided_at).toBeTruthy()
+  expect(db.prepare("SELECT group_id FROM audit_events WHERE action='historical_assignment_released'").get()?.group_id)
+    .toBe(db.prepare("SELECT group_id FROM audit_events WHERE action='load_corrected'").get()?.group_id)
 })
 
 it('shares three checklist states, validates permissions and versions, and resets on landing with audit', async () => {

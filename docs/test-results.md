@@ -67,3 +67,10 @@ The development TSX loader was compiling the server login template without the J
 - A disposable hub started with `npm run dev` returned 200 for the login form, 401 with the form for an invalid sign-in, 303 for a valid sign-in, and 200 for the authenticated app.
 - `npm test` passed 243 tests across 11 files, including the new development loader regression.
 - `npm run test:e2e` built the app and passed 35 Chromium tests.
+
+## Polish 1 layout and load-state diagnosis
+
+- The layout matrix covers eight screens at 1280, 1366, 1440, 1536, and 1920 CSS px, DPR 1 and 2, and 100% and 150% text. It checks page overflow, header and card spacing, aligned field boxes, above-control labels, and inline choices. The original 1440 and 1920 px geometry checks and the keyboard walkthrough also passed. [Screenshots](design/polish/README.md)
+- Before the fix, Chromium showed all seven choices for each state in both a disposable copy of the development database and a fresh demo fixture. In the isolated matrix, none of the 12 earlier destinations was missing or disabled. Created had no earlier destination. Delayed and Canceled could return to Created. Current states and disallowed forward skips were disabled with reasons.
+- On the copied operating data, the initial two completed loads had members already active on a later load. Their Created options were enabled, but applying either correction returned `PERSON_ALREADY_ASSIGNED`. Boarding-to-Created succeeded on the two later loads. The existing browser fixtures had no such conflict and the unit suite explicitly expected the rejection.
+- After the fix, the four copied loads all moved to Created through the browser. The hub kept the later active assignments and closed the affected historical groups in the correction audit. The working database was opened read-only to make the disposable copy.

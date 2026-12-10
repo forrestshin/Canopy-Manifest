@@ -141,8 +141,7 @@ export function registerManifest(
     })
     return { topic: 'loads' as const, entityId: after.id, action, before: before && summary(before), after: summary(after) }
   }
-  function group(assignment: Assignment) {
-    const assignments = store.assignments(assignment.loadId)
+  function group(assignment: Assignment, assignments = store.assignments(assignment.loadId)) {
     const descendants = (parent: Assignment): Assignment[] =>
       [parent, ...assignments.filter(block => block.parentId === parent.id).flatMap(descendants)]
     return descendants(assignment)
@@ -243,22 +242,24 @@ export function registerManifest(
   }
   function restoreCrew(load: Load, now: string) {
     const members = store.assignments(load.id).filter(member => member.state === 'completed')
-    const restorable = members.filter(member => member.blockType !== 'media_flyer' || member.parentId)
+    const unavailableGroups = members.filter(member => !member.parentId)
+      .map(member => group(member, members))
+      .filter(group => group.some(member => store.activeFor(member.personId)))
+    const released = new Set(unavailableGroups.flat().map(member => member.id))
+    const restorable = members.filter(member => !released.has(member.id) && (member.blockType !== 'media_flyer' || member.parentId))
     if (restorable.length > load.capacity) throw new ManifestError(409, 'LOAD_FULL', 'The existing crew exceeds this aircraft’s current seat capacity.')
     for (const member of members) {
-      // A historical standalone flyer remains readable, but never becomes an active flyer again.
+      // Close the old assignment without moving anyone off their currently active load.
       if (!restorable.includes(member)) {
         store.closeAssignment(member.id, 'canceled', now)
         continue
-      }
-      if (store.activeFor(member.personId)) {
-        throw new ManifestError(409, 'PERSON_ALREADY_ASSIGNED', 'Someone from this load is assigned elsewhere. Remove their current assignment before reopening.')
       }
       checkPerson(member)
       checkParent(member, load, member.id)
       store.closeAssignment(member.id, 'active', now)
     }
     checkOccupants(load)
+    return unavailableGroups
   }
 
   function correction(before: Load, state: LoadState, options: Correction, actor: string, now: string) {
@@ -273,9 +274,12 @@ export function registerManifest(
       }
     }
     const group = [before, ...(options.following === 'reset' ? subsequent : [])]
-    if (group.some(load => load.state === 'completed') && !options.completions) {
+    const hasCompletedJumps = group.some(load => load.state === 'completed'
+      && store.assignments(load.id).some(member => Boolean(member.completionCounted)))
+    if (hasCompletedJumps && !options.completions) {
       throw new ManifestError(409, 'COMPLETION_DECISION_REQUIRED', 'Choose what to do with completed jumps.')
     }
+    let releasedGroups = 0
     const related = group.flatMap((load, index) => {
       const target = index === 0 ? state : 'created'
       const superseded = store.rewind(load.id, target, now)
@@ -295,7 +299,11 @@ export function registerManifest(
               before: { state: 'counted' }, after: { ...auditLoad('jump_voided', load, result).after, state: 'voided' } })
           }
         }
-        restoreCrew(result, now)
+        const unavailable = restoreCrew(result, now)
+        releasedGroups += unavailable.length
+        for (const member of unavailable.flat()) {
+          events.push(auditAssignment('historical_assignment_released', member.id, load.id, null))
+        }
       } else if (target === 'boarding' || target === 'airborne') {
         checkPlan(result, duration())
       }
@@ -305,7 +313,7 @@ export function registerManifest(
     return { ...auditLoad('load_corrected', before, result), after: {
       ...auditLoad('load_corrected', before, result).after,
       following: options.following ?? null, completions: options.completions ?? null,
-    }, related: [...related, ...flags.reconcile(now)], result }
+    }, related: [...related, ...flags.reconcile(now)], result: { ...result, releasedGroups } }
   }
 
   app.post<{ Params: Params; Body: { version: number; loadVersion: number } }>('/api/manifest/assignments/:id/void', {

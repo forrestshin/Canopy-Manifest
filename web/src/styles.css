@@ -720,8 +720,21 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
   background: var(--surface-container-lowest); color: var(--on-surface); }
 .load-media-note { padding: 0 var(--space-16px) var(--space-8px); }
 
-.load-state-label .menu-surface { inline-size: min(16rem, 42vw); max-block-size: 55vh; overflow: auto; }
-.load-state-menu { display: grid; gap: var(--space-4px); }
+.load-state-button { white-space: nowrap; }
+.state-chevron {
+  inline-size: .45em; block-size: .45em; flex: none;
+  border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor;
+  transform: translateY(-.15em) rotate(45deg);
+}
+.load-state-popover {
+  position: fixed; inset: auto; margin: 0; visibility: hidden; overflow: auto;
+  inline-size: min(16rem, calc(100vw - var(--space-16px)));
+  padding: var(--space-8px);
+  border: 1px solid var(--outline); border-radius: var(--shape-sm);
+  background: var(--surface-container-lowest); color: var(--on-surface); box-shadow: var(--elevation-3);
+}
+.load-state-popover:popover-open { display: grid; gap: var(--space-4px); }
+.load-state-popover[data-positioned="true"] { visibility: visible; }
 .load-state-menu .button { justify-content: start; }
 .load-state-menu p { margin: 0 var(--space-8px); }
 .load-correction, .load-correction fieldset { display: grid; gap: var(--space-8px); }

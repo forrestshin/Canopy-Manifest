@@ -26,6 +26,8 @@ export function fromLoad(block: ManifestAssignment, load: ManifestLoad): Picked 
   }
 }
 
+type WriteResult = { id?: string; releasedGroups?: number }
+
 export function useManifestInteraction(live: LiveData, open: boolean) {
   const [picked, setPicked] = useState<Picked | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -85,7 +87,8 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
   }
 
   async function write(path: string, body: object, options: {
-    method?: 'PATCH' | 'POST'; block?: string; success: string; done?: (result: { id?: string }) => void; point?: Point; nested?: boolean
+    method?: 'PATCH' | 'POST'; block?: string; success: string | ((result: WriteResult) => string);
+    done?: (result: WriteResult) => void; point?: Point; nested?: boolean
   }) {
     if (!live.connected || busy.current) return
     busy.current = true
@@ -94,14 +97,14 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
     setError('')
     setMessage('')
     try {
-      const result = await api<{ id?: string }>(path, {
+      const result = await api<WriteResult>(path, {
         method: options.method ?? 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(5000),
       })
       if (result.id && options.nested !== undefined) setSettled({ id: result.id, nested: options.nested, point: options.point })
-      setMessage(options.success)
+      setMessage(typeof options.success === 'function' ? options.success(result) : options.success)
       options.done?.(result)
     } catch (error) {
       if (options.block) returnBlock(options.block, options.point)
