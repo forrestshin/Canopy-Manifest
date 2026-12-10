@@ -81,7 +81,7 @@ async function tray() {
 it('requires a DZM session on every manifest route', async () => {
   const routes: [HTTPMethods, string][] = [
     ['GET', ''], ['POST', '/loads'], ['PATCH', '/duration'], ['PATCH', '/loads/x/plan'],
-    ['POST', '/loads/x/reorder'], ['POST', '/loads/x/transition'], ['GET', '/loads/x/candidates?blockType=instructor'],
+    ['POST', '/aircraft/x/load-order'], ['POST', '/loads/x/transition'], ['GET', '/loads/x/candidates?blockType=instructor'],
     ['POST', '/loads/x/assignments'], ['POST', '/assignments/x/remove'], ['POST', '/assignments/x/move'], ['POST', '/assignments/x/void'],
   ]
   for (const [method, url] of routes) expect((await app.inject({ method, url: root + url })).statusCode).toBe(401)
@@ -209,7 +209,7 @@ it('moves an instructor and nested passenger atomically and removes both to the 
 it('reorders and updates a planned time with version checks', async () => {
   const first = await create()
   const second = await create('11:00')
-  const reordered = await request('POST', `/loads/${second.id}/reorder`, { version: second.version, otherId: first.id, otherVersion: first.version })
+  const reordered = await request('POST', '/aircraft/demo-aircraft/load-order', { order: [second, first].map(({ id, version }) => ({ id, version })) })
   expect(reordered.statusCode).toBe(200)
   expect((await board()).loads.map(load => load.id)).toEqual([second.id, first.id])
   const stale = await request('PATCH', `/loads/${first.id}/plan`, { plannedLocal: '2026-12-05T13:00', version: first.version })

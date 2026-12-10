@@ -282,9 +282,10 @@ function LoadControls({ load, editableNeighbors, action, planVersion, setPlanVer
   const next = editableNeighbors.find(candidate => candidate.sequence > load.sequence)
 
   function reorder(other: ManifestLoad) {
-    void action.write(`${apiRoot}/loads/${load.id}/reorder`, {
-      version: load.version, otherId: other.id, otherVersion: other.version,
-    }, { success: 'Load order updated.' })
+    const order = editableNeighbors.map(item => item.id === load.id ? other : item.id === other.id ? load : item)
+    void action.write(`${apiRoot}/aircraft/${load.aircraftId}/load-order`, {
+      order: order.map(({ id, version }) => ({ id, version })),
+    }, { success: 'Loads reordered.' })
   }
   function plan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

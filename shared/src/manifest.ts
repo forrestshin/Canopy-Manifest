@@ -48,6 +48,16 @@ export interface ManifestLoad {
   assignments: ManifestAssignment[]
 }
 
+export interface LoadOrderEntry { id: string; version: number }
+
+export interface LoadOrderResult {
+  previous: LoadOrderEntry[]
+  order: (LoadOrderEntry & { sequence: number })[]
+  newBackToBackFlags: number
+  nextLoadId: string | null
+  undoId: string | null
+}
+
 export interface ManifestView {
   packages: Package[]
   aircraft: { id: string; name: string }[]

@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ChangeTopic } from '../../../shared/src/hub.js'
 import { writeTransaction } from './connection.js'
 
-type Summary = Readonly<Record<string, string | number | boolean | null>>
+type Summary = Readonly<Record<string, string | number | boolean | null | readonly Readonly<{ id: string; label: string; version: number }>[]>>
 
 export class VersionConflict extends Error {
   constructor(readonly currentVersion: number) {
@@ -30,11 +30,12 @@ interface AuditChange<T> extends AuditEntry {
 
 // Read and version-check inside write. Use allowlisted audit fields in the summaries.
 export function createChangeWriter(db: DatabaseSync, publish: (topic: ChangeTopic) => void) {
-  return function commitChange<T>(actorId: string, write: (now: string) => AuditChange<T>): T {
+  return function commitChange<T>(actorId: string, write: (now: string, groupId: string) => AuditChange<T> | { result: T; action?: undefined }): T {
     const change = writeTransaction(db, () => {
       const now = new Date().toISOString()
-      const change = write(now)
       const groupId = randomUUID()
+      const change = write(now, groupId)
+      if (change.action === undefined) return change
       const insert = db.prepare(`
         INSERT INTO audit_events
           (id, actor_id, occurred_at, action, entity, entity_id, before_summary, after_summary, created_at, updated_at, group_id)
@@ -46,7 +47,9 @@ export function createChangeWriter(db: DatabaseSync, publish: (topic: ChangeTopi
       }
       return change
     })
-    for (const topic of new Set([change.topic, ...(change.related ?? []).map(entry => entry.topic)])) publish(topic)
+    if (change.action !== undefined) {
+      for (const topic of new Set([change.topic, ...(change.related ?? []).map(entry => entry.topic)])) publish(topic)
+    }
     return change.result
   }
 }

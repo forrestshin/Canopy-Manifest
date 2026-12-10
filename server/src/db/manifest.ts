@@ -126,8 +126,20 @@ export function manifestStore(db: DatabaseSync) {
     plan(id: string, plannedAt: string | null, now: string) {
       db.prepare('UPDATE loads SET planned_at = ?, version = version + 1, updated_at = ? WHERE id = ?').run(plannedAt, now, id)
     },
-    sequence(id: string, sequence: number, now: string) {
-      db.prepare('UPDATE loads SET sequence = ?, version = version + 1, updated_at = ? WHERE id = ?').run(sequence, now, id)
+    loadOrder(aircraftId: string) {
+      return db.prepare(`SELECT id, sequence, state, version FROM loads WHERE aircraft_id = ?
+        ORDER BY sequence, id`).all(aircraftId) as unknown as Pick<LoadRow, 'id' | 'sequence' | 'state' | 'version'>[]
+    },
+    reorder(changes: { id: string; sequence: number }[], occupied: ReadonlySet<number>, now: string) {
+      // Stage in unused positive slots so even a unique index permits a rotation.
+      const stage = db.prepare('UPDATE loads SET sequence = ? WHERE id = ?')
+      const finish = db.prepare('UPDATE loads SET sequence = ?, version = version + 1, updated_at = ? WHERE id = ?')
+      let temporary = 1
+      for (const change of changes) {
+        while (occupied.has(temporary)) temporary++
+        stage.run(temporary++, change.id)
+      }
+      for (const change of changes) finish.run(change.sequence, now, change.id)
     },
     setDuration(minutes: number, now: string) {
       db.prepare("UPDATE settings SET load_duration_minutes = ?, version = version + 1, updated_at = ? WHERE id = 'default'").run(minutes, now)

@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
 import { denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
 import { backwardTransition, followingLoads, blockTypes, durationBounds, editableLoad, loadStates, stateLabels, transitions } from '../../../shared/src/manifest.js'
-import type { BlockType, LoadState } from '../../../shared/src/manifest.js'
+import type { BlockType, LoadOrderEntry, LoadOrderResult, LoadState } from '../../../shared/src/manifest.js'
 import type { AuditEntry, createChangeWriter } from '../db/changes.js'
 import { requireVersion } from '../db/changes.js'
 import { manifestStore } from '../db/manifest.js'
@@ -205,20 +205,60 @@ export function registerManifest(
     return { ...auditLoad('load_rescheduled', before, result), related: flags.reconcile(now), result }
   }))
 
-  app.post<{ Params: Params; Body: { version: number; otherId: string; otherVersion: number } }>('/api/manifest/loads/:id/reorder', {
-    schema: { params, body: object({ version, otherId: id, otherVersion: version }) },
-  }, request => commit(request.session!.staffId, now => {
-    const before = findLoad(request.params.id)
-    const other = findLoad(request.body.otherId)
-    requireEditable(before, request.body.version)
-    requireEditable(other, request.body.otherVersion)
-    if (before.id === other.id || before.aircraftId !== other.aircraftId) {
-      throw new ManifestError(400, 'INVALID_ORDER', 'Choose two different loads on the same aircraft.')
+  app.post<{ Params: Params; Body: { order: LoadOrderEntry[]; undoId?: string } }>('/api/manifest/aircraft/:id/load-order', {
+    schema: { params, body: object({ order: { type: 'array', items: object({ id, version }) }, undoId: id }, ['order']) },
+  }, request => commit<LoadOrderResult>(request.session!.staffId, (now, groupId) => {
+    const aircraftId = request.params.id
+    if (!store.aircraft().some(aircraft => aircraft.id === aircraftId)) {
+      throw new ManifestError(404, 'UNKNOWN_AIRCRAFT', 'Choose an aircraft from the hub.')
     }
-    store.sequence(before.id, other.sequence, now)
-    store.sequence(other.id, before.sequence, now)
-    const result = findLoad(before.id)
-    return { ...auditLoad('load_reordered', before, result), related: [auditLoad('load_reordered', other, findLoad(other.id)), ...flags.reconcile(now)], result }
+    const all = store.loadOrder(aircraftId)
+    const before = all.filter(load => editableLoad(load.state))
+    const requested = request.body.order
+    const versions = new Map(requested.map(load => [load.id, load.version]))
+    if (requested.length !== before.length || versions.size !== before.length || before.some(load => !versions.has(load.id))) {
+      throw new ManifestError(409, 'LOAD_ORDER_CHANGED', 'The open loads changed. Refresh the manifest and try again.')
+    }
+    if (new Set(all.map(load => load.sequence)).size !== all.length) {
+      throw new ManifestError(409, 'LOAD_ORDER_AMBIGUOUS', 'This aircraft has duplicate load numbers. Resolve them before reordering.')
+    }
+    if (before.some(load => versions.get(load.id) !== load.version)) {
+      throw new ManifestError(409, 'LOAD_ORDER_CHANGED', 'A load changed while you were reordering. Review the current order and try again.')
+    }
+    const byId = new Map(before.map(load => [load.id, load]))
+    const changes = requested.flatMap(({ id }, index) =>
+      byId.get(id)!.sequence === before[index].sequence ? [] : [{ id, sequence: before[index].sequence }])
+    const previous = before.map(({ id, version }) => ({ id, version }))
+    const result = (newBackToBackFlags: number, undoId: string | null) => ({
+      previous, newBackToBackFlags, undoId,
+      order: store.loadOrder(aircraftId).filter(load => editableLoad(load.state)).map(({ id, sequence, version }) => ({ id, sequence, version })),
+      nextLoadId: readiness.view(now).nextLoadId,
+    })
+    if (!changes.length) return { result: result(0, null) }
+    let restoreCleared: string[] = []
+    if (request.body.undoId) {
+      const prior = db.prepare(`SELECT before_summary, after_summary FROM audit_events
+        WHERE group_id = ? AND action = 'load_reordered' AND entity_id = ?`).get(request.body.undoId, aircraftId)
+      const snapshot = (value: unknown): LoadOrderEntry[] => value ? JSON.parse(String(value)).order ?? [] : []
+      const oldOrder = snapshot(prior?.before_summary)
+      const committedOrder = snapshot(prior?.after_summary)
+      if (oldOrder.length !== requested.length || committedOrder.length !== before.length ||
+        oldOrder.some((entry, index) => entry.id !== requested[index].id) ||
+        committedOrder.some((entry, index) => entry.id !== before[index].id || entry.version !== before[index].version)) {
+        throw new ManifestError(409, 'LOAD_ORDER_CHANGED', 'The loads changed since this reorder. Undo is no longer available.')
+      }
+      restoreCleared = db.prepare(`SELECT entity_id FROM audit_events WHERE group_id = ? AND action = 'flag_removed'
+        AND json_extract(before_summary, '$.status') = 'cleared'`).all(request.body.undoId).map(row => String(row.entity_id))
+    }
+    store.reorder(changes, new Set(all.map(load => load.sequence)), now)
+    const related = flags.reconcile(now, restoreCleared)
+    const adjacentRestrictions = new Set(workload.restrictions().filter(rule => rule.kind === 'no_back_to_back').map(rule => rule.id))
+    const response = result(related.filter(event => event.action === 'flag_created'
+      && adjacentRestrictions.has(String(event.after?.restrictionId))).length, groupId)
+    const labels = (order: { id: string; sequence: number; version: number }[]) =>
+      order.map(({ id, sequence, version }) => ({ id, label: `Load ${sequence}`, version }))
+    return { action: 'load_reordered', topic: 'loads', entityId: aircraftId,
+      before: { order: labels(before) }, after: { order: labels(response.order) }, related, result: response }
   }))
 
   app.patch<{ Body: { minutes: number; version: number } }>('/api/manifest/duration', {

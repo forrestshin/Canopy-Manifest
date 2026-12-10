@@ -14,6 +14,7 @@ interface Condition {
   restrictionId: string | null
   reason: string
   fingerprint: string
+  equivalentFingerprint?: string
 }
 interface ExistingFlag extends Condition, AssignmentFlag { status: 'open' | 'cleared' }
 
@@ -52,7 +53,7 @@ export function flagStore(db: DatabaseSync) {
       if (rule.kind === 'no_back_to_back') {
         const neighbors = adjacent(load, rule.staffId)
         if (neighbors.length) return { reason: `Back-to-back with ${neighbors.map(item => `Load ${item.sequence}`).join(' and ')}`,
-          trigger: neighbors.map(item => item.id) }
+          trigger: neighbors.map(item => item.id).sort() }
       }
       return null
     }
@@ -64,7 +65,9 @@ export function flagStore(db: DatabaseSync) {
         if (rule.staffId !== staffId) continue
         const condition = restrictionCondition(rule, load, passenger)
         if (condition) result.push({ kind: 'restriction', restrictionId: rule.id, reason: condition.reason,
-          fingerprint: hash([rule.kind, ...condition.trigger]) })
+          fingerprint: hash([rule.kind, ...condition.trigger]),
+          equivalentFingerprint: rule.kind === 'no_back_to_back' && condition.trigger.length === 2
+            ? hash([rule.kind, ...[...condition.trigger].reverse()]) : undefined })
       }
       if (passenger?.weightLb != null && passenger.weightLb > threshold) {
         result.push({ kind: 'overweight', restrictionId: null, reason: `Passenger exceeds the ${threshold} lb overweight limit`,
@@ -105,12 +108,14 @@ export function flagStore(db: DatabaseSync) {
     }
     const old = new Map(existing.map(flag => [key(flag), flag]))
     const next = new Map(desired.map(flag => [key(flag), flag]))
+    const same = (current: ExistingFlag | undefined, desired: Condition | undefined) =>
+      current && desired && (current.fingerprint === desired.fingerprint || current.fingerprint === desired.equivalentFingerprint)
     return {
-      retire: existing.filter(flag => next.get(key(flag))?.fingerprint !== flag.fingerprint),
-      create: desired.filter(flag => old.get(key(flag))?.fingerprint !== flag.fingerprint),
+      retire: existing.filter(flag => !same(flag, next.get(key(flag)))),
+      create: desired.filter(flag => !same(old.get(key(flag)), flag)),
       rename: desired.flatMap(flag => {
         const previous = old.get(key(flag))
-        return previous && previous.fingerprint === flag.fingerprint && previous.reason !== flag.reason
+        return previous && same(previous, flag) && previous.reason !== flag.reason
           ? [{ ...flag, id: previous.id }] : []
       }),
     }
@@ -122,7 +127,7 @@ export function flagStore(db: DatabaseSync) {
       const pending = plan()
       return Boolean(pending.create.length || pending.retire.length || pending.rename.length)
     },
-    reconcile(now: string): AuditEntry[] {
+    reconcile(now: string, restoreCleared: readonly string[] = []): AuditEntry[] {
       const pending = plan()
       const audits: AuditEntry[] = []
       const retire = db.prepare('UPDATE flags SET retired_at = ?, updated_at = ?, version = version + 1 WHERE id = ?')
@@ -135,7 +140,23 @@ export function flagStore(db: DatabaseSync) {
         INSERT INTO flags (id, assignment_id, kind, restriction_id, reason, fingerprint, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `)
+      const lookup = db.prepare(`SELECT id, assignment_id AS assignmentId, restriction_id AS restrictionId, fingerprint
+        FROM flags WHERE id = ? AND status = 'cleared' AND retired_at IS NOT NULL`)
+      const previousClears = restoreCleared.flatMap(id => {
+        const row = lookup.get(id)
+        return row ? [row] : []
+      })
       for (const flag of pending.create) {
+        const cleared = previousClears.find(row => row.assignmentId === flag.assignmentId && row.restrictionId === flag.restrictionId
+          && (row.fingerprint === flag.fingerprint || row.fingerprint === flag.equivalentFingerprint))
+        if (cleared) {
+          const id = String(cleared.id)
+          db.prepare('UPDATE flags SET retired_at = NULL, reason = ?, version = version + 1, updated_at = ? WHERE id = ?')
+            .run(flag.reason, now, id)
+          audits.push({ action: 'flag_restored', topic: 'flags', entityId: id,
+            before: { retired: true }, after: { retired: false, status: 'cleared' } })
+          continue
+        }
         const flagId = randomUUID()
         insert.run(flagId, flag.assignmentId, flag.kind, flag.restrictionId, flag.reason, flag.fingerprint, now, now)
         audits.push({ action: 'flag_created', topic: 'flags', entityId: flagId, before: null,

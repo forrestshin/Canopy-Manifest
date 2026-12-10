@@ -286,3 +286,9 @@ The Customers list combines name search with Denver date, check-in status, jump 
 ### Changes to tandem media packages
 
 The booking list, booking detail, and passenger block offer a package change menu. The confirmation shows the package names, dollar difference, and paid or owes choice. A price increase resets the suggested choice to Owes for a previously Paid booking. Package and payment update together with a version check and audit. An attached flyer, including a retained historical attachment, prevents replacing the flyer package with one that excludes flyers. Adding a flyer package requires a load that has yet to depart. Non-flyer add-ons are available after the jump when no flyer is attached. A pending payment affects eligibility for future assignment and leaves existing assignments in place.
+
+### Load order
+
+Load IDs are stable across reorders. Within one aircraft, Created, Delayed, and Boarding loads can exchange the sequence slots they already occupy. Airborne, Landed, Completed, and Canceled loads keep their numbers. Crews, assignments, planned times, milestones, and earlier audits stay with each load ID. The hub validates the entire editable order and all expected versions before applying it in one transaction. A current-version request for the existing order causes no write or broadcast.
+
+The reorder audit records previous and current labels with their load IDs. The hub reconciles adjacency flags using the new sequence and refreshes the next-load readiness projection. An unchanged adjacency keeps its cleared flag and displays the current load numbers. Undo uses the same endpoint with the previous order and post-change versions. It can restore cleared adjacency flags retired by that reorder. Weather and boarding rules continue to apply to their respective transitions.
