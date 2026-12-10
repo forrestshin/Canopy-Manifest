@@ -60,6 +60,8 @@ npm run dev:fresh
 
 This creates and marks `data/canopy-demo.sqlite` on first use. On subsequent runs it backs up the marked demo, resets it to a fresh day, and starts the development hub. Set `CANOPY_DB_PATH` to use another demo file. The launcher refuses production mode, unmarked files, and databases with pending SQLite changes.
 
+If the default demo file already exists and the launcher reports that it is ineligible, choose a path that does not exist yet, such as `CANOPY_DB_PATH=data/canopy-new-demo.sqlite npm run dev:fresh`. Standalone `npm run demo:reset` uses the regular hub path, `data/canopy.sqlite`, when `CANOPY_DB_PATH` is unset.
+
 To start with one automatic demo arrival every four minutes, run `CANOPY_DEMO_AUTO_ARRIVALS=4 npm run dev:fresh`. The same setting works with `npm run dev` on a marked demo. It accepts whole minutes from 2 through 10 and is ignored in production and on unmarked databases. Switch it off under **Admin → Demo tools**.
 
 Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The fresh demo starts with today’s Denver bookings, two empty untimed loads, and no jump or readiness history. Rerunning the seed preserves existing activity. With the hub stopped, run `npm run demo:reset` to back up a marked demo database and start a new day.

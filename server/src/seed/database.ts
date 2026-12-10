@@ -12,7 +12,7 @@ import { demoCredentials } from './demo.js'
 import { seed } from './seed.js'
 
 export type DemoMode = 'fresh' | 'history'
-const notDemo = 'Choose a marked demo database using CANOPY_DB_PATH. Private and unmarked databases are ineligible.'
+const notDemo = 'Choose a marked demo database using CANOPY_DB_PATH. Private and unmarked databases are ineligible. To create a fresh demo, set CANOPY_DB_PATH to an unused file and run npm run dev:fresh.'
 const occupiedTables = ['accounts', 'staff', 'customers', 'packages', 'aircraft', 'settings', 'audit_events'] as const
 
 export function demoMode(args: string[]): DemoMode {
