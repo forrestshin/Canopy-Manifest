@@ -2,13 +2,14 @@ import { plural } from '../../shared/src/plural.js'
 import { TurnaroundChecklist } from './Turnaround.js'
 import { MediaKey } from './Media.js'
 import { MediaPackageMenu } from './MediaPackage.js'
-import { AnchorMenu } from './ui/Anchored.js'
+import { AnchorMenu, AnchoredSurface } from './ui/Anchored.js'
 import { blockIcons } from './block-design.js'
 import { AnimatedNotice, Badge, Button, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Icon, Input, Notice, PageHeader, Meter, Progress, RollingValue, SectionCard, Select } from './ui/index.js'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { DragEvent, FormEvent } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { DragEvent, FormEvent, RefObject } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { Package, TrayPerson } from '../../shared/src/customers.js'
+import { mediaLabels, mediaLetter } from '../../shared/src/media.js'
 import { denverLocal } from '../../shared/src/denver-time.js'
 import { backwardTransition, durationBounds, editableLoad, followingLoads, loadStates, stateLabels, transitionUnavailable } from '../../shared/src/manifest.js'
 import type { BlockType, LoadState, ManifestAssignment, ManifestLoad, ManifestView } from '../../shared/src/manifest.js'
@@ -66,13 +67,19 @@ function allowDrop(event: DragEvent<HTMLElement>, action: ManifestInteraction, l
   event.dataTransfer.dropEffect = 'move'
 }
 
+type Candidate = TrayPerson & { bestFit?: boolean; reason?: string; warnings?: string[] }
+
+function useCandidates(load: ManifestLoad, slot: Slot, live: LiveData) {
+  const params = new URLSearchParams({ blockType: slot.type })
+  if (slot.parentId) params.set('parentId', slot.parentId)
+  return useResource<{ people: Candidate[] }>(`${apiRoot}/loads/${load.id}/candidates?${params}`, live)
+}
+
 function CandidateSearch({ load, slot, action, live, close }: {
   load: ManifestLoad; slot: Slot; action: ManifestInteraction; live: LiveData; close: () => void
 }) {
   const [query, setQuery] = useState('')
-  const params = new URLSearchParams({ blockType: slot.type })
-  if (slot.parentId) params.set('parentId', slot.parentId)
-  const { data, error, retry } = useResource<{ people: (TrayPerson & { bestFit?: boolean; reason?: string; warnings?: string[] })[] }>(`${apiRoot}/loads/${load.id}/candidates?${params}`, live)
+  const { data, error, retry } = useCandidates(load, slot, live)
   const people = (data?.people ?? []).filter(person => person.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return (
     <div className="candidate-panel panel-enter" aria-label={`Choose ${blockLabels[slot.type]}`}>
@@ -81,13 +88,10 @@ function CandidateSearch({ load, slot, action, live, close }: {
       </FormField>
       {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
       {data && (people.length ? <ul className="candidate-list">
-        {people.map(person => <li key={person.id} className="ranked-candidate">
+        {people.map(person => <li key={person.id}>
           <Button type="button" className="secondary" disabled={!action.enabled} onClick={() => {
             void action.place(fromTray(person), load, slot.type, slot.parentId, close)
           }}>{person.name}{person.weightLb !== null ? ` · ${person.weightLb} lb` : ''}</Button>
-          {person.bestFit && <Badge icon="check">Best fit</Badge>}
-          {person.reason && <p>{person.reason}</p>}
-          {person.warnings?.map(warning => <p className="rank-warning" key={warning}><Icon name="warning" /> {warning}</p>)}
         </li>)}
       </ul> : <EmptyMessage>No matching candidates.</EmptyMessage>)}
       <Button className="secondary" type="button" onClick={close}>Close search</Button>
@@ -95,10 +99,73 @@ function CandidateSearch({ load, slot, action, live, close }: {
   )
 }
 
+function TandemPicker({ load, slot, action, live, anchor, surfaceId, close, placed }: {
+  load: ManifestLoad; slot: Slot; action: ManifestInteraction; live: LiveData;
+  anchor: RefObject<HTMLButtonElement | null>; surfaceId: string; close: () => void; placed: () => void
+}) {
+  const { data, error, retry } = useCandidates(load, slot, live)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState<string | null>(null)
+  const listId = useId()
+  const people = (data?.people ?? []).filter(person => person.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const rowId = (id: string) => `${listId}-${id}`
+  const activePerson = people.find(person => person.id === active)
+  const choose = (person: Candidate) => {
+    if (action.enabled) void action.place(fromTray(person), load, slot.type, slot.parentId, placed)
+  }
+
+  return <AnchoredSurface anchor={anchor} id={surfaceId} open onClose={close}
+    className="tandem-picker" label="Choose tandem passenger" role="dialog" portal>
+    <FormField label="Find tandem passenger" leading="search">
+      <Input type="text" role="combobox" placeholder="Search by customer name" data-anchor-focus
+        aria-expanded={true} aria-controls={listId} aria-autocomplete="list"
+        aria-activedescendant={activePerson ? rowId(activePerson.id) : undefined}
+        value={query} onChange={event => { setQuery(event.target.value); setActive(null) }}
+        onKeyDown={event => {
+          if (event.key === 'Tab') { close(); anchor.current?.focus(); return }
+          if (!people.length) return
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            const direction = event.key === 'ArrowDown' ? 1 : -1
+            const index = activePerson ? people.indexOf(activePerson) : direction === 1 ? -1 : 0
+            const next = people[(index + direction + people.length) % people.length]
+            setActive(next.id)
+            document.getElementById(rowId(next.id))?.scrollIntoView({ block: 'nearest' })
+          } else if (event.key === 'Enter') {
+            event.preventDefault()
+            choose(activePerson ?? people[0])
+          }
+        }} />
+    </FormField>
+    {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
+    {data && !people.length && <EmptyMessage>No matching candidates.</EmptyMessage>}
+    <ul id={listId} role="listbox" aria-label="Tandem passengers" className="tandem-candidates">
+      {people.map(person => {
+        const letter = mediaLetter(person.media)
+        return <li key={person.id} id={rowId(person.id)} role="option" aria-disabled={!action.enabled}
+          aria-selected={person.id === active} className="tandem-candidate state-layer"
+          onMouseDown={event => event.preventDefault()} onClick={() => choose(person)}>
+          <span className="tandem-candidate-heading">
+            <strong>{person.name}</strong><span>{person.weightLb} lb</span>
+            {letter && <span className="media-badge" role="img" aria-label={mediaLabels[letter]}>{letter}</span>}
+            {person.bestFit && <Badge icon="check">Best fit</Badge>}
+          </span>
+          {person.reason && <span>{person.reason}</span>}
+          {person.warnings?.map(warning => <span className="rank-warning candidate-warning" key={warning}>
+            <Icon name="warning" />{warning}
+          </span>)}
+        </li>
+      })}
+    </ul>
+  </AnchoredSurface>
+}
+
 function AssignmentBlock({ block, load, action, live, highlights, flags, packages }: {
   block: ManifestAssignment; load: ManifestLoad; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]; packages: Package[]
 }) {
   const [showSlot, setShowSlot] = useState(false)
+  const slotButton = useRef<HTMLButtonElement>(null)
+  const slotId = useId()
   const [selectedId, setSelected] = useState<string | null>(null)
   const openFlags = flags.filter(flag => flag.assignmentId === block.id)
   const selected = openFlags.find(flag => flag.id === selectedId)
@@ -131,7 +198,7 @@ function AssignmentBlock({ block, load, action, live, highlights, flags, package
     }
   }, [settled])
   return (
-    <div ref={element} onPointerDown={event => {
+    <div ref={element} tabIndex={-1} aria-label={block.name} onPointerDown={event => {
       const target = event.target as HTMLElement
       if (target.closest('[data-motion-block]') === event.currentTarget) stopMotion(event.currentTarget, 'drop')
     }} data-motion-block={block.id} data-live-highlight={highlights.has(block.id) || undefined}
@@ -142,7 +209,7 @@ function AssignmentBlock({ block, load, action, live, highlights, flags, package
       onDragEnd={action.end}>
       <div className="manifest-block-header">
         <strong className="block-title">{block.name}</strong>{block.packageChange && <MediaPackageMenu customer={block.packageChange} packages={packages} live={live} compact />}
-        <span className="block-type"><Icon name={blockIcons[block.blockType]} /> {blockLabels[block.blockType]} · {block.weightLb === null ? 'Weight unavailable' : `${block.weightLb} lb`}</span>
+        <span className="block-type"><Icon name={blockIcons[block.blockType]} /> {blockLabels[block.blockType]}{block.weightLb !== null && ` · ${block.weightLb} lb`}</span>
         <span className="block-state">
           {pending ? <Progress circular label="Saving assignment" />
             : <Icon name={block.overweight || block.missingPrerequisites.length ? 'warning' : 'check'} />}
@@ -189,12 +256,16 @@ function AssignmentBlock({ block, load, action, live, highlights, flags, package
         <span data-drop-aperture aria-hidden="true" />
         {child ? <AssignmentBlock block={child} load={load} action={action} live={live} highlights={highlights} flags={flags} packages={packages} />
           : editable ? <>
-            <Button type="button" className="secondary slot-button" disabled={!action.enabled}
+            <Button ref={slotButton} type="button" className="secondary slot-button" disabled={!action.enabled}
+              aria-haspopup={isInstructor ? 'dialog' : undefined} aria-expanded={showSlot}
+              aria-controls={showSlot && isInstructor ? slotId : undefined}
               onClick={() => action.picked ? action.place(action.picked, load, nestedSlot.type, block.id) : setShowSlot(!showSlot)}>
               {blockLabels[nestedSlot.type]} slot
             </Button>
-            {showSlot && <CandidateSearch load={load} slot={nestedSlot}
-              action={action} live={live} close={() => setShowSlot(false)} />}
+            {showSlot && (isInstructor ? <TandemPicker load={load} slot={nestedSlot} action={action}
+              live={live} anchor={slotButton} surfaceId={slotId} close={() => setShowSlot(false)}
+              placed={() => { setShowSlot(false); element.current?.focus({ preventScroll: true }) }} />
+              : <CandidateSearch load={load} slot={nestedSlot} action={action} live={live} close={() => setShowSlot(false)} />)}
           </> : <span className="sealed-slot">No tandem passenger</span>}
       </div>}
     </div>

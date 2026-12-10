@@ -321,3 +321,7 @@ Information conveyed by motion (for example where a dragged block landed) must s
 - Banners reveal within their committed layout bounds. Page fade-through uses browser snapshots, so the active controls stay full-size. The operating state changes immediately. Modal exits use a noninteractive, fading snapshot after focus returns. Flag and blocker removals use the same idea so the live control disappears as soon as its state changes.
 - The sticky desktop toolbar keeps the FAB reachable when its label collapses. At narrow zoom layouts, the workload panel follows the board so essential controls remain reachable.
 - The [Pass B verification](docs/design/pass-b.md) records performance, playback samples, and field checks still outstanding.
+
+### Tandem passenger picker
+
+The instructor slot opens a top-layer combobox beside its trigger. It keeps the C-block height and board position fixed. The visible search label and list remain available to keyboard and pointer users. Arrow keys move through results while the input retains focus. Enter selects, and Escape returns focus to the slot. The first recommended passenger has a text and icon marker, with pairing warnings on separate lines.

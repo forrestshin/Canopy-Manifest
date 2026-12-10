@@ -850,3 +850,26 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 .load-state-popover.package-confirmation { inline-size: min(23rem, calc(100vw - var(--space-16px))); padding: var(--space-16px); }
 .package-confirmation form { display: grid; gap: var(--space-8px); }
 .package-confirmation h2 { margin-block: 0; }
+
+.load-state-popover.tandem-picker { inline-size: min(27rem, calc(100vw - var(--space-16px))); }
+.tandem-candidates { display: grid; gap: var(--space-4px); }
+.tandem-candidate {
+  display: grid; gap: var(--space-4px); padding: var(--space-8px);
+  border-radius: var(--shape-sm); min-block-size: var(--control-height); cursor: pointer;
+}
+.tandem-candidate[aria-selected="true"] {
+  background: var(--secondary-container); color: var(--on-secondary-container);
+  outline: var(--focus-width) solid var(--outline); outline-offset: calc(-1 * var(--focus-width));
+}
+.tandem-candidate[aria-disabled="true"] { cursor: wait; }
+.tandem-candidate-heading, .candidate-warning {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8px);
+}
+.tandem-candidate-heading { font-variant-numeric: tabular-nums; }
+.candidate-warning { align-items: center; }
+.manifest-block-header { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.manifest-block-header > *, .instructor-mouth, .instructor-mouth > *, .media-dock > * { min-inline-size: 0; }
+.instructor-mouth { margin-inline-end: calc(-1 * var(--space-1)); }
+.instructor-mouth .manifest-block { margin-inline: 0; }
+.instructor-mouth > .slot-button, .media-dock > .slot-button { max-inline-size: 100%; white-space: normal; }
+.notched-block { margin-block: var(--space-4px); }
