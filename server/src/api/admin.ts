@@ -1,3 +1,5 @@
+import { mediaAttributes } from '../../../shared/src/media.js'
+import type { MediaAttributes } from '../../../shared/src/media.js'
 import { maximumPriceCents } from '../../../shared/src/money.js'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
@@ -16,7 +18,7 @@ import { identifier, integer, objectSchema, revision, text } from './validation.
 type Params = { id: string }
 type StaffBody = Omit<RosterMember, 'id' | 'version'>
 type RestrictionBody = Omit<Restriction, 'id' | 'staffId' | 'version'>
-type PackageBody = { name: string; priceCents: number }
+type PackageBody = { name: string; priceCents: number } & Partial<MediaAttributes>
 const bool = { type: 'boolean' }
 const params = objectSchema({ id: identifier })
 const staffFields = {
@@ -26,15 +28,16 @@ const restrictionFields = {
   kind: { enum: restrictionKinds }, limitLb: { ...integer(40, 500), type: ['integer', 'null'] },
   note: { type: ['string', 'null'], maxLength: 140 }, active: bool,
 }
-const packageFields = { name: text(100), priceCents: integer(0, maximumPriceCents) }
+const boolean = { type: 'boolean' }
+const packageFields = { name: text(100), priceCents: integer(0, maximumPriceCents), photos: boolean, video: boolean, flyer: boolean }
 
 export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>) {
   const workload = workloadStore(db)
   const flags = flagStore(db)
   const aircraft = () => db.prepare('SELECT id, name, seat_capacity AS capacity, version FROM aircraft ORDER BY name, id')
     .all() as unknown as AdminView['aircraft']
-  const packages = () => db.prepare('SELECT id, name, price_cents AS priceCents, version FROM packages ORDER BY name, id')
-    .all() as unknown as AdminView['packages']
+  const packages = () => db.prepare('SELECT id, name, price_cents AS priceCents, version, photos, video, flyer FROM packages ORDER BY name, id')
+    .all().map(row => ({ ...(row as unknown as AdminView['packages'][number]), ...mediaAttributes(row) }))
   const settings = () => {
     const settings = workload.settings()
     if (!settings) throw new ManifestError(409, 'SETTINGS_MISSING', 'Seed the hub settings before using Admin.')
@@ -93,23 +96,26 @@ export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: Re
       const id = existing?.id ?? randomUUID()
       const name = input.name.trim()
       const before = existing ? find(packages().find(item => item.id === id), 'Package') : null
+      const media = mediaAttributes({ ...before, ...input })
+      if (media.flyer && !media.video) throw new ManifestError(400, 'FLYER_REQUIRES_VIDEO', 'A package with a media flyer must include video.')
+      const values = [name, input.priceCents, Number(media.photos), Number(media.video), Number(media.flyer)] as const
       if (existing && before) {
         requireVersion(before, existing.version)
-        db.prepare('UPDATE packages SET name = ?, price_cents = ?, version = version + 1, updated_at = ? WHERE id = ?')
-          .run(name, input.priceCents, now, id)
+        db.prepare('UPDATE packages SET name = ?, price_cents = ?, photos = ?, video = ?, flyer = ?, version = version + 1, updated_at = ? WHERE id = ?')
+          .run(...values, now, id)
       } else {
-        db.prepare('INSERT INTO packages (id, name, price_cents, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-          .run(id, name, input.priceCents, now, now)
+        db.prepare('INSERT INTO packages (id, name, price_cents, photos, video, flyer, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(id, ...values, now, now)
       }
       return { action: existing ? 'package_updated' : 'package_created', topic: 'packages', entityId: id,
         before: before && { priceCents: before.priceCents },
-        after: { priceCents: input.priceCents, nameChanged: name !== before?.name }, result: { id } }
+        after: { ...media, priceCents: input.priceCents, nameChanged: name !== before?.name }, result: { id } }
     })
   }
-  app.post<{ Body: PackageBody }>('/api/admin/packages', { schema: { body: objectSchema(packageFields) } },
+  app.post<{ Body: PackageBody }>('/api/admin/packages', { schema: { body: objectSchema(packageFields, ['name', 'priceCents']) } },
     request => savePackage(request.session!.staffId, request.body))
   app.patch<{ Params: Params; Body: PackageBody & { version: number } }>('/api/admin/packages/:id',
-    { schema: { params, body: objectSchema({ ...packageFields, version: revision }) } },
+    { schema: { params, body: objectSchema({ ...packageFields, version: revision }, ['name', 'priceCents', 'version']) } },
     request => savePackage(request.session!.staffId, request.body, { id: request.params.id, version: request.body.version }))
 
   function saveStaff(actor: string, input: StaffBody, existing?: { id: string; version: number }) {

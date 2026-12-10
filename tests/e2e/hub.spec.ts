@@ -1011,3 +1011,23 @@ test('edits a package price in dollars and preserves integer cents', async ({ pa
   const packages = (await (await page.request.get(hub.origin + '/api/packages')).json()).packages
   expect(packages.find((item: { id: string }) => item.id === 'demo-tandem').priceCents).toBe(24950)
 })
+
+test('shows package letters with hover and keyboard explanations', async ({ page, hub }) => {
+  await signIn(page, hub.origin)
+  await page.getByRole('link', { name: 'Customers', exact: true }).click()
+  const table = page.getByRole('main').getByRole('table')
+  for (const [customer, letter] of [['Maya Brooks', 'P'], ['Skyler Fox', 'V'], ['Tatum Gray', 'B'], ['Theo Park', 'U']]) {
+    const badge = table.getByRole('row').filter({ hasText: customer }).getByRole('img')
+    await expect(badge).toHaveText(letter)
+  }
+  const photos = table.getByRole('img', { name: 'Photos package', exact: true })
+  await photos.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Photos package')
+  await page.mouse.move(0, 0)
+  await photos.focus()
+  await expect(page.getByRole('tooltip')).toHaveText('Photos package')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await page.getByText('Media key', { exact: true }).press('Enter')
+  await expect(page.getByText('Ultimate package with media flyer', { exact: true })).toBeVisible()
+})

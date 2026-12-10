@@ -731,3 +731,15 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 @media (min-width: 76rem) {
   .today-readiness { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .65fr); }
 }
+
+.media-badge {
+  display: inline-grid; place-items: center; min-inline-size: 1.5rem; min-block-size: 1.5rem;
+  color: var(--on-info-container); background: var(--info-container); border: 1px solid var(--info);
+  border-radius: var(--shape-full); font-weight: 800; font-size: var(--type-label-lg-size);
+}
+.media-tooltip {
+  position: fixed; z-index: 30; max-inline-size: 12rem; pointer-events: none;
+  padding: var(--space-4px) var(--space-8px); border-radius: var(--shape-xs);
+  background: var(--inverse-surface); color: var(--inverse-on-surface);
+}
+.media-key > div { display: grid; grid-template-columns: 1.5rem 1fr; gap: var(--space-8px); padding-block: var(--space-4px); }

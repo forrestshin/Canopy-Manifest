@@ -1,9 +1,13 @@
+import { mediaAttributes } from '../../../shared/src/media.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { defaultOverweightLimit } from '../../../shared/src/customers.js'
 import type { BookingInput, Customer, CustomerDetail, Package, ScheduleSummary, TrayPerson } from '../../../shared/src/customers.js'
 import { assessCheckIn } from '../domain/check-in.js'
 
-type CustomerRow = Omit<Customer, 'waiverSigned' | 'hasActiveAssignment' | 'eligible' | 'missingPrerequisites' | 'overweight' | 'overweightLimitLb'> & {
+type CustomerRow = Omit<Customer, 'media' | 'waiverSigned' | 'hasActiveAssignment' | 'eligible' | 'missingPrerequisites' | 'overweight' | 'overweightLimitLb'> & {
+  photos: number | null
+  video: number | null
+  flyer: number | null
   waiverSigned: number
   hasActiveAssignment: number
 }
@@ -12,14 +16,14 @@ const selectCustomer = `
   SELECT c.id, c.name, c.phone, c.jump_type AS jumpType, c.booking_type AS bookingType,
     c.scheduled_at AS scheduledAt, c.package_id AS packageId, p.name AS packageName, p.price_cents AS priceCents,
     c.arrival_status AS arrivalStatus, c.weight_lb AS weightLb, c.weighed_at AS weighedAt,
-    c.waiver_signed AS waiverSigned, c.payment_status AS paymentStatus, c.version,
+    p.photos, p.video, p.flyer, c.waiver_signed AS waiverSigned, c.payment_status AS paymentStatus, c.version,
     EXISTS (SELECT 1 FROM assignments a WHERE a.person_id = c.id AND a.state = 'active') AS hasActiveAssignment
   FROM customers c LEFT JOIN packages p ON p.id = c.package_id
 `
 
-function describe(row: CustomerRow, overweightLimitLb: number): Customer {
+function describe({ photos, video, flyer, ...row }: CustomerRow, overweightLimitLb: number): Customer {
   const checklist = { ...row, waiverSigned: row.waiverSigned === 1, hasActiveAssignment: row.hasActiveAssignment === 1 }
-  return { ...checklist, ...assessCheckIn(checklist, overweightLimitLb), overweightLimitLb }
+  return { ...checklist, media: mediaAttributes({ photos, video, flyer }), ...assessCheckIn(checklist, overweightLimitLb), overweightLimitLb }
 }
 
 export function customerSummary(customer: Customer): ScheduleSummary {
@@ -35,7 +39,7 @@ export function customerSummary(customer: Customer): ScheduleSummary {
 export function customerStore(db: DatabaseSync) {
   const fetchCustomer = db.prepare(`${selectCustomer} WHERE c.id = ?`)
   const limit = db.prepare("SELECT overweight_limit_lb AS pounds FROM settings WHERE id = 'default'")
-  const packageQuery = db.prepare('SELECT id, name, price_cents AS priceCents FROM packages ORDER BY price_cents, name, id')
+  const packageQuery = db.prepare('SELECT id, name, price_cents AS priceCents, photos, video, flyer FROM packages ORDER BY price_cents, name, id')
   const packageExists = db.prepare('SELECT 1 FROM packages WHERE id = ?')
   const staffTray = db.prepare(`
     SELECT s.id, s.name, CASE WHEN r.id IS NOT NULL THEN 'instructor' ELSE 'media_flyer' END AS blockType
@@ -92,7 +96,7 @@ export function customerStore(db: DatabaseSync) {
         .map(row => describe(row, threshold))
     },
     packages() {
-      return packageQuery.all() as unknown as Package[]
+      return packageQuery.all().map(row => ({ ...(row as unknown as Package), ...mediaAttributes(row) }))
     },
     hasPackage(id: string) {
       return Boolean(packageExists.get(id))
@@ -113,7 +117,7 @@ export function customerStore(db: DatabaseSync) {
         .map(customer => ({
           id: customer.id, name: customer.name, source: 'customer', weightLb: customer.weightLb,
           blockType: customer.jumpType === 'tandem' ? 'tandem_passenger' : customer.jumpType,
-          overweight: customer.overweight,
+          overweight: customer.overweight, media: customer.media,
         }))
       const customerIds = new Set(customers.map(customer => customer.id))
       const staff = staffTray.all() as unknown as Pick<TrayPerson, 'id' | 'name' | 'blockType'>[]

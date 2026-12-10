@@ -1,3 +1,5 @@
+import type { Package } from './customers.js'
+
 export const availabilityValues = ['available', 'on_break', 'unavailable'] as const
 export type Availability = typeof availabilityValues[number]
 export const restrictionKinds = ['max_passenger_weight', 'no_back_to_back', 'operational_note'] as const
@@ -64,7 +66,7 @@ export interface AdminSettings {
 export interface AdminView {
   settings: AdminSettings
   aircraft: { id: string; name: string; capacity: number; version: number }[]
-  packages: { id: string; name: string; priceCents: number; version: number }[]
+  packages: (Package & { version: number })[]
   staff: RosterMember[]
   restrictions: Restriction[]
 }

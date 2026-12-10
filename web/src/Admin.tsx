@@ -75,11 +75,14 @@ function PackageEditor({ item, controls }: { item?: AdminView['packages'][number
         return Promise.resolve(false)
       }
       return controls.write(`${admin}/packages${item ? `/${item.id}` : ''}`,
-        { name: clock(fields, 'name'), priceCents, ...(item ? { version: item.version } : {}) }, item ? 'PATCH' : 'POST')
+        { name: clock(fields, 'name'), priceCents, photos: fields.has('photos'), video: fields.has('video'), flyer: fields.has('flyer'), ...(item ? { version: item.version } : {}) }, item ? 'PATCH' : 'POST')
     }}>
     <label className="manifest-field">Package name<Input name="name" maxLength={100} required defaultValue={item?.name} /></label>
     <TextField label="Price (USD)" name="price" inputMode="decimal" required defaultValue={item ? formatPrice(item.priceCents) : ''}
       error={priceError || undefined} onInput={() => setPriceError('')} />
+    <Choice kind="checkbox" label="Photos included" name="photos" defaultChecked={item?.photos} />
+    <Choice kind="checkbox" label="Video included" name="video" defaultChecked={item?.video} />
+    <Choice kind="checkbox" label="Media flyer included" name="flyer" defaultChecked={item?.flyer} />
   </Editor>
 }
 

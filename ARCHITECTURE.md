@@ -267,3 +267,5 @@ Earnings and payroll, expenses, media workflow, payment processing, waiver text 
 New loads may omit planned time and stay in sequence order. SQLite already allows NULL in `loads.planned_at` from migration 001, so existing databases need no scheduling schema change. When both times exist, the overlap window applies, including completed loads. When either time is absent, there is a scheduling conflict only if both loads are boarding or airborne. The unique active-person rule still applies in every load state. Back-to-back restrictions use aircraft and sequence within the operating day. Unscheduled loads use creation time to determine the operating day.
 
 Package prices use formatted USD in the interface. Admin parses decimal strings exactly, with a $1,000,000.00 maximum. The hub accepts and stores integer cents.
+
+Packages carry independent photos, video, and flyer flags, defaulting to false on existing rows. The demo preserves the original package IDs and adds five fictional media tiers. Flyer inclusion requires video. The badges display P, V, B, or U from flags, with descriptions available on hover and focus.

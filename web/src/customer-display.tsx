@@ -1,3 +1,4 @@
+import { MediaBadge } from './Media.js'
 import { Badge, DataTable, Icon, TableRow } from './ui/index.js'
 import { jumpLabels } from '../../shared/src/customers.js'
 import type { Customer } from '../../shared/src/customers.js'
@@ -34,7 +35,7 @@ export function CustomerTable({ customers, showDate = false }: { customers: Cust
         <tbody>{customers.map(customer => (
           <TableRow key={customer.id}>
             <th scope="row">
-              <a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a>
+              <a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a> <MediaBadge media={customer.media} />
               <span className="state-detail">{jumpLabels[customer.jumpType]} · {customer.bookingType === 'walk_in' ? 'Walk-in' : 'Reservation'}</span>
             </th>
             <td><time dateTime={customer.scheduledAt}>{(showDate ? appointmentFormat : arrivalTimeFormat).format(new Date(customer.scheduledAt))}</time></td>

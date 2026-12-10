@@ -1,3 +1,5 @@
+import type { MediaAttributes } from './media.js'
+
 export const jumpTypes = ['tandem', 'fun_jumper', 'aff'] as const
 export type JumpType = typeof jumpTypes[number]
 export const jumpLabels: Record<JumpType, string> = { tandem: 'Tandem', fun_jumper: 'Fun jumper', aff: 'AFF' }
@@ -44,6 +46,7 @@ export interface Customer {
   scheduledAt: string
   packageId: string | null
   packageName: string | null
+  media: MediaAttributes
   priceCents: number | null
   arrivalStatus: ArrivalStatus
   weightLb: number | null
@@ -58,7 +61,7 @@ export interface Customer {
   version: number
 }
 
-export interface Package {
+export interface Package extends MediaAttributes {
   id: string
   name: string
   priceCents: number
@@ -96,6 +99,7 @@ export interface TrayPerson {
   name: string
   blockType: keyof typeof blockLabels
   source: 'customer' | 'staff'
+  media?: MediaAttributes
   weightLb: number | null
   overweight: boolean
 }

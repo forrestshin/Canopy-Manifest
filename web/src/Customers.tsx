@@ -1,3 +1,4 @@
+import { MediaBadge, MediaKey } from './Media.js'
 import { AnimatedNotice, Button, ButtonLink, Card, Chip, Choice, Dialog, EmptyMessage, Input, Notice, Select, TextField } from './ui/index.js'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -40,7 +41,7 @@ export function Customers({ live }: { live: LiveData }) {
   return (
     <>
       <div className="page-heading customers-toolbar">
-        <h1>Customers</h1>
+        <h1>Customers</h1><MediaKey />
         {live.connected && <ButtonLink icon="add" variant="extended-fab" href="#customers/new">New booking</ButtonLink>}
       </div>
       <Card variant="outlined" className="panel">
@@ -310,7 +311,7 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
       <div className="detail-column">
         <Card className="editor-panel" variant="outlined">
           <h2>Booking details</h2>
-          <CustomerState customer={customer} />
+          <MediaBadge media={customer.media} /> <CustomerState customer={customer} />
           <dl className="booking-details">
             <div><dt>Type</dt><dd>{bookingLabels[customer.bookingType]} · {jumpLabels[customer.jumpType]}</dd></div>
             <div><dt>Scheduled arrival</dt><dd><time dateTime={customer.scheduledAt}>{appointmentFormat.format(new Date(customer.scheduledAt))}</time></dd></div>

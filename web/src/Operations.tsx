@@ -1,3 +1,4 @@
+import { MediaBadge } from './Media.js'
 import { blockIcons } from './block-design.js'
 import { useLayoutEffect, useRef } from 'react'
 import { Button, ButtonLink, Card, EmptyMessage, Icon, Notice, Progress, Skeleton } from './ui/index.js'
@@ -64,7 +65,7 @@ export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: 
                 <li key={person.id} data-motion-block={person.id} data-dragging={manifest?.dragging && manifest.picked?.id === person.id} className={`person-block block-${person.blockType}${person.overweight ? ' block-flagged' : ''}${manifest?.pending === person.id ? ' block-pending' : ''}`}
                   draggable={manifest?.enabled ?? false} onDragStart={manifest ? event => manifest.start(event, fromTray(person)) : undefined}
                   onDragEnd={manifest?.end}>
-                  <span className="block-title">{person.name}</span>
+                  <span className="tray-identity"><span className="block-title">{person.name}</span> <MediaBadge media={person.media} /></span>
                   <span className="block-type"><Icon name={blockIcons[person.blockType]} /> {blockLabels[person.blockType]}{person.weightLb !== null && ` · ${person.weightLb} lb`}</span>
                   <span className="block-state">
                     {manifest?.pending === person.id ? <><Progress circular label="Saving assignment" /> Saving assignment</>
@@ -87,7 +88,7 @@ function TodaySection({ title, customers, empty, icon }: { title: string; custom
     <div className="section-heading"><h2><Icon name={icon} /> {title}</h2><span className="count">{customers.length}</span></div>
     {customers.length ? <ul className="today-arrivals">
       {customers.map(customer => <li key={customer.id}>
-        <div><a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a>
+        <div><a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a><MediaBadge media={customer.media} />
           <time dateTime={customer.scheduledAt}>{arrivalTimeFormat.format(new Date(customer.scheduledAt))}</time></div>
         <CustomerState customer={customer} />
       </li>)}

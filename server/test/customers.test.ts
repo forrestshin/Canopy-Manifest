@@ -109,7 +109,7 @@ describe('customer API', () => {
     expect(walkIn).toMatchObject({ arrivalStatus: 'arrived', eligible: false,
       missingPrerequisites: ['Measured weight', 'Signed waiver'] })
     const packages = (await app.inject({ url: '/api/packages', cookies })).json().packages
-    expect(packages).toHaveLength(3)
+    expect(packages).toHaveLength(8)
     expect(packages.every((item: { priceCents: number }) => Number.isInteger(item.priceCents))).toBe(true)
   })
 

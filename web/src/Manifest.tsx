@@ -1,3 +1,4 @@
+import { MediaBadge, MediaKey } from './Media.js'
 import { blockIcons } from './block-design.js'
 import { AnimatedNotice, AutofillList, Badge, Button, Dialog, EmptyMessage, Icon, Input, Notice, Meter, Progress, RollingValue, Select } from './ui/index.js'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -123,7 +124,7 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
       onDragStart={event => action.start(event, item)}
       onDragEnd={action.end}>
       <div className="manifest-block-header">
-        <strong className="block-title">{block.name}</strong>
+        <strong className="block-title">{block.name}</strong><MediaBadge media={block.media} />
         <span className="block-type"><Icon name={blockIcons[block.blockType]} /> {blockLabels[block.blockType]} · {block.weightLb === null ? 'Weight unavailable' : `${block.weightLb} lb`}</span>
         <span className="block-state">
           {pending ? <Progress circular label="Saving assignment" />
@@ -382,7 +383,7 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
     block.blockType === 'instructor' && (openAssignments.has(block.id) ||
       load.assignments.some(child => child.parentId === block.id && openAssignments.has(child.id)))).map(block => block.personId)))
   return <div className="manifest-layout"><div className="manifest-board">
-    <div className="page-heading"><h1>Manifest</h1></div>
+    <div className="page-heading"><h1>Manifest</h1><MediaKey /></div>
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     {data && <>
       <Setup data={data} action={action} />

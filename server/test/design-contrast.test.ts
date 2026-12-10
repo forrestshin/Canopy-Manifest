@@ -51,7 +51,7 @@ describe('Material 3 role and state contrast', () => {
 
   const boundaries = [
     ...surfaces.flatMap(surface => [['outline', surface], ['focus', surface]]),
-    ['focus', 'focus-inner'], ['warning', 'warning-container'], ['error', 'error-container'],
+    ['focus', 'focus-inner'], ['warning', 'warning-container'], ['error', 'error-container'], ['info', 'info-container'],
     ...types.flatMap(type => [
       [`block-${type}-accent`, `block-${type}`],
       ['focus', `block-${type}`], ['focus-inner', `block-${type}-flagged`],

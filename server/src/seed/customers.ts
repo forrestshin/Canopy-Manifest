@@ -9,6 +9,16 @@ export function seedCustomers(db: DatabaseSync, now: Date) {
       ('demo-aff', 'AFF Student Jump', 19500)
     ON CONFLICT(id) DO NOTHING
   `)
+  db.exec(`
+    INSERT INTO packages (id, name, price_cents, photos, video, flyer) VALUES
+      ('demo-standard', 'Standard', 24900, 0, 0, 0),
+      ('demo-photos', 'Photos', 28900, 1, 0, 0),
+      ('demo-video', 'Video', 30900, 0, 1, 0),
+      ('demo-both', 'Photos and video', 34900, 1, 1, 0),
+      ('demo-ultimate', 'Ultimate', 39900, 1, 1, 1)
+    ON CONFLICT(id) DO NOTHING
+  `)
+  const mediaPackages: Record<number, string> = { 0: 'demo-photos', 1: 'demo-ultimate', 2: 'demo-ultimate', 5: 'demo-video', 9: 'demo-both' }
   const insert = db.prepare(`
     INSERT INTO customers (id, name, phone, jump_type, booking_type, scheduled_at, package_id,
       weight_lb, weighed_at, arrival_status, waiver_signed, payment_status)
@@ -34,6 +44,6 @@ export function seedCustomers(db: DatabaseSync, now: Date) {
   for (const [index, [name, jump, type, time, weight, arrival, waiver, payment]] of bookings.entries()) {
     const scheduledAt = fromDenverLocal(`${demoDay}T${time}`)!
     insert.run(`demo-customer-${index + 1}`, name, `303-555-01${String(index + 1).padStart(2, '0')}`,
-      jump, type, scheduledAt, packageIds[jump], weight, weight === null ? null : measuredAt, arrival, waiver, payment)
+      jump, type, scheduledAt, mediaPackages[index] ?? packageIds[jump], weight, weight === null ? null : measuredAt, arrival, waiver, payment)
   }
 }
