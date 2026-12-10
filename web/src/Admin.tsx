@@ -1,3 +1,4 @@
+import { DemoTools } from './DemoTools.js'
 import { TurnaroundAdmin } from './Turnaround.js'
 import { Appearance } from './Appearance.js'
 import type { AppearanceSettings } from '../../shared/src/theme-palette.js'
@@ -186,6 +187,7 @@ export function Admin({ live, appearance }: { live: LiveData; appearance?: Appea
     {(loadError || !data) && <ResourceMessage error={loadError} retry={retry} connected={live.connected} />}
     {data && <div className="admin-layout">
       <div className="admin-stack">
+        {data.demoTools && <DemoTools live={live} />}
         {appearance && <Appearance current={appearance} live={live} />}
         <SectionCard aria-labelledby="admin-settings"><h2 id="admin-settings">Operating settings</h2>
           <Settings key={data.settings.version} settings={data.settings} controls={controls} />

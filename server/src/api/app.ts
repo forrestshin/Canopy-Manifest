@@ -1,3 +1,4 @@
+import { registerDemoTools } from './demo-tools.js'
 import { registerTurnaround } from './turnaround.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -39,7 +40,8 @@ const loginSchema = {
   },
 } as const
 
-export async function createHub(db: DatabaseSync, serveWeb = true, transitionGuards: readonly TransitionGuard[] = []) {
+export async function createHub(db: DatabaseSync, serveWeb = true, transitionGuards: readonly TransitionGuard[] = [],
+  options: { production?: boolean; demoRandom?: () => number } = {}) {
   const app = Fastify({ logger: false, bodyLimit: 16 * 1024, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } })
   const auth = authStore(db)
   const events = createEventStream()
@@ -160,7 +162,8 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
     }))
   }
   registerManifest(app, db, commitChange, [weather.guard, flags.guard, ...transitionGuards])
-  registerAdmin(app, db, commitChange)
+  const demoTools = registerDemoTools(app, db, commitChange, options.production ?? process.env.NODE_ENV === 'production', options.demoRandom)
+  registerAdmin(app, db, commitChange, demoTools)
   registerAppearance(app, appearance, commitChange)
   registerReadiness(app, db, commitChange)
   registerTurnaround(app, db, commitChange)

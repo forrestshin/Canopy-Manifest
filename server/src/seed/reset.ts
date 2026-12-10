@@ -5,7 +5,7 @@ import { demoMode, resetDemoFile } from './database.js'
 
 try {
   const saved = await resetDemoFile(databasePath(), backupDirectory(), demoMode(process.argv.slice(2)))
-  console.log(`Demo database reset. Backup saved at ${saved}`)
+  console.log(`Demo database reset with auto-arrivals off. Backup saved at ${saved}`)
 } catch (error) {
   reportFailure(error, 'Could not reset the demo database.')
 }

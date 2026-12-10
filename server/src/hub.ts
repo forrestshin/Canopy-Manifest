@@ -17,7 +17,7 @@ export async function startHub({
     const database = db = openDatabase(path)
     migrate(database)
     if (production) await requirePrivateAccount(database)
-    const { app } = await createHub(database)
+    const { app } = await createHub(database, true, [], { production })
     let closing = false
     function shutdown() {
       if (closing) return

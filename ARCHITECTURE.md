@@ -309,3 +309,7 @@ The picker, Workload cards, and Manifest workload panel show the reason for each
 For an instructor’s tandem slot, eligible unassigned passengers are ordered by distance from the complementary peer percentile of completed plus committed weight. Exclude unavailable and Tier 3 peers, with the slot instructor always included. Equal weights share their mean percentile. Break equal fit by earliest recorded arrival or check-in, then stable customer ID. Integer-scaled percentiles preserve exact ties. Warnings are evaluated after sorting and normal assignment checks still apply.
 
 Use the shared English pluralization helper for count-dependent copy, including server readiness messages and browser labels.
+
+### Demo arrivals
+
+On a marked demo hub running in development, open **Admin → Demo tools** to add 1–20 unassigned fictional arrivals for the current Denver day. The optional automatic timer adds one arrival every 2–10 minutes while the hub runs. The timer starts off and its setting lasts for the process only. Stop the hub before running `npm run demo:reset`. Reset backs up the generated arrivals, starts a new dataset, and the next hub process starts with the timer off. Production and unmarked databases reject demo-tool requests. The hub audits batches and timer changes with a demo-tools marker and no customer details.

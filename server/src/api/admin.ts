@@ -32,7 +32,7 @@ const restrictionFields = {
 const boolean = { type: 'boolean' }
 const packageFields = { name: text(100), priceCents: integer(0, maximumPriceCents), photos: boolean, video: boolean, flyer: boolean }
 
-export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>) {
+export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>, demoTools: () => boolean) {
   const workload = workloadStore(db)
   const flags = flagStore(db)
   const aircraft = () => db.prepare('SELECT id, name, seat_capacity AS capacity, version FROM aircraft ORDER BY name, id')
@@ -50,6 +50,7 @@ export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: Re
   }
 
   app.get('/api/admin', () => ({
+    demoTools: demoTools(),
     settings: settings(), aircraft: aircraft(), packages: packages(),
     staff: workload.roster(), restrictions: workload.restrictions(),
   } satisfies AdminView))

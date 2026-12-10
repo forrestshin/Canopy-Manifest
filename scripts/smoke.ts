@@ -108,6 +108,8 @@ async function verify(browser: Browser, mode: Mode, directory: string) {
         await page.goto(hub.origin + '/#' + route)
         await expect(page.getByRole('main').getByRole('heading', { name: heading, exact: true, level: 1 })).toBeVisible()
       }
+      await expect(page.getByRole('heading', { name: 'Demo tools', exact: true }))
+        .toHaveCount(mode === 'development' ? 1 : 0)
     } finally { await page.close() }
   } finally {
     await hub.stop()

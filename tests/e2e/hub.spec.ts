@@ -918,6 +918,14 @@ test('walks a demo operating day using only the keyboard', async ({ page, hub })
   await expect(page.getByRole('radio', { name: 'Forest', exact: true })).toBeChecked()
   await activate(page.getByRole('button', { name: 'Save theme', exact: true }))
   await expect(page.getByText('Theme saved for the hub.')).toBeVisible()
+  const demo = page.getByRole('region', { name: 'Demo tools' })
+  await activate(demo.getByRole('button', { name: 'Add demo arrivals' }))
+  await expect(demo.getByText('Added 6 demo arrivals.')).toBeVisible()
+  await activate(demo.getByRole('switch', { name: 'Auto-arrivals' }), 'Space')
+  await expect(demo.getByText('Auto-arrivals on · every 5 minutes')).toBeVisible()
+  await activate(demo.getByRole('switch', { name: 'Auto-arrivals' }), 'Space')
+  await expect(demo.getByText('Auto-arrivals off', { exact: true })).toBeVisible()
+
 })
 
 test('renders loading, error, retry, and empty states across operational screens', async ({ page, hub }) => {

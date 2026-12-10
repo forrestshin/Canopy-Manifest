@@ -106,6 +106,7 @@ export interface AdminSettings {
 }
 
 export interface AdminView {
+  demoTools: boolean
   settings: AdminSettings
   aircraft: { id: string; name: string; capacity: number; version: number }[]
   packages: (Package & { version: number })[]
