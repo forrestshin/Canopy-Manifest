@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -9,8 +9,14 @@ export function databasePath() {
 export function openDatabase(path = databasePath()) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(path, { timeout: 5000, enableForeignKeyConstraints: true })
-  db.exec('PRAGMA journal_mode = WAL')
-  return db
+  try {
+    if (path !== ':memory:') chmodSync(path, 0o600)
+    db.exec('PRAGMA journal_mode = WAL')
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
 }
 
 export function writeTransaction<T>(db: DatabaseSync, write: () => T): T {

@@ -31,6 +31,13 @@ export async function hashPassword(password: string) {
   return `${salt}:${key.toString('hex')}`
 }
 
+export async function verifiesPassword(password: string, hash: string) {
+  if (!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(hash)) return false
+  const [salt, encodedKey] = hash.split(':')
+  const suppliedKey = await deriveKey(password, salt, 64) as Buffer
+  return timingSafeEqual(Buffer.from(encodedKey, 'hex'), suppliedKey)
+}
+
 export function authStore(db: DatabaseSync) {
   const byUsername = db.prepare(`
     SELECT id, password_hash, role FROM accounts WHERE username = ? AND enabled = 1
@@ -47,21 +54,19 @@ export function authStore(db: DatabaseSync) {
   return {
     async login(username: string, password: string) {
       const account = byUsername.get(username.trim()) as { id: string; password_hash: string; role: Role } | undefined
-      const [salt, encodedKey] = (account?.password_hash ?? dummyHash).split(':')
-      const suppliedKey = await deriveKey(password, salt, 64) as Buffer
-      const storedKey = Buffer.from(encodedKey, 'hex')
-      if (storedKey.length !== suppliedKey.length || !timingSafeEqual(storedKey, suppliedKey) || account?.role !== 'dzm') {
-        return null
-      }
+      if (!await verifiesPassword(password, account?.password_hash ?? dummyHash) || account?.role !== 'dzm') return null
 
       const token = randomBytes(32).toString('base64url')
       const now = Date.now()
       const expiration = new Date(now + sessionSeconds * 1000).toISOString()
-      writeTransaction(db, () => {
+      return writeTransaction(db, () => {
+        // Password reset can commit while scrypt is running. Recheck inside the write lock.
+        const current = byUsername.get(username.trim())
+        if (current?.password_hash !== account.password_hash || current.id !== account.id || current.role !== 'dzm') return null
         clearExpired.run(new Date(now).toISOString())
         insert.run(randomUUID(), account.id, digest(token), expiration)
+        return token
       })
-      return token
     },
     session(token?: string) {
       if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null
@@ -81,6 +86,7 @@ export function installPermissions(app: FastifyInstance, auth: ReturnType<typeof
   app.decorateRequest('session', null)
   app.addHook('onRequest', async (request, reply) => {
     const isLogin = request.routeOptions.url === '/login' && ['GET', 'HEAD', 'POST'].includes(request.method)
+    if (request.routeOptions.url === '/health' && ['GET', 'HEAD'].includes(request.method)) return
     const session = auth.session(request.cookies[cookieName])
     request.session = session
 

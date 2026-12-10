@@ -21,7 +21,8 @@ type Fixture = {
 const test = base.extend<{ hub: Fixture }>({
   hub: async ({}, use) => {
     const directory = await mkdtemp(join(tmpdir(), 'canopy-e2e-'))
-    const db = openDatabase(join(directory, 'hub.sqlite'))
+    const databasePath = join(directory, 'hub.sqlite')
+    let db = openDatabase(databasePath)
     let hub: Hub | undefined
     let port = 0
 
@@ -44,7 +45,11 @@ const test = base.extend<{ hub: Fixture }>({
       await use({
         origin,
         stop,
-        restart: async () => { await start() },
+        restart: async () => {
+          db.close()
+          db = openDatabase(databasePath)
+          await start()
+        },
         addCapacityPeople: () => {
           const insert = db.prepare(`
             INSERT INTO customers (id, name, phone, jump_type, booking_type, scheduled_at, weight_lb, weighed_at,
@@ -82,7 +87,7 @@ async function signIn(page: Page, origin: string) {
   await expect(page.getByText('Hub connected', { exact: true })).toBeVisible()
 }
 
-test('sign-in, navigation placeholders, protected assets, and sign-out', async ({ page, hub }) => {
+test('sign-in, primary navigation, protected assets, and sign-out', async ({ page, hub }) => {
   await page.goto(hub.origin)
   await page.getByLabel('Username').fill(demoCredentials.username)
   await page.getByLabel('Password').fill('wrong')
@@ -96,6 +101,7 @@ test('sign-in, navigation placeholders, protected assets, and sign-out', async (
   expect(bundle).toBeTruthy()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(hub.origin + '/login')
+  expect(await (await page.request.get(hub.origin + '/health')).json()).toEqual({ ok: true })
   expect((await page.request.get(hub.origin + '/api/status')).status()).toBe(401)
   expect((await page.request.get(new URL(bundle!, hub.origin).href)).status()).toBe(401)
 })
@@ -131,6 +137,13 @@ test('two sessions receive a hub event while external requests are blocked', asy
       await expect(page.getByRole('status')).toContainText('Demo visibility hold')
       await expect(page.getByRole('status')).toContainText('Morgan Vale')
     }
+    for (const page of pages) {
+      for (const name of ['Customers', 'Manifest', 'Workload', 'Admin', 'Today']) {
+        await page.getByRole('link', { name, exact: true }).click()
+        await expect(page.locator('main h1')).toHaveText(name === 'Workload' ? 'Manifest' : name)
+        await expect(page.getByRole('status')).toContainText('Demo visibility hold')
+      }
+    }
     expect(externalRequests).toEqual([])
     for (const page of pages) {
       expect(await page.evaluate(async () => {
@@ -143,27 +156,66 @@ test('two sessions receive a hub event while external requests are blocked', asy
   }
 })
 
-test('stops accepting actions, retains stale data, then reconnects after the hub restarts', async ({ page, hub }) => {
-  await signIn(page, hub.origin)
-  await page.getByRole('link', { name: 'Maya Brooks' }).click()
-  await expect(page.getByRole('heading', { name: 'Maya Brooks' })).toBeVisible()
-  hub.setHold()
-  await expect(page.getByRole('status')).toContainText('Demo visibility hold')
+test('retains stale data in two sessions and never confirms an interrupted edit during a weather hold', async ({ page, browser, hub }) => {
+  const other = await browser.newPage()
+  try {
+    await Promise.all([signIn(page, hub.origin), signIn(other, hub.origin)])
+    await page.getByRole('link', { name: 'Maya Brooks', exact: true }).click()
+    await other.getByRole('link', { name: 'Admin', exact: true }).click()
+    const detail = page.getByRole('heading', { name: 'Maya Brooks' })
+    const arrived = page.getByLabel('Arrived', { exact: true })
+    const save = page.getByRole('button', { name: 'Save check-in' })
+    const changeHold = other.getByRole('button', { name: 'Lift weather hold', exact: true })
+    const capacity = other.getByRole('button', { name: 'Save capacity', exact: true })
+    await expect(detail).toBeVisible()
+    await expect(capacity).toBeEnabled()
+    hub.setHold()
+    for (const tab of [page, other]) await expect(tab.getByRole('status')).toContainText('Demo visibility hold')
+    await expect(arrived).not.toBeChecked()
+    await arrived.check()
+    const interrupted = page.waitForRequest(request => request.url().endsWith('/check-in') && request.method() === 'PATCH')
+    let letRequestContinue!: () => void
+    const releaseRequest = new Promise<void>(resolve => { letRequestContinue = resolve })
+    await page.route('**/check-in', async route => {
+      await releaseRequest
+      await route.continue()
+    })
+    try {
+      await save.click()
+      await interrupted
+      await hub.stop()
+    } finally {
+      letRequestContinue()
+    }
+    for (const tab of [page, other]) {
+      const unreachable = tab.locator('.header-notices').getByRole('alert')
+      await expect(unreachable).toContainText('Hub unreachable. Edits are disabled.')
+      await expect(unreachable.locator('time')).toHaveAttribute('datetime', /^\d{4}-/)
+      await expect(tab.getByRole('status')).toContainText('Demo visibility hold')
+      await expect(tab.getByRole('button', { name: 'Sign out' })).toBeDisabled()
+    }
+    await expect(detail).toBeVisible()
+    await expect(save).toBeDisabled()
+    await expect(arrived).toBeDisabled()
+    await expect(capacity).toBeDisabled()
+    await expect(changeHold).toBeDisabled()
+    await expect(page.getByText('The hub did not confirm this change.', { exact: false })).toBeVisible()
+    await expect(page.getByText('Check-in saved.', { exact: true })).toHaveCount(0)
 
-  await hub.stop()
-  const stale = page.getByRole('alert')
-  await expect(stale).toContainText('Hub unreachable. Edits are disabled.')
-  await expect(stale).toContainText('Data is stale. Last updated')
-  await expect(page.getByRole('status')).toContainText('Demo visibility hold')
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeDisabled()
-  await expect(page.getByRole('heading', { name: 'Maya Brooks' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Save check-in' })).toBeDisabled()
-
-  await hub.restart()
-  await expect(page.getByText('Hub connected', { exact: true })).toBeVisible({ timeout: 15_000 })
-  await expect(stale).toHaveCount(0)
-  await expect(page.getByRole('status')).toContainText('Demo visibility hold')
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled()
+    await hub.restart()
+    for (const tab of [page, other]) {
+      await expect(tab.getByText('Hub connected', { exact: true })).toBeVisible({ timeout: 15_000 })
+      await expect(tab.locator('.header-notices').getByRole('alert')).toHaveCount(0)
+      await expect(tab.getByRole('status')).toContainText('Demo visibility hold')
+    }
+    await expect(capacity).toBeEnabled()
+    await expect(changeHold).toBeEnabled()
+    const customer = await (await page.request.get(hub.origin + '/api/customers/demo-customer-1')).json()
+    expect(customer.customer.arrivalStatus).toBe('expected')
+    await other.getByRole('link', { name: 'Manifest', exact: true }).click()
+    const ground = other.getByRole('region', { name: 'Load 3', exact: true })
+    await expect(ground.getByLabel('Next state').locator('option[value=boarding]')).toBeDisabled()
+  } finally { await other.close() }
 })
 
 async function createBooking(page: Page, name: string, type: 'reservation' | 'walk_in') {
@@ -637,4 +689,152 @@ test('shows a weather hold on every screen, disables both blocked transitions, a
     await expect(ground.getByLabel('Next state').locator('option[value=boarding]')).toBeEnabled()
     await expect(boarded.getByLabel('Next state').locator('option[value=airborne]')).toBeEnabled()
   } finally { await other.close() }
+})
+
+test('walks a demo operating day using only the keyboard', async ({ page, hub }) => {
+  test.setTimeout(60_000)
+  const focus = async (control: Locator) => {
+    await expect(control).toBeVisible()
+    for (let tabs = 0; tabs < 220; tabs++) {
+      if (await control.evaluate(element => element === document.activeElement)) {
+        await expect(control).toHaveCSS('outline-style', 'solid')
+        return
+      }
+      await page.keyboard.press('Tab')
+    }
+    throw new Error('The target control was not reached through the tab order.')
+  }
+  const activate = async (control: Locator, key = 'Enter') => {
+    await focus(control)
+    await page.keyboard.press(key)
+  }
+  const type = async (control: Locator, value: string) => {
+    await focus(control)
+    await page.keyboard.insertText(value)
+  }
+
+  await page.goto(hub.origin)
+  await type(page.getByLabel('Username'), demoCredentials.username)
+  await type(page.getByLabel('Password'), demoCredentials.password)
+  await activate(page.getByRole('button', { name: 'Sign in' }))
+  await expect(page.getByText('Hub connected', { exact: true })).toBeVisible()
+  await activate(page.getByRole('link', { name: 'Maya Brooks', exact: true }))
+  await activate(page.getByLabel('Arrived', { exact: true }), 'Space')
+  await type(page.getByLabel('Measured weight (lb)'), '165')
+  await activate(page.getByLabel('Waiver signed'), 'Space')
+  await activate(page.getByLabel('Paid status'), 'p')
+  await expect(page.getByLabel('Paid status')).toHaveValue('paid')
+  await activate(page.getByRole('button', { name: 'Save check-in' }))
+  await expect(page.getByText('Check-in saved.', { exact: true })).toBeVisible()
+
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  await activate(nav.getByRole('link', { name: 'Customers' }))
+  await activate(page.getByRole('link', { name: 'New booking' }))
+  await activate(page.getByLabel('Booking type'), 'w')
+  await expect(page.getByLabel('Booking type')).toHaveValue('walk_in')
+  await type(page.getByLabel('Name', { exact: true }), 'Keyboard Fixture')
+  await type(page.getByLabel('Phone'), '303-555-0170')
+  await activate(page.getByLabel('Package', { exact: true }), 't')
+  await expect(page.getByLabel('Package', { exact: true })).toHaveValue('demo-tandem')
+  await activate(page.getByRole('button', { name: 'Create booking' }))
+  await expect(page.getByRole('heading', { name: 'Keyboard Fixture' })).toBeVisible()
+  await expect(page.getByLabel('Arrived', { exact: true })).toBeChecked()
+  await type(page.getByLabel('Measured weight (lb)'), '175')
+  await activate(page.getByLabel('Waiver signed'), 'Space')
+  await activate(page.getByLabel('Paid status'), 'p')
+  await activate(page.getByRole('button', { name: 'Save check-in' }))
+  await expect(page.getByText('Check-in saved.', { exact: true })).toBeVisible()
+
+  await activate(nav.getByRole('link', { name: 'Manifest' }))
+  const load = page.getByRole('region', { name: 'Load 3', exact: true })
+  await activate(load.getByRole('button', { name: 'Instructor slot' }))
+  const ranked = load.getByRole('region', { name: 'Ranked instructor suggestions' })
+  await activate(ranked.getByLabel('Include opt-in instructors'), 'Space')
+  await expect(ranked.getByRole('button', { name: 'Rowan Finch' })).toBeVisible()
+  await type(ranked.getByRole('searchbox', { name: 'Find instructor' }), 'Avery')
+  await type(ranked.getByLabel('Override reason (optional)'), 'Crew rotation')
+  await activate(ranked.getByRole('button', { name: 'Avery Moss' }))
+  await activate(page.getByRole('button', { name: 'Pick Jamie Solis' }))
+  await activate(load.getByRole('button', { name: 'Fun jumper slot' }))
+  await expect(load.locator('.block-title').getByText('Jamie Solis')).toBeVisible()
+  await activate(load.getByRole('button', { name: 'Tandem passenger slot' }))
+  await type(load.getByRole('searchbox', { name: 'Find tandem passenger' }), 'Nina')
+  await activate(load.getByRole('button', { name: 'Nina Wells · 232 lb' }))
+  for (const warning of ['Passenger exceeds the instructor’s 205 lb limit', 'Passenger exceeds the 220 lb overweight limit']) {
+    const button = load.getByRole('button', { name: warning, exact: true })
+    await activate(button)
+    await activate(page.getByRole('dialog', { name: 'Clear flag' }).getByRole('button', { name: 'Confirm clear' }))
+    await expect(button).toHaveCount(0)
+  }
+
+  const panel = page.getByRole('region', { name: 'Next load · Load 3' })
+  await expect(panel.getByText('Unknown', { exact: true }).first()).toBeVisible()
+  await activate(panel.getByRole('button', { name: 'Mark aircraft ready' }))
+  await activate(panel.getByRole('button', { name: 'Mark Avery Moss ready', exact: true }))
+  await expect(panel.getByText('Ready now', { exact: true })).toBeVisible()
+  await activate(page.getByRole('button', { name: 'Set weather hold', exact: true }))
+  await type(page.getByLabel('Weather hold reason'), 'Low visibility')
+  await activate(page.getByRole('button', { name: 'Confirm weather hold' }))
+  const state = load.getByLabel('Next state')
+  await expect(state.locator('option[value=boarding]')).toBeDisabled()
+  await activate(page.getByRole('button', { name: 'Lift weather hold', exact: true }))
+  await activate(page.getByRole('button', { name: 'Confirm lift' }))
+  for (const [value, label, key] of [
+    ['boarding', 'Boarding', 'b'], ['airborne', 'Airborne', 'a'],
+    ['landed', 'Landed', 'l'], ['completed', 'Completed', 'c'],
+  ]) {
+    await activate(state, key)
+    await expect(state).toHaveValue(value)
+    await activate(load.getByRole('button', { name: 'Apply state' }))
+    await expect(load.locator('header').getByText(label, { exact: true })).toBeVisible()
+  }
+  await activate(nav.getByRole('link', { name: 'Workload' }))
+  await expect(page.getByRole('complementary', { name: 'Instructor workload' })).toContainText('Avery Moss')
+
+  await activate(nav.getByRole('link', { name: 'Admin' }))
+  const capacity = page.getByLabel('Demo Aircraft seat capacity')
+  await focus(capacity)
+  await page.keyboard.press('ArrowUp')
+  await activate(page.getByRole('button', { name: 'Save capacity' }))
+  await expect(page.getByText('Admin changes saved.', { exact: true })).toBeVisible()
+  await expect(capacity).toHaveValue('19')
+})
+
+test('renders loading, error, retry, and empty states across operational screens', async ({ page, hub }) => {
+  await signIn(page, hub.origin)
+  const notice = 'Fixture could not load'
+  const main = page.getByRole('main')
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  const examples = [
+    { screen: 'Customers', endpoint: 'customers', empty: 'No customers match this search.', payload: { customers: [] } },
+    { screen: 'Manifest', endpoint: 'manifest', empty: 'Create a load to start the manifest.', payload: { loads: [], aircraft: [], duration: null, flags: [] } },
+    { screen: 'Workload', endpoint: 'workload', empty: 'No instructors in the roster.', payload: { instructors: [] } },
+    { screen: 'Admin', endpoint: 'admin', empty: 'No aircraft configured.', payload: { aircraft: [], packages: [], staff: [], restrictions: [] } },
+    { screen: 'Today', endpoint: 'today', empty: 'No more arrivals expected today.', payload: { customers: [] } },
+  ]
+  for (const { screen, endpoint, empty, payload } of examples) {
+    if (screen === 'Workload') await nav.getByRole('link', { name: 'Customers' }).click()
+    let release!: () => void
+    const waiting = new Promise<void>(resolve => { release = resolve })
+    let attempts = 0
+    const url = new RegExp(`/api/${endpoint}(?:\\?.*)?$`)
+    await page.route(url, async route => {
+      if (attempts++ === 0) {
+        await waiting
+        await route.fulfill({ status: 500, json: { code: 'TEST_UNAVAILABLE', message: notice } })
+      } else {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json(), ...payload } })
+      }
+    })
+    await nav.getByRole('link', { name: screen, exact: true }).click()
+    try {
+      await expect(main.getByText('Loading from the hub…', { exact: true }).first()).toBeVisible()
+    } finally { release() }
+    const alert = main.getByRole('alert').filter({ hasText: notice })
+    await expect(alert).toBeVisible()
+    await alert.getByRole('button', { name: 'Retry' }).click()
+    await expect(main.getByText(empty, { exact: true })).toBeVisible()
+    await page.unroute(url)
+  }
 })

@@ -62,6 +62,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
     reply.header('Cache-Control', 'no-store')
     reply.header('X-Content-Type-Options', 'nosniff')
     reply.header('Referrer-Policy', 'same-origin')
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
     reply.header('Content-Security-Policy', `${securityPolicy}; style-src 'self'`)
   })
   installPermissions(app, auth)
@@ -125,6 +126,8 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
     events.disconnect(session.id)
     return reply.clearCookie(cookieName, cookieOptions).redirect('/login', 303)
   })
+
+  app.get('/health', async () => ({ ok: true }))
 
   app.get('/api/status', async (): Promise<HubStatus> => ({
     asOf: new Date().toISOString(), weatherHold: weather.status(),

@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Phase 5 readiness, turnaround, and weather hold. See [Status and limitations](#status-and-limitations).
+> **Status:** Build 1 prototype. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -32,27 +32,54 @@ Canopy runs on a small computer at the drop zone and is used through a browser o
 
 The frontend and API are served from the same origin. All assets and fonts are bundled locally, with no CDN requests at runtime.
 
-## Getting started
+## Set up a hub
 
-Use Node.js 24 or newer and npm. Run these commands from the repository root.
+Install Node.js 24 or newer, then run these commands from the repository root:
 
 ```bash
-npm install            # install dependencies
-npm run db:migrate     # create or update the SQLite database
-npm run db:seed        # add the fictional account, staff, packages, bookings, loads, and readiness history
-npm run dev            # start the app with rebuilds for development
-npm run build          # production build
-npm start              # run the built hub (API and frontend)
-npm test               # unit and integration tests (Vitest)
-npx playwright install chromium  # install the test browser once
-npm run test:e2e       # browser workflows (Playwright)
+npm ci
+npm run db:migrate
+npm run db:setup
+npm run build
+npm start
 ```
 
-For development, run `npm run dev`. Vite rebuilds the frontend as you edit it. Refresh the browser to load the new build and restart the hub after server changes. For a production run, use `npm run build` followed by `npm start`. Open `http://localhost:3000` on the hub, or use the LAN address printed on startup from another device on the same network. The default database is `data/canopy.sqlite`. Set `CANOPY_DB_PATH` to use another database, `PORT` to change the port, or `HOST=127.0.0.1` to listen only on the hub computer.
+The setup command prompts twice for a private DZM password with at least 14 characters. Sign in as `dzm` with that password. Then use **Admin** to add the roster and set actual package prices, seat capacity, and operating settings. The starter aircraft has 18 seats for scheduling and the three starter packages have zero prices. There are no fictional staff, customers, or loads in this setup.
+
+Open [Canopy on the hub](http://localhost:3000), or use one of the **LAN** addresses printed at startup on another device. The hub defaults to `HOST=0.0.0.0` (all IPv4 interfaces), `PORT=3000`, and `CANOPY_DB_PATH=data/canopy.sqlite`. Set `HOST=127.0.0.1` for access from the hub only. If another app is using port 3000, set `PORT` to a free port and use the address printed at startup. The [hub setup guide](docs/setup-hub.md) covers firewall and address configuration.
+
+`npm start` enforces the production password guard by default and when `NODE_ENV=production` is set. To reset the password, stop the hub and run `npm run user:set-password` in an interactive terminal. Restart the hub and sign in again on each device.
 
 ### Demonstration account
 
-Sign in with username `dzm` and password `Canopy-Demo-18!`. Use this account with fictional demo data. The seed schedules its fictional demonstration bookings on the Denver date of their first insertion. Rerunning it preserves existing records and dates.
+Use a separate checkout or a separate `CANOPY_DB_PATH` for the demo. From a fresh demo checkout run:
+
+```bash
+npm ci
+npm run db:migrate
+npm run db:seed-demo
+npm run dev
+```
+
+Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The seed schedules its fictional bookings on their first insertion’s Denver date. Rerunning it preserves the existing dates. The [demo script](docs/demo-script.md) walks through a full fictional day.
+
+### Command reference
+
+| Command | Purpose |
+| --- | --- |
+| `npm ci` | Install the lockfile dependencies |
+| `npm run db:migrate` | Apply SQLite migrations with the hub stopped |
+| `npm run db:setup` | Create the private DZM account and base records after migrating |
+| `npm run db:seed-demo` | Add fictional data to a demo database. `npm run db:seed` is an alias |
+| `npm run user:set-password` | Reset the DZM password with a hidden prompt, with the hub stopped |
+| `npm run dev` | Start the development hub with Vite rebuilds. Refresh the browser after frontend edits and restart after server edits |
+| `npm run build` | Type-check and build the frontend and server |
+| `npm start` | Start the built hub with the production password policy |
+| `npm run backup` | Take a consistent online snapshot, by default into `data/backups` |
+| `npm run restore -- <file>` | Restore a verified backup with the hub stopped |
+| `npm test` | Run Vitest |
+| `npx playwright install chromium` | Install the Playwright test browser |
+| `npm run test:e2e` | Build the app and run the Chromium workflows |
 
 ### Try check-in
 
@@ -88,14 +115,14 @@ Open **Display** in the status bar to reduce motion for this browser. Canopy als
 
 ## Project structure
 
-The intended layout is below. Update it if the structure changes.
+The workspace layout:
 
 ```text
 canopy/
   README.md
   ARCHITECTURE.md
   DESIGN.md
-  server/        Fastify API, domain logic, migrations, seed script
+  server/        Fastify API, domain logic, migrations, CLI tools, and demo seed
   web/           React frontend
   shared/        Types and rules shared by server and web
   tests/e2e/     Playwright workflows
@@ -106,14 +133,15 @@ canopy/
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): system design, data model, rules, and decisions.
 - [Design language](DESIGN.md) and [before-and-after screenshots](docs/design/README.md).
-- [Demo script](docs/demo-script.md): a walkthrough of the hub and check-in.
+- [Hub setup](docs/setup-hub.md) and [demo script](docs/demo-script.md).
 - [Backup and restore](docs/backup-restore.md): how to back up and restore the hub database.
-- [Roadmap](docs/roadmap.md): the build sequence and deferred work.
+- [Rehearsal checklist](docs/rehearsal-checklist.md), [test results](docs/test-results.md), and [feedback log](docs/feedback-log.md).
+- [Roadmap](docs/roadmap.md) for deferred work.
 
 ## Status and limitations
 
-- Phase 4 adds instructor workload, ranked suggestions, restriction flags, and Admin. Rankings are a prototype workload heuristic.
-- Phase 5 adds advisory turnaround estimates, manual readiness records, and a manual weather hold that blocks boarding and airborne transitions.
+- Rankings are a prototype workload heuristic. Turnaround estimates are advisory.
+- Plain HTTP exposes traffic to anyone who can intercept it. Use a trusted, isolated LAN and follow the rehearsal checklist before entering real customer data.
 - Build 1 has a single role: the DZM. Other roles are modeled in the data but have no screens yet.
 - Customer records include contact, scheduling, package, and check-in details. There are no payment records, waiver text, or signatures.
 - If a browser cannot reach the hub, the app shows stale data with a clear banner and disables all edits.

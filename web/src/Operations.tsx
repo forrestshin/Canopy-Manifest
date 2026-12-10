@@ -16,7 +16,6 @@ export function ResourceMessage({ error, retry, connected }: { error?: string; r
     {error} {connected && <Button className="secondary" type="button" onClick={retry}>Retry</Button>}
   </Notice>
   return <p className="muted loading-message" aria-live="polite"><Icon name="schedule" />{connected ? 'Loading from the hub…' : 'Waiting for the hub…'}</p>
-
 }
 
 export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: ManifestInteraction }) {

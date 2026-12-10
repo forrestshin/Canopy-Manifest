@@ -1,6 +1,10 @@
 import { build } from 'vite'
 import webConfig from '../../vite.config.js'
+import { reportFailure } from './cli/error.js'
 import { startHub } from './hub.js'
+
+// Vite sets NODE_ENV during a build. Preserve the requested hub mode first.
+const production = process.env.NODE_ENV === 'production'
 
 try {
   const watcher = await build({ ...webConfig, configFile: false, build: { ...webConfig.build, watch: {} } })
@@ -14,8 +18,8 @@ try {
   watcher.on('event', event => {
     if (event.code === 'ERROR') console.error('Could not rebuild the frontend.')
   })
-  await startHub(() => watcher.close())
-} catch {
-  console.error('Could not start the development hub.')
+  await startHub({ production, closeDevelopmentWatcher: () => watcher.close() })
+} catch (error) {
+  reportFailure(error, 'Could not start the development hub.')
   process.exit(1)
 }

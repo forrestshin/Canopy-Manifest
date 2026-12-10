@@ -22,7 +22,10 @@ export function useHub() {
 
       void (async () => {
         try {
-          const response = await fetch('/api/status', { cache: 'no-store', signal: attempt.signal })
+          const options = { cache: 'no-store' as const, signal: attempt.signal }
+          const health = await fetch('/health', options)
+          if (!health.ok || !(await health.json()).ok) throw new Error('Hub unavailable')
+          const response = await fetch('/api/status', options)
           if (response.status === 401 || response.status === 403) {
             window.location.replace('/login')
             return

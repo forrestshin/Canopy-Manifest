@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 
 export function Icon({ name }: { name: string }) {

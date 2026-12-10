@@ -1,4 +1,3 @@
-import React from 'react'
 import { Button, Icon, Input, Notice } from '../../../shared/src/ui.js'
 
 export function Login({ invalid }: { invalid: boolean }) {

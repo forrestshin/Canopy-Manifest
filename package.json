@@ -8,7 +8,12 @@
   },
   "scripts": {
     "db:migrate": "node --import tsx server/src/db/migrate.ts",
-    "db:seed": "node --import tsx server/src/seed/index.ts",
+    "db:setup": "node --import tsx server/src/cli/setup.ts",
+    "db:seed-demo": "node --import tsx server/src/seed/index.ts",
+    "db:seed": "npm run db:seed-demo",
+    "user:set-password": "node --import tsx server/src/cli/setup.ts reset",
+    "backup": "node --import tsx server/src/cli/recovery.ts backup",
+    "restore": "node --import tsx server/src/cli/recovery.ts restore",
     "dev": "node --import tsx server/src/dev.ts",
     "build": "tsc -p tsconfig.json && tsc -p server/tsconfig.build.json && vite build",
     "start": "node dist/server/src/index.js",

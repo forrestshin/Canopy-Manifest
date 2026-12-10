@@ -104,7 +104,7 @@ An assignment has an optional `parent_assignment_id`. A tandem passenger assignm
 ## 7. Live updates
 
 - The client opens one SSE connection to the hub.
-- After each committed operational write, the server emits a topic without record details. Clients refetch the affected data. Hub reachability uses an authenticated status request and the SSE connection. Clients refresh on reconnect even if they missed events.
+- After each committed operational write, the server emits a topic without record details. Clients refetch the affected data. Hub reachability uses the public minimal health probe, the authenticated status request, and the SSE connection. Clients refresh on reconnect even if they missed events.
 - If the connection drops, the client shows an unreachable banner, marks displayed data as stale with the last update time, and disables edits. It reconnects automatically and refetches. Reachability is tested with the hub itself, not with `navigator.onLine`.
 
 ## 8. Instructor suggestion algorithm
@@ -157,8 +157,12 @@ The workload unit is the tandem passenger completion record. The interface shows
 
 - Authentication runs on the hub. There is no external identity provider.
 - Roles are modeled now (DZM, front desk, instructor, pilot). Build 1 seeds and exposes only the DZM role.
-- Every route other than login requires an authenticated, authorized session, including built app assets. The hub serves the login form with inline local styles so it can load before authentication.
-- No customer or operational data is available through unauthenticated endpoints.
+- Every route other than login and `/health` requires an authenticated, authorized session, including built app assets. The hub serves the login form with inline local styles so it can load before authentication.
+- `/health` supplies only `{"ok":true}` and is never cached. It exposes no customer or operational records.
+- The DZM password is salted scrypt. Production start requires an enabled DZM and rejects the published demo password. The setup and reset CLIs accept passwords of at least 14 characters through hidden terminal input. Reset revokes all DZM sessions in the password write transaction.
+- The login endpoint limits each direct client IP to 15 attempts per minute. The in-memory limit resets on process restart. Sessions have a fixed 12-hour lifetime and survive normal restart until expiry. Restore clears sessions.
+- The host-only cookie uses HttpOnly, SameSite=Strict, and Secure when the connection is HTTPS. Same-origin checks protect browser writes, assets are same-origin, and CSP rejects remote resources and framing. The hub disables response caching, MIME sniffing, camera, microphone, and geolocation.
+- Plain HTTP supplies no transport confidentiality or integrity. A device that can intercept or modify LAN traffic can read credentials, session tokens, or records. Use a restricted network and avoid public exposure. HTTPS with a server certificate trusted by the browser is future work.
 - Logs exclude customer data and secrets.
 
 ## 13. Testing strategy
@@ -169,7 +173,7 @@ The workload unit is the tandem passenger completion record. The interface shows
 
 ## 14. Backup and restore
 
-The database is one SQLite file. Backups use SQLite's online backup mechanism or a safe copy while the server is stopped. Document the exact steps in `docs/backup-restore.md`, and test restore against the seeded demonstration day. A browser cache is not a backup.
+The hub uses SQLite in WAL mode. The backup command uses SQLite's online snapshot API, verifies the result, and publishes a standalone timestamped file. Restore holds an exclusive database-directory lock, verifies and migrates a working copy, discards its sessions, retains the previous database, and replaces the target file on the same filesystem. The hub and offline maintenance commands share the lock. Backup uses a separate lock so the hub can continue writing while restore and backup cannot overlap. See [backup and restore](docs/backup-restore.md).
 
 ## 15. Repository layout
 
@@ -236,6 +240,11 @@ docs/                  demo script, backup and restore, roadmap
 | Preserve an outstanding manual or historical estimate when overdue | Keep its time visible until readiness is recorded or the estimate is edited. Display estimate times at minute precision and list unknown inputs inline |
 | Treat aircraft status and fueling timestamps as independent manual records | Starting and finishing a fuel record do not change aircraft status. A finished cycle clears the fueling blocker when it belongs to the current fueling status |
 | Apply the single weather hold to boarding and airborne only | The existing guard checks it in the transition transaction. Landing, completion, and assignment edits remain available during an active hold |
+
+| Default the built entry point to production | Stop startup when the DZM account is absent or still accepts the demo password. Demonstration and private setup paths are separate |
+| Fixed 12-hour sessions and 15 sign-in attempts per client IP each minute | Persist session digests across normal restart. Password resets and restores require a new sign-in. A public health probe returns no operational data |
+| Coordinate using local directory locks | Refuse restore and offline changes when the hub owns the database. A stale lock after a crash requires the operator to verify the process has stopped |
+| Publish timestamped online backups and staged restores | Preserve the live database during validation and retain the previous file before replacement |
 
 ## 17. Deferred work
 

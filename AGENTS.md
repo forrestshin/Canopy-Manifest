@@ -1,11 +1,11 @@
 # Canopy Manifest
 
-Read README.md, ARCHITECTURE.md, SPEC.md, and DESIGN.md in that order. DESIGN.md governs visual styling and motion. SPEC.md and ARCHITECTURE.md govern behavior. Stop and ask if ARCHITECTURE.md and SPEC.md conflict. Record material implementation decisions in the architecture decision log. Phase 5 covers manual readiness records, turnaround estimates, and weather-hold enforcement. Wait for review before starting Phase 6 hardening.
+Read README.md, ARCHITECTURE.md, SPEC.md, and DESIGN.md in that order. DESIGN.md governs visual styling and motion. SPEC.md and ARCHITECTURE.md govern behavior. Stop and ask if ARCHITECTURE.md and SPEC.md conflict. Record material implementation decisions in the architecture decision log. Build 1 is feature-complete. Keep future work scoped to the user’s request and record operational verification in docs/test-results.md.
 
 ## Working rules
 
 - Use React, TypeScript, Vite, and Tailwind CSS in the browser and Node.js, TypeScript, Fastify, and SQLite on the hub. Keep the frontend and API on one origin and bundle all assets locally.
-- Require hub authentication and server-side permissions for every route other than login. Only expose DZM access in Build 1. Keep customer data and secrets out of logs.
+- Require hub authentication and server-side permissions for every route other than login and the minimal public health probe. Only expose DZM access in Build 1. Keep customer data and secrets out of logs.
 - Enforce invariants in SQLite and in server workflows. Use an immediate write transaction for assignment changes. Check the client version in the write transaction, increment it on successful changes, and return a conflict on stale writes.
 - When moving or removing an instructor, change the nested tandem passenger in the same transaction. Check load and assignment versions, and use the scheduling window when validating instructor overlap.
 - Write the audit event in the same transaction as the operational change. Include only approved audit summary fields. Broadcast a topic over SSE after commit.
@@ -15,7 +15,7 @@ Read README.md, ARCHITECTURE.md, SPEC.md, and DESIGN.md in that order. DESIGN.md
 - Keep readiness estimates advisory. Use recorded milestones, name missing inputs, and retain overdue estimates. Fueling entries are manual records. Enforce the weather hold through the transition guard.
 - Keep booking audits to operational changes and checklist booleans. Exclude customer names, phone numbers, and measured weights.
 - Use the shared UI primitives and CSS tokens. Bundle fonts and symbols locally. Respect both operating-system and in-app reduced motion. Verify token and block contrast when changing colors.
-- Use fictional seed records. Keep unfinished navigation clearly labeled and omit nonfunctional controls. Leave deferred features on the roadmap.
+- Keep private setup separate from fictional demo records. Do not log passwords or raw session tokens. Keep unfinished navigation clearly labeled and omit nonfunctional controls. Leave deferred features on the roadmap.
 - Verify the commands and report only the checks actually run. Never treat seat capacity as aircraft dispatch guidance.
 
 ## Commands
@@ -23,9 +23,13 @@ Read README.md, ARCHITECTURE.md, SPEC.md, and DESIGN.md in that order. DESIGN.md
 Use Node.js 24 or newer and run commands from the repository root.
 
 ```bash
-npm install
+npm ci
 npm run db:migrate
-npm run db:seed
+npm run db:setup           # production data
+npm run db:seed-demo       # separate demo database
+npm run user:set-password  # stop the hub first
+npm run backup
+npm run restore -- <file>  # stop the hub first
 npm run dev
 npm run build
 npm start

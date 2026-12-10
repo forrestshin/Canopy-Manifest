@@ -1,0 +1,45 @@
+# Build 1 verification
+
+December 9, 2026 · America/Denver
+
+macOS 27.0.1 on arm64, Node.js 26.12.0, package-lock dependencies, Playwright Chromium.
+
+## Fresh clone and command rehearsal
+
+Ran `git clone --no-local . <temporary-folder>` and used disposable production and demo databases. The default port was occupied by an existing service, so the rehearsal checked the startup error and continued with a separate available port as documented.
+
+| Command | Result |
+| --- | --- |
+| `node --version` | Reported v26.12.0. |
+| `npm ci` | Exit 0 in the clean clone. |
+| `npm run db:migrate` | Exit 0 on separate empty private and demo databases. |
+| `npm run db:setup` | Exit 0. Both password prompts were hidden. The transcript did not contain the password. Base prices, DZM roster, and an empty customer list were confirmed in the running hub. |
+| `npm run build` | Exit 0 for server TypeScript, frontend type-check, and Vite. |
+| `npm start` | Started with the private password. Verified wildcard listening with `lsof -nP -iTCP:<port> -sTCP:LISTEN`, and reached `/health` through loopback and the same Mac’s non-loopback IPv4 address. Also verified configurable host and port, graceful stop, and survival of a valid session across restart. |
+| `npm start` with a port conflict | Exit 1 with guidance to set `PORT`. |
+| `npm run user:set-password` | Exit 0 through the hidden prompts. The prior password and session were rejected on restart, and the new password worked. |
+| `npm run db:seed-demo` | Exit 0 on a separate demo database. Exit 1 against the private database, with a clear refusal. |
+| `NODE_ENV=production npm start` and `npm start` against demo data | Both exited 1 with private-password setup guidance. |
+| `npm run dev` | Started the demo hub. Signed in with the documented fictional credentials. |
+| `npm run backup` | Exit 0 while the demo hub was running. Wrote a complete timestamped SQLite snapshot to the configured folder. |
+| `npm run restore -- <backup-file>` | Exit 1 with the hub running. After shutdown, exit 0 and reported the retained prior database. Restarted, signed in again, and verified restoration of the demo bookings and the saved hold state. |
+| `npx playwright install chromium` | Exit 0 with the available browser cache. |
+| `./node_modules/.bin/tsc -p tsconfig.json --noUnusedLocals --noUnusedParameters` | Exit 0. |
+
+The smoke rehearsal used a Python PTY to check password input without putting passwords in shell arguments or printing them. HTTP requests verified responses on the local host and its network interface.
+
+## Automated suites
+
+- `npm test` — **149 passed in 8 files**. This includes log capture with personal-data and credential fixtures, sign-in rate limits, fixed session expiry and reset invalidation, contrast checks, and database recovery.
+- `npm run test:e2e` — **20 passed** in Chromium. This includes a keyboard-only walk through sign-in, booking and check-in, placement and type-ahead, ranked override, flag clearance, readiness, a weather hold, completed workload, and Admin. Focus outlines were asserted on that walkthrough. The suite also exercised reduced motion, loading and retry states, and both Manifest widths.
+- Backup integration coverage runs with `npm test`. The test takes a live demo snapshot, changes data, restores, compares customers, loads, assignments, completion/workload data, flags, readiness history, settings, weather hold, and account records, then signs in again. Separate assertions cover retained changed data, rejected invalid input, and preservation of an unreadable standalone original.
+- Migration integration coverage runs with `npm test`. It upgrades an empty database and databases built from migration prefixes 001 through 005 with representative existing staff and settings rows. Historical production databases and operator-created datasets were unavailable for comparison.
+- The browser network check blocked non-hub requests while exercising all primary routes and observed zero external requests. Two browser sessions retained the active hold and stale timestamp after the hub stopped. An interrupted edit showed an unconfirmed status, was absent from the database after restart, and the restored connection still enforced the hold.
+
+## Not verified
+
+- Real tablets, touchscreen dragging, sunlight or glare readability, and assistive technology beyond the automated keyboard and accessible-name checks.
+- The drop zone’s actual hub, a connection from a second physical device, its LAN and firewall rules, and a real internet outage with the LAN still up.
+- Linux or Windows hosts, unattended startup after reboot, scheduled backups, or copying backups to another device or USB drive.
+- Node.js 24 and 25, browsers other than Chromium, and a clean browser-tool download without the available cache.
+- A real operating day, actual turnaround durations, or feedback from the intended operator. Use the [rehearsal checklist](rehearsal-checklist.md) and [feedback log](feedback-log.md).

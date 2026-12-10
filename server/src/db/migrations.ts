@@ -5,12 +5,16 @@ import { writeTransaction } from './connection.js'
 
 const directory = resolve('server/src/db/migrations')
 
+export function migrationNames() {
+  return readdirSync(directory).filter(name => /^\d+-.+\.sql$/.test(name)).sort()
+}
+
 export function migrate(db: DatabaseSync) {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     name TEXT PRIMARY KEY,
     applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   ) STRICT`)
-  const migrations = readdirSync(directory).filter(name => /^\d+-.+\.sql$/.test(name)).sort()
+  const migrations = migrationNames()
   if (migrations.length === 0) throw new Error('No database migrations found')
 
   for (const name of migrations) {
