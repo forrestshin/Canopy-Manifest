@@ -364,8 +364,14 @@ test('drags an instructor and a nested passenger onto a load and returns both to
   await expect(nested.getByText('Theo Park', { exact: true })).toBeVisible()
   const spring = () => nested.evaluate(element => element.getAnimations().some(animation => animation.id === 'canopy-drop'))
   await expect.poll(spring).toBe(true)
+  const footprint = () => nested.evaluate(element => {
+    const node = element as HTMLElement
+    return [node.offsetTop, node.offsetLeft, node.offsetWidth, node.offsetHeight]
+  })
+  const before = await footprint()
   await nested.dispatchEvent('pointerdown')
   await expect.poll(spring).toBe(false)
+  expect(await footprint()).toEqual(before)
   await expect(load.getByText('2 / 18 seats')).toBeVisible()
   await expect(instructor).toHaveCount(0)
   await expect(passenger).toHaveCount(0)
@@ -461,25 +467,45 @@ test('two sessions compete for the same instructor and the losing board refreshe
   }
 })
 
-test('honors system reduced motion and persists an independent display preference', async ({ page, hub }) => {
+test('honors system and in-app motion preferences without springs or scale animations when reduced', async ({ page, hub }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openManifest(page, hub.origin)
-  const duration = () => page.evaluate(() => {
-    const value = getComputedStyle(document.documentElement).getPropertyValue('--motion-long').trim()
-    return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)
-  })
-  expect(await duration()).toBe(0)
+  const root = page.locator('html')
+  const place = async (name: string, sequence: number) => {
+    const load = await createLoad(page, sequence, sequence === 5 ? '14:00' : '15:00')
+    await page.getByRole('button', { name: `Pick ${name}` }).press('Enter')
+    await load.getByRole('button', { name: 'Instructor slot' }).press('Enter')
+    const block = load.locator('.manifest-block').filter({ hasText: name })
+    await expect(block).toBeVisible()
+    const motion = await block.evaluate(element => ({
+      springs: element.getAnimations().filter(animation => animation.id === 'canopy-drop').length,
+      blockScale: getComputedStyle(element).scale,
+      pageScale: getComputedStyle(document.querySelector('main')!).scale,
+    }))
+    expect(motion).toEqual({ springs: 0, blockScale: 'none', pageScale: 'none' })
+    await expect(load.locator('[data-confirmed="true"]')).toHaveCount(1)
+  }
+  const choose = async (mode: 'System' | 'Reduced' | 'Full') => {
+    const selector = page.getByRole('radio', { name: mode, exact: true })
+    if (!(await selector.isVisible())) await page.getByText('DZM', { exact: true }).click()
+    await selector.check()
+  }
+
+  await expect(root).toHaveAttribute('data-reduced-motion', 'true')
+  await place('Rowan Finch', 5)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  expect(await duration()).toBeCloseTo(300)
-  await page.getByText('DZM', { exact: true }).click()
-  await page.getByRole('checkbox', { name: 'Reduce motion' }).check()
-  expect(await duration()).toBe(0)
+  await expect(root).toHaveAttribute('data-reduced-motion', 'false')
+  await choose('Reduced')
+  await expect(root).toHaveAttribute('data-reduced-motion', 'true')
+  await place('Ellis Hart', 6)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Manifest', exact: true })).toBeVisible()
-  expect(await duration()).toBe(0)
-  await page.getByText('DZM', { exact: true }).click()
-  await page.getByRole('checkbox', { name: 'Reduce motion' }).uncheck()
-  expect(await duration()).toBeCloseTo(300)
+  await expect(root).toHaveAttribute('data-reduced-motion', 'true')
+  await choose('Full')
+  await expect(root).toHaveAttribute('data-reduced-motion', 'false')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(root).toHaveAttribute('data-reduced-motion', 'true')
+  await choose('System')
+  await expect(root).toHaveAttribute('data-reduced-motion', 'true')
 })
 
 test('highlights an assignment received by a second session, then clears the highlight', async ({ page, browser, hub }) => {
@@ -903,3 +929,59 @@ test('keeps primary desktop controls at least 40 pixels tall', async ({ page, hu
   await nav.getByRole('link', { name: 'Admin', exact: true }).click()
   await height(page.getByRole('button', { name: 'Save capacity', exact: true }))
 })
+
+if (process.env.CANOPY_RECORD_MOTION === '1') {
+  test('records motion review clips', async ({ browser, page, hub }, info) => {
+    test.setTimeout(90_000)
+    const record = async (filename: string, run: (review: Page) => Promise<void>) => {
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 1050 }, reducedMotion: 'no-preference',
+        recordVideo: { dir: info.outputPath('videos'), size: { width: 1440, height: 1050 } },
+      })
+      const review = await context.newPage()
+      const clip = review.video()!
+      try {
+        await openManifest(review, hub.origin)
+        await run(review)
+        // Retain the settled confirmation in the review clip.
+        await review.waitForTimeout(700)
+      } finally {
+        await context.close()
+      }
+      await clip.saveAs(`docs/design/motion/${filename}.webm`)
+    }
+
+    await record('drag-and-snap', async review => {
+      const load = await createLoad(review, 5, '14:00')
+      const tray = review.getByRole('region', { name: 'Unassigned tray' })
+      const instructor = tray.getByRole('listitem').filter({ hasText: 'Ellis Hart' })
+      const passenger = tray.getByRole('listitem').filter({ hasText: 'Theo Park' })
+      await dragBlock(review, instructor, load.getByRole('button', { name: 'Instructor slot' }))
+      await expect(load.locator('.block-title').getByText('Ellis Hart', { exact: true })).toBeVisible()
+      await dragBlock(review, passenger, load.getByRole('button', { name: 'Tandem passenger slot' }))
+      await expect(load.locator('.instructor-mouth .block-title').getByText('Theo Park', { exact: true })).toBeVisible()
+    })
+
+    await record('rejected-drop', async review => {
+      const load = await createLoad(review, 6, '15:00')
+      const tray = review.getByRole('region', { name: 'Unassigned tray' })
+      const instructor = tray.getByRole('listitem').filter({ hasText: 'Rowan Finch' })
+      await dragBlock(review, instructor, load.getByRole('button', { name: 'Fun jumper slot' }))
+      await expect(review.locator('[data-motion-return="true"]')).toHaveCount(1)
+      await expect(review.getByRole('alert')).toContainText('jump type does not match this slot')
+      await expect(instructor).toHaveCount(1)
+    })
+
+    await openManifest(page, hub.origin)
+    await record('live-update-observer', async observer => {
+      const observed = observer.getByRole('region', { name: 'Load 6', exact: true })
+      const slot = observed.getByRole('button', { name: 'Instructor slot' })
+      await slot.scrollIntoViewIfNeeded()
+      const main = page.getByRole('region', { name: 'Load 6', exact: true })
+      await page.getByRole('button', { name: 'Pick Rowan Finch' }).click()
+      await main.getByRole('button', { name: 'Instructor slot' }).click()
+      const changed = observed.locator('.manifest-block').filter({ hasText: 'Rowan Finch' })
+      await expect(changed).toHaveAttribute('data-live-highlight', 'true')
+    })
+  })
+}

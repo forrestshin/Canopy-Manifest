@@ -15,7 +15,17 @@
 
 @keyframes canopy-pending { to { rotate: 1turn; } }
 
-.route-enter { animation: canopy-page-in var(--motion-page-in) var(--ease-standard-decelerate) var(--motion-page-out) both; }
+:root { view-transition-name: none; }
+.route-enter { view-transition-name: canopy-scene; }
+::view-transition { pointer-events: none; }
+::view-transition-group(canopy-scene) { animation: none; }
+::view-transition-old(canopy-scene) {
+  animation: canopy-page-out var(--motion-page-out) var(--ease-standard-accelerate) both;
+}
+::view-transition-new(canopy-scene) {
+  animation: canopy-page-in var(--motion-page-in) var(--ease-standard-decelerate) var(--motion-page-out) both;
+}
+@keyframes canopy-page-out { to { opacity: 0; } }
 .panel-enter { animation: canopy-popover var(--duration-short3) var(--ease-standard-decelerate) both; transform-origin: top; }
 @keyframes canopy-page-in {
   from { opacity: 0; scale: .92; }
@@ -88,11 +98,10 @@
 .seat-count { display: inline; }
 .seat-count .symbol { margin-inline-end: var(--space-4px); }
 .motion-meter { overflow: hidden; block-size: var(--space-8px); background: var(--surface-container-highest); border-radius: var(--shape-full); }
-.motion-meter > span { display: block; block-size: 100%; border-radius: inherit; background: var(--primary); transform-origin: left center; }
+.motion-meter > span { display: block; scale: var(--meter-fraction, 0) 1; block-size: 100%; border-radius: inherit; background: var(--primary); transform-origin: left center; }
 .motion-meter[data-critical] > span { background: var(--error); }
 .workload-row .motion-meter { margin-block-start: var(--space-8px); }
 .resolution-clone { display: flex; gap: var(--space-8px); align-items: center; padding: var(--space-8px); transform-origin: top; color: var(--on-success-container); background: var(--success-container); border-radius: var(--shape-sm); }
-.outgoing-scene { z-index: 4; background: var(--surface); overflow: hidden; }
 .outgoing-dialog { z-index: 10; }
 .press-ripple-clip { position: fixed; z-index: 9; overflow: hidden; pointer-events: none; contain: strict; }
 .press-ripple-clip > span { position: absolute; border-radius: 50%; background-color: currentColor; }
@@ -158,3 +167,24 @@
   animation: canopy-skeleton var(--motion-spinner) var(--ease-standard) infinite;
 }
 @keyframes canopy-skeleton { from { translate: -100%; } to { translate: 100%; } }
+
+/* Preserve information and controls while removing all spatial feedback. */
+:root[data-reduced-motion='true'] :is(.route-enter, .panel-enter, .flag-enter, .field-support,
+  .ui-dialog[open], .ui-menu[open] .menu-surface, .header-notices > .banner[data-notice-visible='true'],
+  .today-readiness > .hub-card, .today-grid > .hub-card, .admin-layout > :is(.hub-card,.admin-stack)) {
+  animation: canopy-fade var(--duration-short2) var(--ease-standard) both;
+  scale: none;
+  translate: none;
+}
+:root[data-reduced-motion='true'] .resource-progress-track .ui-skeleton::after,
+:root[data-reduced-motion='true'] .ui-progress.circular { animation: none; }
+:root[data-reduced-motion='true'] .resource-progress-track .ui-skeleton { background: var(--surface-container-highest); }
+:root[data-reduced-motion='true'] :is(.rail-indicator .symbol, .text-field-outline > label, .app-shell .fab-label,
+  .page-heading .button-link[data-variant="extended-fab"], .ui-card) { transition: none; }
+:root[data-reduced-motion='true'] :is(.banner,.toast) { transform: none; transition: opacity var(--duration-short2) var(--ease-standard); }
+:root[data-reduced-motion='true'] .motion-meter > span { scale: none; inline-size: calc(var(--meter-fraction) * 100%); }
+:root[data-reduced-motion='true'] .live-marker:is([data-live-highlight='true'],[data-confirmed='true'])::after {
+  opacity: .2;
+  animation-name: canopy-reduced-highlight;
+}
+@keyframes canopy-reduced-highlight { from { opacity: .25; } to { opacity: 0; } }

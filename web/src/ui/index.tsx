@@ -280,6 +280,6 @@ export function Meter({ label, value, max, critical }: { label: string; value: n
   const { ref, fraction } = useMeter(value, max)
   return <div className="motion-meter" data-critical={critical || undefined}>
     <progress className="sr-only" aria-label={label} value={value} max={max} />
-    <span ref={ref} style={{ scale: `${fraction} 1` }} aria-hidden="true" />
+    <span ref={ref} style={{ '--meter-fraction': fraction } as CSSProperties} aria-hidden="true" />
   </div>
 }

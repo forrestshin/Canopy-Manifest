@@ -2,21 +2,45 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { TrayPerson } from '../../shared/src/customers.js'
 
-const preferenceKey = 'canopy.reduced-motion'
+const preferenceKey = 'canopy.motion-mode'
+const legacyKey = 'canopy.reduced-motion'
+const motionQuery = '(prefers-reduced-motion: reduce)'
+let movingScene: ViewTransition | undefined
+export type MotionMode = 'system' | 'reduced' | 'full'
 
 export function useMotionPreference() {
-  const [reduced, setReduced] = useState(() => {
-    try { return window.localStorage.getItem(preferenceKey) === 'true' } catch { return false }
+  const [mode, setMode] = useState<MotionMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(preferenceKey)
+      if (saved === 'full' || saved === 'reduced' || saved === 'system') return saved
+      return window.localStorage.getItem(legacyKey) === 'true' ? 'reduced' : 'system'
+    } catch { return 'system' }
   })
   useLayoutEffect(() => {
-    document.documentElement.dataset.reducedMotion = String(reduced)
-    try { window.localStorage.setItem(preferenceKey, String(reduced)) } catch { /* Keep the setting for this session. */ }
-  }, [reduced])
-  return { reduced, setReduced }
+    const media = window.matchMedia(motionQuery)
+    const apply = () => {
+      const effective = media.matches || mode === 'reduced'
+      document.documentElement.dataset.reducedMotion = String(effective)
+      if (effective) {
+        movingScene?.skipTransition()
+        for (const animation of document.getAnimations()) {
+          if (animation.id.startsWith('canopy-')) animation.cancel()
+        }
+      }
+    }
+    apply()
+    media.addEventListener('change', apply)
+    try {
+      window.localStorage.setItem(preferenceKey, mode)
+      window.localStorage.removeItem(legacyKey)
+    } catch { /* Keep the setting for this session. */ }
+    return () => media.removeEventListener('change', apply)
+  }, [mode])
+  return { mode, setMode }
 }
 
 export function reducedMotion() {
-  return document.documentElement.dataset.reducedMotion === 'true' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return document.documentElement.dataset.reducedMotion === 'true' || window.matchMedia(motionQuery).matches
 }
 
 export function motionToken(name: string) {
@@ -362,31 +386,24 @@ export function useRailMotion(root: RefObject<HTMLElement | null>) {
   })
 }
 
-let leavingScene: HTMLElement | undefined
-export function leaveScene(element: HTMLElement) {
-  const previous = leavingScene
-  leavingScene = undefined
-  previous?.remove()
-  if (reducedMotion() || !element.clientWidth) return
-  const bounds = element.getBoundingClientRect()
-  const cloned = element.cloneNode(true) as HTMLElement
-  cloned.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
-  const snapshot = document.createElement('div')
-  snapshot.className = 'screen-width main-content motion-clone outgoing-scene'
-  snapshot.inert = true
-  snapshot.setAttribute('aria-hidden', 'true')
-  snapshot.append(...cloned.childNodes)
-  Object.assign(snapshot.style, { left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px`, height: `${bounds.height}px` })
-  document.body.append(snapshot)
-  leavingScene = snapshot
-  const exit = playMotion(snapshot, 'page-out', [{ opacity: 1 }, { opacity: 0 }], {
-    duration: duration('--motion-page-out'), easing: motionToken('--ease-standard-accelerate'),
-  })
-  const remove = () => {
-    if (leavingScene === snapshot) leavingScene = undefined
-    snapshot.remove()
+export function changeScene(update: () => void) {
+  movingScene?.skipTransition()
+  if (reducedMotion() || !document.startViewTransition) {
+    update()
+    return
   }
-  void exit.finished.then(remove, remove)
+  const transition = document.startViewTransition(update)
+  movingScene = transition
+  const interrupt = () => transition.skipTransition()
+  document.addEventListener('pointerdown', interrupt, true)
+  document.addEventListener('keydown', interrupt, true)
+  function clear() {
+    document.removeEventListener('pointerdown', interrupt, true)
+    document.removeEventListener('keydown', interrupt, true)
+    if (movingScene === transition) movingScene = undefined
+  }
+  void transition.ready.catch(() => { /* Interruption is expected. */ })
+  void transition.finished.then(clear, clear)
 }
 
 export function leaveDialog(element: HTMLDialogElement) {

@@ -1,6 +1,6 @@
 # Design pass screenshots
 
-[Design V2 Pass A before-and-after screenshots](v2/README.md). The rest of this page records the original design pass.
+[Design V2 Pass A before-and-after screenshots](v2/README.md) and [Pass B videos and verification](pass-b.md). The rest of this page records the original design pass.
 
 All captures use the same fictional seed and Chromium on a disposable loopback hub. Viewports are 1080 px high. The screenshots use reduced motion so each view is shown in a settled state.
 

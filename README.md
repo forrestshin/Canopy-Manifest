@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Build 1 prototype with Design V2 Pass A on the `design-v2` branch. See [Status and limitations](#status-and-limitations).
+> **Status:** Build 1 prototype with the completed visual overhaul on the `design-v2` branch. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -98,11 +98,11 @@ Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The seed schedu
 
 ### Display preferences
 
-Open the **DZM** menu in the top app bar to reduce motion for this browser. Canopy also respects the operating system’s reduced-motion preference. Fonts and symbols load locally.
+Open the **DZM** menu and choose **System**, **Reduced**, or **Full**. The operating system’s reduced-motion setting takes priority in every mode. Fonts and symbols load locally.
 
 ### Review Design V2
 
-Pass A adds the Material 3 palette and primitives, the top app bar and left navigation rail, and updated screen layouts. Run the fictional demo to inspect the redesign. To open the component gallery, start the dev hub with the gallery flag and sign in, then open [the gallery](http://localhost:3000/#design-gallery).
+The Material 3 overhaul includes the palette, screen layouts, left navigation rail, and operational motion. Run the fictional demo to inspect the redesign. To open the component gallery, start the dev hub with the gallery flag and sign in, then open [the gallery](http://localhost:3000/#design-gallery).
 
 ```bash
 VITE_CANOPY_DESIGN_GALLERY=1 npm run dev
@@ -133,7 +133,6 @@ canopy/
   README.md
   ARCHITECTURE.md
   DESIGN.md
-  DESIGN-V2.md
   scripts/       Design token generation
   server/        Fastify API, domain logic, migrations, CLI tools, and demo seed
   web/           React frontend
@@ -145,7 +144,7 @@ canopy/
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): system design, data model, rules, and decisions.
-- [Design V2 language](DESIGN-V2.md), [Pass A screenshots](docs/design/v2/README.md), and [original design reference](DESIGN.md).
+- [Design language](DESIGN.md), [desktop screenshots](docs/design/v2/README.md), and [motion verification and videos](docs/design/pass-b.md).
 - [Hub setup](docs/setup-hub.md) and [demo script](docs/demo-script.md).
 - [Backup and restore](docs/backup-restore.md): how to back up and restore the hub database.
 - [Rehearsal checklist](docs/rehearsal-checklist.md), [test results](docs/test-results.md), and [feedback log](docs/feedback-log.md).

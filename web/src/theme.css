@@ -294,3 +294,11 @@ body {
 .ui-table-row:hover { --state-alpha: var(--state-hover); }
 .ui-table-row:focus-within { --state-alpha: var(--state-focus); }
 .ui-table-row:active { --state-alpha: var(--state-pressed); }
+
+@keyframes canopy-login-enter {
+  from { opacity: 0; translate: 0 var(--space-8px); }
+  to { opacity: 1; translate: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-card:not(:has([role='alert'])) { animation: canopy-login-enter var(--duration-medium1) var(--ease-standard-decelerate) both; }
+}

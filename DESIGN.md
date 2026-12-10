@@ -1,171 +1,319 @@
-# Design Language
+# Canopy Manifest Design Language
 
-This document defines how Canopy Manifest looks and moves. It supersedes the visual details in SPEC.md section 6 (color, shape, motion). All behavior rules in SPEC.md and ARCHITECTURE.md still apply. Where this document and a rule about safety, clarity, or accessibility conflict, clarity wins.
+Material 3 governs the interface within the Apple HIG guardrails below. SPEC.md and ARCHITECTURE.md govern server rules, data models, and workflows.
 
-## 1. Intent
+## 1. Goal
 
-Canopy should feel crafted and alive, not like a generic admin tool. It should also stay calm and fast for a DZM running loads under pressure.
+Make the manifest quick to scan and operate. Use clear type, quiet controls, solid surfaces, and brief feedback to show the result of an action.
 
-The direction combines:
+## 2. Precedence and guardrails
 
-- **Material Design 3 structure:** tonal color roles, state layers, a shape scale, elevation, and a motion system. We adopt the principles and build them ourselves with Tailwind and CSS variables. We do not install a Material component library.
-- **Warmth and personality** from two reference sites (see section 2): a paper-like warm neutral, a confident two-color feel, playful microcopy, and moments of delight.
-- **Operational clarity first.** The manifest is a working tool. Personality shows up in small places and never slows down or obscures an action.
+**Material 3 leads.** Use Material 3 for the visual language: color roles, tonal surfaces, shape scale, elevation, type scale, components, state layers, and motion vocabulary (including Expressive springs).
 
-## 2. References
+**Apple's Human Interface Guidelines are the guardrails.** These rules are not negotiable, and they override any Material guidance that conflicts:
 
-These were reviewed from page text and metadata only. Visual details such as layout, spacing, and animation were not observed, so treat them as inspiration and not as a specification.
+1. **Motion is purposeful.** Every animation must show where something came from, where it went, or what changed. No decorative motion for its own sake.
+2. **Feedback motion is brief and precise.** Never make people wait for an animation to finish. Input is accepted immediately, and every animation is interruptible.
+3. **Motion is optional.** Honor the system reduced-motion setting and the in-app setting. In reduced motion, remove depth simulation, parallax, animated blur, spinning, and multi-axis or multi-speed movement, and replace movement with a crossfade, highlight fade, or color shift (see section 8.4).
+4. **Realistic motion.** Elements move in ways that follow the gesture and match expectation. Something that slides in from the top does not leave sideways.
+5. **Comfortable hit regions.** Interactive elements have enough padding to be easy to hit, without hit regions so large that pulling the pointer away takes effort. Adjacent buttons in a group have contiguous hit regions.
+6. **Content over chrome.** Keep decoration quiet. The manifest data is the hero.
+7. **Respect text size.** Use relative units so browser text-size and zoom settings work (see section 6.4).
+8. **Never rely on color alone.** Every status has an icon and a text label.
 
-- **The Art Center (theartcenter.nyc):** a friendly, creative, approachable organization. It uses Material-style icons, an animated logo, and a playful, human tone. Take: character, approachability, and lively details.
-- **Seeing Double (seeingdouble.beer):** a single-page interactive illustration with a warm cream theme color (#efe4cd), a two-ink black and amber concept, conversational copy, and a scroll-driven interaction. Take: the warm paper background, a limited, deliberate palette, delightful microcopy, and a sense that interactions have a physical feel.
+**Operational guardrails (project rules):**
 
-Do not copy any site's layout, artwork, text, or branding.
+- Light theme, readable in direct sunlight. No translucency or blur on any surface that carries text. A translucent scrim behind dialogs is allowed.
+- Dense, scannable manifest rows. Do not inflate the board to look Material.
+- No looping decorative animation. Looping is allowed only for indeterminate progress and skeleton placeholders.
 
-## 3. Principles
+## 3. Layout and spacing
 
-1. **Clarity before delight.** Every animation or flourish must either explain a change or add personality without cost.
-2. **Motion with a purpose.** Animation shows where something came from, where it went, and what just changed.
-3. **Density where it matters.** Manifest rows and workload data stay compact and readable. Do not inflate them to look Material.
-4. **Sunlight-readable.** Strong contrast, no pale-on-pale text, and visible state in glare.
-5. **Never color alone.** Every status keeps an icon and a text label.
-6. **Character in the margins.** Empty states, confirmations, and login can be playful. Warnings, conflicts, and errors are plain and direct.
+### 3.1 Spacing system
 
-## 4. Color
+- 4 px base unit, with 8 px as the primary rhythm. Spacing tokens: 4, 8, 12, 16, 24, 32, 48, 64.
+- Use only tokens. No ad hoc pixel values.
+- Gutters: 24 px page padding at desktop widths. Gaps between cards: 16 px. Gaps between sections: 32 px.
 
-Keep the light, high-contrast theme. Define everything as CSS variables in one tokens file and map them into the Tailwind theme.
+### 3.2 App scaffold
 
-### Foundation
+- **Top app bar (64 px).** Page title on the left. On the right: connection status, the weather hold chip, and a user menu. It gains a tonal elevation change when the page scrolls.
+- **Navigation rail on the left (80 px).** Icon above label for Today, Customers, Manifest, Admin, and each later destination. The active destination uses a pill-shaped active indicator with a filled icon. This replaces the current top navigation links.
+- **Content area.** A warm surface background. Content sits on cards and containers, never directly on dividers and borders.
+- Keep the rail visible on every screen. Verify the Manifest board remains usable beside it (see acceptance checks).
 
-- **Seed color:** Canopy green. Derive a tonal scale (roughly 10 to 99) and the Material-style roles below.
-- **Warm paper neutral:** use a warm off-white surface (a cream close to the reference, lightened as needed) instead of cold gray. Verify contrast before settling on it.
-- **Roles:** primary, on-primary, primary-container, on-primary-container, secondary, tertiary, surface, surface-container (low, default, high), on-surface, on-surface-variant, outline, outline-variant, error, on-error, error-container.
-- **Accent:** one warm accent (amber is a natural fit) for highlights, selection, and "just changed" moments. Use it sparingly.
+### 3.3 Screen layouts
 
-### Block families (unchanged in meaning)
+- **Login:** a centered card on a tonal background, with the wordmark, large title, outlined text fields, and a filled button. Entrance animation only on first load.
+- **Today:** a responsive card grid. Cards: Arrivals, Missing check-in steps, Waiting for a load, Next load and blockers, Weather hold. Each card has a title row with an icon, a clear primary number or status, and a list.
+- **Customers:** a search field and filter chips (date, status, jump type) above a table or list. Row height 48 px (dense) with hover state layer. A extended FAB reads "New booking."
+- **Booking form and customer detail:** group fields into titled sections on cards. Outlined text fields with floating labels, inline validation messages with icon plus text. A sticky action bar holds Save and Cancel. Check-in checklist uses clear check rows with status chips.
+- **Manifest:** keep the structure (tray under the top bar, load columns, workload panel on the right).
+  - Tray: 96 px tall, horizontally scrolling, with a subtle container background and a label.
+  - Load columns: 300 to 340 px wide, 16 px gaps. The column header is a high-container surface with the load number, a state chip, the planned time, a seat meter, and the readiness estimate.
+  - Workload panel: 320 px wide, one card per instructor with clear grouping of completed and committed numbers.
+- **Admin:** a sectioned settings layout. Each section is a card with a title, description, and controls. Use switches, steppers or numeric fields, and segmented buttons for tiers. Changes show a save bar and a confirmation snackbar.
 
-Each block type keeps its own color family, with a regular shade and a darker flagged shade:
+### 3.4 Hierarchy rules
 
-- Instructor, tandem passenger (green), media flyer, fun jumper, AFF jumper.
-- Keep every pair clearly separable when seen at a glance and by someone with color-vision deficiency.
-- A flagged block uses the darker shade, with an icon and a text label.
+- One primary (filled) action per region. Secondary actions use tonal or outlined buttons. Tertiary actions use text buttons.
+- Align everything to the grid. Consistent left edges within a screen.
+- Group related controls and separate groups with space, not lines.
 
-### Rules
+## 4. Color, surfaces, and depth
 
-- Text on every surface and shade meets WCAG AA (4.5:1 body text, 3:1 large text and UI boundaries).
-- Focus rings are at least 3:1 against adjacent colors and clearly visible.
-- Verify contrast with an automated check in the test suite, not by eye.
+### 4.1 Palette
 
-## 5. Typography
+- Generate the palette from a Canopy green seed using `@material/material-color-utilities` as a build-time script that writes a static tokens file. Do not run it in the browser.
+- Use a warm neutral variant so surfaces feel like warm paper.
+- Include a warm amber tertiary accent for highlights and "just changed" moments.
+- Roles to define: primary, on-primary, primary-container, on-primary-container, secondary, on-secondary, secondary-container, on-secondary-container, tertiary, on-tertiary, tertiary-container, on-tertiary-container, error, on-error, error-container, on-error-container, surface, surface-dim, surface-bright, surface-container-lowest, surface-container-low, surface-container, surface-container-high, surface-container-highest, on-surface, on-surface-variant, outline, outline-variant, inverse-surface, inverse-on-surface, inverse-primary, scrim, and shadow.
+- Add semantic status roles (success, warning, info) generated the same way, each with a container and on-container pair.
 
-- Bundle fonts locally. No font CDN.
-- Choose one friendly, highly legible sans-serif for the UI, and optionally one display face for large headings only. Keep the number of font files small.
-- Use a Material-style type scale: display, headline, title, body, and label, with defined sizes, weights, and line heights as tokens.
-- Use tabular numerals for weights, times, seat counts, and any column of numbers.
-- Minimum body size is 14 px on desktop. Manifest block text must read comfortably at arm's length on a laptop.
+### 4.2 Block families
 
-## 6. Shape and elevation
+Each block type (instructor, tandem passenger, media flyer, fun jumper, AFF) is its own generated tonal family with:
 
-- Define a radius scale (extra small to extra large, plus full) as tokens.
-- Cards, panels, dialogs, buttons, inputs, chips, and the tray use the radius scale.
-- **Manifest blocks are the exception.** They keep the Scratch-style notches and the C-shaped instructor container. Soften corners slightly for polish, but never lose the clear parent-and-child distinction.
-- Define elevation levels (flat, raised, floating, dragging) using shadow plus a surface tint. Use outlines in addition to shadow so edges stay visible in sunlight.
-- A dragged block lifts to the highest level with a subtle scale change.
+- A regular container color and its on-color.
+- A darker flagged container color and its on-color.
+- An icon and accent color.
 
-## 7. Density and layout
+Keep the five families clearly separable at a glance and for color-vision deficiency. Flags always show an icon and a text label.
 
-- Desktop first, mouse and keyboard. Keep compact manifest rows. Primary actions remain large enough to hit easily (at least 40 px tall on desktop).
-- Use an 8 px spacing grid.
-- Keep the layout from SPEC.md: top status bar, tray under it, load columns, and the workload panel on the right once it exists.
-- Add visual hierarchy: clear section headers, grouped controls, and generous but not wasteful spacing around the board.
+### 4.3 Elevation and depth
 
-## 8. State layers and focus
+- Use M3 tonal elevation (surface tint that rises with level) plus soft shadows. Define levels 0 to 5 as tokens. Approximate starting shadows (tune visually):
+  - Level 1: `0 1px 2px rgb(0 0 0 / .30), 0 1px 3px 1px rgb(0 0 0 / .15)`
+  - Level 2: `0 1px 2px rgb(0 0 0 / .30), 0 2px 6px 2px rgb(0 0 0 / .15)`
+  - Level 3: `0 1px 3px rgb(0 0 0 / .30), 0 4px 8px 3px rgb(0 0 0 / .15)`
+- Cards come in three kinds: filled (container color, no shadow), elevated (level 1), and outlined (1 px outline-variant).
+- Keep a 1 px outline-variant border on blocks and cards where sunlight contrast needs it.
+- Use scrims only behind modal dialogs and side sheets (about 32% opacity).
 
-Every interactive element has distinct, consistent states:
+### 4.4 State layers
 
-- Hover, focus-visible, pressed, selected, disabled, dragging, and drop-target.
-- Use a state layer (a translucent overlay in the role color) for hover and pressed.
-- Focus-visible uses a clear ring and never relies on color alone.
-- Disabled elements explain why in text when the reason matters.
+Use M3 state layers on every interactive element: hover 8%, focus 10%, pressed 10%, dragged 16%, in the role's on-color. Selected items use the secondary-container. Disabled elements use 38% opacity content and explain why in text when the reason matters.
 
-## 9. Motion
+### 4.5 Contrast
 
-### Tokens
+- WCAG AA: 4.5:1 for body text, 3:1 for large text, icons, and UI boundaries, on every token pair and every state.
+- Extend the automated contrast test to cover all new roles, block families, and state layers.
 
-Define motion tokens in one place:
+## 5. Shape
 
-- Durations: short (about 100 to 150 ms), medium (about 200 to 250 ms), long (about 300 ms maximum for anything on an action path).
-- Easings: standard, emphasized-decelerate (entering), emphasized-accelerate (leaving).
-- A spring configuration for drag settle and snap.
+Define these tokens and use them consistently:
 
-### What animates
+- Extra small 4 px, small 8 px, medium 12 px, large 16 px, extra large 28 px, full (pill).
+- Buttons: full. Chips: small. Cards: medium. Text fields: extra small on top corners with an outlined variant at 4 px all around. Dialogs: extra large. Menus: extra small to small. FAB: large.
+- Manifest blocks keep their Scratch-style notches and C-shaped instructor container. Use a medium corner radius on the block body, and keep the parent-and-child distinction unmistakable.
 
-- **Drag:** lift on pickup, follow the pointer, and a spring settle on drop.
-- **Snap into an instructor container:** the mouth visibly accepts the passenger. The nested block eases into place.
-- **Invalid drop:** the block returns to its origin with a short, calm motion and shows the reason. No shaking.
-- **Tray:** entries fade and slide in, and leaving entries collapse smoothly.
-- **Load columns:** state changes transition the header and badge. The seat counter eases to its new value.
-- **Live updates from other sessions:** a brief accent highlight on the changed block, then it fades. Layout must not jump.
-- **Banners and toasts:** slide and fade in and out (connection lost, conflicts, confirmations).
-- **Pending state:** a subtle in-progress indicator on a block while the hub has not yet acknowledged a change.
-- **Route and panel changes:** short fades only.
+## 6. Typography
 
-### Rules
+### 6.1 Typeface
 
-- Animate only transform and opacity where possible. Avoid layout thrash.
-- No decorative looping animation, parallax, or scroll hijacking inside the working screens.
-- Nothing animates in a way that delays or blocks an action. Input is accepted immediately.
-- Respect the operating system's reduced-motion setting. When it is on, replace movement with instant changes or simple fades. Also provide an in-app setting for reduced motion.
-- Animations must stay smooth with a full 18-seat load and several columns. Test this.
-- A small motion library may be used if it earns its weight. Pin the version, bundle it locally, and record the decision and bundle-size impact in ARCHITECTURE.md. Plain CSS and the Web Animations API are acceptable alternatives.
+- One variable UI font, bundled locally as a Latin subset (woff2). Keep Manrope if it renders crisply and supports tabular figures. Otherwise switch to Inter or Roboto Flex. Record the choice and file sizes.
+- No font CDN.
 
-## 10. Iconography
+### 6.2 Type scale (M3)
 
-- Use Material Symbols, bundled locally and subset to the icons actually used.
-- Keep one style (weight, fill, and optical size) across the app.
+Define tokens for size, line height, weight, and tracking:
+
+- Display: large 57/64, medium 45/52, small 36/44.
+- Headline: large 32/40, medium 28/36, small 24/32.
+- Title: large 22/28, medium 16/24 (weight 500), small 14/20 (weight 500).
+- Body: large 16/24, medium 14/20, small 12/16.
+- Label: large 14/20 (weight 500), medium 12/16 (weight 500), small 11/16 (weight 500).
+
+### 6.3 Usage
+
+- Page titles: Headline small. Card titles: Title medium. Block names: Title small. Weights, times, and counts: Body medium with tabular figures.
+- Build hierarchy with weight and tone as well as size.
+- Nothing smaller than 12 px, and nothing smaller than 14 px for data staff must read quickly.
+
+### 6.4 Text scaling
+
+- Define sizes in rem. The layout must survive browser text size set to 150% and page zoom to 200% at a 1440 px viewport with no clipped text, overlapping controls, or unreachable buttons.
+
+## 7. Icons and controls
+
+### 7.1 Icons
+
+- Material Symbols (Outlined), bundled locally and subset to used icons. Variable axes: weight 400, grade 0, optical size 24 (20 in dense rows).
+- Use the fill axis to show selection (for example the active rail destination), and animate the fill change.
 - Icons that carry status always appear with a text label.
 
-## 11. Microcopy and personality
+### 7.2 Component inventory
 
-- Friendly, short, and human. Use plain words and active voice.
-- Empty states may be lightly playful, for example when no one is waiting in the tray. Keep it short and never at the user's expense.
-- Warnings, conflicts, flags, and errors are direct and specific, with no jokes. Say what happened and what to do.
-- A short confirmation or small moment of delight on completing a load is welcome. Keep it brief and never block the next action.
-- Keep the tone appropriate for a skydiving workplace without making light of risk.
+Build each as an accessible reusable primitive with all states (default, hover, focus-visible, pressed, selected, disabled, error where relevant):
 
-## 12. Screens and components to restyle
+- Buttons: filled, tonal, outlined, text, icon button, FAB, extended FAB.
+- Segmented buttons and chips (assist, filter, input, suggestion).
+- Switch, checkbox, radio.
+- Text fields (outlined, with floating label, supporting text, error state, leading and trailing icons).
+- Menus, autofill list, select.
+- Dialogs, side sheet, snackbar, tooltip.
+- Tabs, navigation rail, top app bar.
+- Cards (filled, elevated, outlined), list items, table rows.
+- Badges, linear and circular progress, skeleton placeholders.
 
-- Login.
-- Status bar and navigation, including connection status and the weather hold indicator.
-- Tray.
-- Manifest board, load columns, load headers, and every block type.
-- Customers list, booking form, customer detail, and check-in checklist.
-- Today screen.
-- Buttons, inputs, selects, checkboxes, dialogs, menus, autofill lists, tabs, tables, badges, banners, and toasts.
-- Empty, loading, and error states.
+### 7.3 Sizing and hit regions
 
-Later features (workload panel, flags, readiness, admin panel) are built in this language from the start.
+- Desktop controls: 40 px high for buttons and 56 px for text fields. Icon buttons are 40 px with a 48 px effective hit region.
+- Keep a visible focus ring on keyboard focus (2 px, offset 2 px, 3:1 contrast). Mouse clicks do not show the ring.
+- Contiguous hit regions for grouped controls.
 
-## 13. Implementation approach
+## 8. Motion system
 
-- Tokens first: color, type, shape, elevation, spacing, and motion as CSS variables mapped into Tailwind.
-- Build a small set of reusable, accessible primitives rather than styling each screen ad hoc.
-- No external component library. Do not add a CDN.
-- Keep behavior untouched. This is a visual and interaction pass. Existing server rules, tests, and workflows must keep working.
+Strength: clearly noticeable but quick. Spatial changes (drag, snap, size, position) use springs. Color and opacity changes use duration and easing, with no overshoot.
 
-## 14. Acceptance checks
+### 8.1 Tokens
 
-- All existing Vitest and Playwright tests pass. Update selectors only where the markup legitimately changed.
-- Automated contrast checks cover every token pair that carries text, and block color pairs remain distinguishable.
-- Everything works by keyboard. Focus is always visible.
-- Reduced motion is honored, both from the operating system and from the in-app setting.
-- No network requests to external hosts at runtime.
-- Add Playwright tests for: reduced-motion behavior, invalid-drop recovery with the new motion, and the live-update highlight in a second session.
-- Capture before-and-after screenshots at 1440 and 1920 pixel widths for the login, Today, Customers, and Manifest screens, and save them in `docs/design/`.
-- State plainly what was not verified, such as performance on real hardware or touchscreen dragging.
+Define in one place and expose to CSS and the animation helper.
 
-## 15. Out of scope
+Durations (ms): short1 50, short2 100, short3 150, short4 200, medium1 250, medium2 300, medium3 350, medium4 400, long1 450, long2 500. Only manifest drag settles and large surface changes may exceed 300 ms. Never make an action wait on a longer animation.
 
-- A dark theme.
+Easing:
+
+- standard `cubic-bezier(0.2, 0, 0, 1)`
+- standard-decelerate `cubic-bezier(0, 0, 0, 1)` (entering)
+- standard-accelerate `cubic-bezier(0.3, 0, 1, 1)` (exiting)
+- emphasized-decelerate `cubic-bezier(0.05, 0.7, 0.1, 1)` (entering, expressive)
+- emphasized-accelerate `cubic-bezier(0.3, 0, 0.8, 0.15)` (exiting, expressive)
+
+Springs (mass 1; the damping value below is a damping ratio ζ, so convert to a damping coefficient with `c = 2 · ζ · √stiffness` when a library expects one):
+
+| Token | Stiffness | Damping ratio | Use |
+| --- | --- | --- | --- |
+| Spatial fast | 800 | 0.6 | Small items: buttons, switches, chips, flags |
+| Spatial default | 380 | 0.8 | Blocks, cards, sheets, reflow |
+| Spatial slow | 200 | 0.8 | Large surfaces only |
+| Effects fast | 3800 | 1.0 | Small color and opacity changes |
+| Effects default | 1600 | 1.0 | Most color and opacity changes |
+| Effects slow | 800 | 1.0 | Large surface color and opacity |
+
+Spatial springs may overshoot. Effects springs never do. Overshoot is allowed only on drop-and-snap, the FAB, switches, chips, flags, and button shape changes. It is never used on numbers, banners, tables, or layout reflow of columns.
+
+### 8.2 Implementation
+
+- All animation goes through one motion helper module that reads these tokens. No one-off durations or curves in components.
+- Prefer CSS transitions for simple state changes. Use the Web Animations API or the Motion library (`motion`, MIT, pinned version, bundled locally) for springs, layout reflow, and shared-element transitions. If Motion is used, record the version and bundle-size impact in ARCHITECTURE.md. Aim for no more than about 75 KB gzipped added across all new dependencies and report the actual figure.
+- Animate transform and opacity wherever possible. Avoid animating layout properties directly.
+- Every spring animation is retargetable and interruptible. New pointer input takes over immediately.
+
+### 8.3 Animation catalog
+
+**Global**
+
+- **Press ripple and state layers** on all buttons, chips, list rows, and rail items. The ripple starts at the pointer position and fades over about 300 ms.
+- **Button press shape change:** filled and tonal buttons ease their corner radius from pill to 12 px while pressed (spatial fast spring), and back on release.
+- **Hover:** cards and rows lift one elevation level and show the hover state layer within 100 ms.
+
+**Navigation and pages**
+
+- **Rail active indicator:** the pill slides and resizes between destinations using the spatial default spring. The icon fill animates from 0 to 1.
+- **Page transitions** between destinations use a fade-through: the outgoing page fades out over about 90 ms, then the incoming page fades in over about 210 ms while scaling from 92% to 100%. Total at most 300 ms.
+- **Top app bar:** shifts to a higher tonal elevation as the page scrolls.
+
+**Surfaces and feedback**
+
+- **Dialogs:** scale from 90% and fade in with emphasized-decelerate (250 ms). Exit uses emphasized-accelerate (150 ms). Focus is trapped and returns to the trigger on close.
+- **Menus and autofill lists:** expand from their anchor (scale Y from 80% with the origin at the anchor, plus fade) over 150 ms.
+- **Snackbars:** slide up and fade in, then dismiss after about 5 seconds, with an optional action. They are announced politely to assistive tech.
+- **Banners (connection lost, weather hold):** animate height and opacity open and closed. The weather hold chip pulses once when activated, not repeatedly.
+- **Text fields:** the label floats with standard easing (150 ms), the outline color and thickness transition, and supporting text fades in.
+- **Switches, checkboxes, radios, segmented buttons, chips:** thumb and indicator movement use the spatial fast spring. The checkmark draws in over 150 ms.
+- **FAB:** the extended FAB collapses to an icon on scroll and expands back at the top.
+- **Progress:** linear indeterminate progress for page-level loading. A small circular indicator on a block while the hub has not acknowledged its change.
+- **Skeletons:** shown only if loading takes longer than 150 ms, with a slow shimmer.
+- **First-load entrance:** cards and list rows fade in and rise 8 px with a 30 ms stagger for at most 8 items (about 240 ms total). Plays once when a screen mounts, never on live data updates.
+
+**Manifest board**
+
+- **Pickup:** the dragged block scales to about 103%, rises to elevation level 4, and follows the pointer with no lag. A dashed ghost outline remains in its original slot, and neighbors reflow smoothly (spatial default spring) to show the gap.
+- **Valid drop target:** the target highlights with a primary-container outline. An instructor C-block's mouth opens (height animates) when a compatible tandem passenger is over it. The gap between neighbors opens with the spring.
+- **Invalid target:** a subtle error-container tint and a not-allowed cursor, with the reason shown in a tooltip. No shaking.
+- **Drop and snap:** the block settles into place with the spatial fast spring, with slight overshoot. Neighbors reflow with the spatial default spring. A nested passenger eases into the instructor's mouth with a small settle.
+- **Pending then confirmed:** the block shows the small circular indicator while pending. When the hub acknowledges, the indicator resolves into a brief check and a tertiary-container highlight that fades over about 400 ms. The UI never shows confirmation before the hub acknowledges.
+- **Rejected drop:** the block springs back to its origin along its path (spatial default), and a snackbar explains the reason.
+- **Tray:** new entries scale in from 90% and fade in. Leaving entries collapse their width. Remaining entries reflow with the spring.
+- **Load columns:** reordering uses layout animation. The state chip cross-fades and shifts color over 200 ms. The seat count changes with a rolling digit animation (200 ms). The seat meter bar animates its width with an effects spring, and switches to the error role with an icon when full.
+- **Live updates from other sessions:** the changed block gets a tertiary-container highlight that fades over about 600 ms, with a polite live-region announcement. Layout must not jump.
+- **Flags:** a flag scales in with the spatial fast spring. Clearing it plays a check draw, then the flag collapses over 250 ms.
+- **Workload panel:** changing numbers roll over 200 ms. The workload bar for each instructor animates its width. A new flag icon pulses once.
+- **Readiness estimate:** changed times cross-fade. A blocker that clears plays a check draw. "Ready now" gets a single, quiet success flourish.
+- **Load completion:** the state chip morphs into a completed check with a short tonal pulse. No confetti.
+- **Weather hold:** the top bar chip shifts to the error-container role. A banner slides in above the board. Controls that are blocked by the hold show a tooltip explaining why.
+
+### 8.4 Reduced motion
+
+The DZM menu offers System, Reduced, and Full. The browser-wide preference applies immediately and persists on that device. The operating system’s reduced-motion setting takes priority in all three modes.
+
+| Normal behavior | Reduced behavior |
+| --- | --- |
+| Spring settles and overshoot | Instant or a 100 ms fade |
+| Ripple | State layer only |
+| Drag lift scale | Elevation change only, no scale |
+| Layout reflow of neighbors | Instant |
+| Fade-through page transition | 100 ms crossfade |
+| Rolling digits | 100 ms crossfade |
+| Skeleton shimmer | Static placeholder |
+| Pulses and flourishes | Color fade only |
+| Dialog and menu scale | Fade only |
+
+Information conveyed by motion (for example where a dragged block landed) must still be conveyed by a static cue such as a brief highlight or a message.
+
+### 8.5 Performance
+
+- Keep the 18-seat, five-column board at or near 60 fps. Re-measure p95 frame interval and report it.
+- Test with 4x CPU throttling. Input must stay responsive and no interaction may be dropped.
+- No layout shift from animation. Use fixed dimensions or reserved space for incoming elements.
+
+## 9. Accessibility checklist
+
+- Full keyboard operation of every component and animation-driven interaction. Focus is always visible and logical.
+- Drag and drop keeps its keyboard and type-ahead alternatives. Animated feedback is mirrored in text and live regions.
+- Labels, roles, and states on every control. Dialogs trap and restore focus.
+- Contrast and hit-region checks are automated.
+- No information conveyed only by color or only by motion.
+
+## 10. Implementation approach
+
+1. **Tokens:** a generation script writes the palette tokens. Color, type, shape, elevation, spacing, and motion tokens live in one place and map into the Tailwind theme. Support for a dark theme should not be blocked by the token structure, but a dark theme is not built now.
+2. **Primitives:** build the component inventory in `web/src/ui/`. Screens use primitives only. No ad hoc styling.
+3. **Design gallery:** add a development-only route that shows every primitive in every state, the type scale, the palette, the elevation levels, and each motion token. It is not shown in production navigation. Use it for review and tests.
+4. **Screens:** migrate each screen onto the primitives and the new layout.
+5. **Motion:** add the motion helper, then the catalog, in priority order: manifest drag, pending and confirmation, live-update highlight, navigation, dialogs and menus, the rest.
+6. **No component library.** Do not add MUI or another Material component package. Allowed dependencies: `@material/material-color-utilities` (build time) and the Motion library (runtime, if justified).
+
+## 11. Acceptance checks
+
+- All existing Vitest and Playwright tests pass. Change selectors only where markup legitimately changed.
+- Contrast tests cover every token pair and every state layer, plus block family distinguishability.
+- A Playwright check asserts that primary interactive controls are at least 40 px tall on desktop.
+- Keyboard-only walkthrough of the full demo path passes.
+- Reduced-motion tests cover the system setting and the in-app setting, and assert that no spring or scale transform runs when reduced.
+- Motion tests: drop-and-snap settles and can be interrupted mid-flight, a rejected drop returns the block to its origin, the live-update highlight appears in a second session, and the pending state never shows as confirmed before acknowledgment.
+- At 1440 px, the Manifest shows at least three load columns of at least 300 px beside the rail and workload panel. At 1920 px, at least four.
+- At 150% browser text size and 200% zoom, no clipped text or unreachable controls.
+- Measure and report the p95 frame interval on the full board, normally and with 4x CPU throttling.
+- No runtime requests to external hosts.
+- Save before-and-after screenshots at 1440 and 1920 px for Login, Today, Customers, booking form, customer detail, Manifest, and Admin in `docs/design/`. Record short Playwright videos of drag and snap, a rejected drop, and a live update in a second session.
+- State plainly what was not verified, such as sunlight readability, real touchscreens, and drop zone hardware.
+
+## 12. Out of scope
+
+- A dark theme (the tokens must not prevent adding one later).
 - Phone and tablet layouts.
-- New features or behavior changes.
-- Branding assets such as a final logo.
+- New product features or behavior changes.
+- Audio, haptics, and confetti.
+- A final logo.
+
+## 13. Implemented motion decisions
+
+- The token generator supplies static CSS for the shared helper. CSS handles simple surface feedback. The Web Animations API plays sampled damped springs with interruptible channels. No runtime animation package is installed.
+- Native drag keeps the source and target hit regions reserved. Neighbors respond with transforms, and the instructor mouth uses an opening accent inside its existing bounds. Committed changes move neighboring blocks through positional reflow. Stable hit regions take priority over animating their height.
+- The initiating Manifest and tray retain their previous snapshot while waiting for the write response. Observers still receive committed records through SSE. Success cues appear after the originator receives acknowledgment.
+- Feedback uses accessible labels and a polite update message. The meter and digits always expose current values. Number changes slide the incoming value into place. Reduced motion uses a short fade or immediate updates.
+- Banners reveal within their committed layout bounds. Page fade-through uses browser snapshots, so the active controls stay full-size. The operating state changes immediately. Modal exits use a noninteractive, fading snapshot after focus returns. Flag and blocker removals use the same idea so the live control disappears as soon as its state changes.
+- The sticky desktop toolbar keeps the FAB reachable when its label collapses. At narrow zoom layouts, the workload panel follows the board so essential controls remain reachable.
+- The [Pass B verification](docs/design/pass-b.md) records performance, playback samples, and field checks still outstanding.

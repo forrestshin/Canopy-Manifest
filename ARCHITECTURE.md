@@ -145,7 +145,7 @@ The workload unit is the tandem passenger completion record. The interface shows
 
 ## 11. Interface design language
 
-[DESIGN-V2.md](DESIGN-V2.md) supersedes the [original design language](DESIGN.md) where they differ. The interface uses React primitives in `web/src/ui/` and CSS tokens mapped to Tailwind.
+[DESIGN.md](DESIGN.md) defines the visual language, motion catalog, and accessibility guardrails. The interface uses React primitives in `web/src/ui/` and CSS tokens mapped to Tailwind.
 
 - Desktop first, with mouse and keyboard. High-contrast light theme that reads well in sunlight.
 - Scratch-style blocks. The instructor is a C-shaped container with a header bar and an open mouth. The tandem passenger snaps into the mouth with visible indentation. Other blocks have notched tops and bottoms.
@@ -227,7 +227,7 @@ docs/                  demo script, backup and restore, roadmap
 | Native drag and drop with keyboard placement | A keyboard user can use Pick and activate a destination slot or return a picked assignment to the tray. A searchable list of ordinary buttons also supports assignment without dragging |
 | Reorder editable loads on the same aircraft | Swap sequence numbers with version checks on both rows. Planned times are edited separately |
 | CSS and Web Animations API for motion | Native drag follows the pointer. CSS handles snap, settle, and status fades. The Web Animations API returns rejected blocks and animates tray collapse. No motion dependency. Compared with Phase 3, the complete design pass added about 2.9 kB gzipped JavaScript and 2.9 kB gzipped CSS, plus the local fonts |
-| Combine browser motion preference with the operating system | The browser-local toggle can reduce motion independently. The OS preference also reduces motion |
+| Combine browser motion preference with the operating system | The browser-local System, Reduced, and Full modes are applied immediately. The OS reduced-motion setting takes priority. The helper cancels in-flight effects on reduction |
 | Count tandem passenger completion records for workload | The linked instructor record is a companion. The passenger record supplies the snapshot weight and one completed jump |
 | Start zero-jump wait at the Denver operating-day boundary | For a skipped DST time use the first valid minute. For a repeated time use its first occurrence. Recent weights are for the operating day. Time since last jump uses the latest record across days |
 | Define back-to-back by adjacent noncanceled loads | Compare sequence order for one aircraft and Denver operating day, including completed loads with an instructor assignment |
@@ -251,9 +251,11 @@ docs/                  demo script, backup and restore, roadmap
 | Retain Manrope and bundle variable Material Symbols | Chromium rendered the ten Manrope digits with equal widths at 32 px and weight 500 with tabular figures enabled. Manrope is 24,436 bytes. The local 27-icon subset adds variable fill and optical sizing and is 9,168 bytes. |
 | Reserve 80 px for the navigation rail beside the desktop Manifest | Keep the workload panel at 320 px. The board uses 300 px columns at 1440 px and 320 px columns at 1920 px. When magnified to a narrow viewport the workload panel follows the board and each column stays horizontally reachable. |
 | Gate the gallery at build time | `VITE_CANOPY_DESIGN_GALLERY=1` enables `/#design-gallery` on a signed-in development hub. The default build drops the gallery module and stylesheet. |
-| Keep existing operational motion during Pass A | Add the Material duration and spring tokens, static state previews, pointer-position press feedback, and simple CSS transitions. Implement the new animation choreography in Pass B. Normal production assets grew by 1.70 kB gzipped JavaScript and 3.98 kB gzipped CSS from the prototype tag. |
+| Use stable hit regions during spatial feedback | Reserve the drag origin and the tandem target while showing the opening cue and moving neighbors with transforms. Apply actual layout changes when the manifest changes. Pass A’s normal production assets grew by 1.70 kB gzipped JavaScript and 3.98 kB gzipped CSS from the prototype tag. |
 
-| Centralize Pass B motion in CSS and the Web Animations API | The helper reads the design tokens, samples damped springs into compositor easing curves, and replaces in-flight effects by channel. No runtime package. The helper-only wiring added 0.10 kB gzipped JavaScript with CSS unchanged. |
+| Centralize motion in CSS and the Web Animations API | The helper reads the design tokens, samples damped springs into compositor easing curves, and replaces in-flight effects by channel. No runtime package. The helper-only wiring added 0.10 kB gzipped JavaScript with CSS unchanged. |
+| Keep the local board preview pending until its receipt | SSE can arrive before the initiating HTTP response. Keep that tab’s Manifest, tray, and workload reads on the prior view while pending. Other sessions still refetch at commit. |
+| Verify the full-board drag before expanding the catalog | At normal speed and at 4× Chromium CPU slowdown, the benchmark moves an assignment from a full load on a five-column board and verifies the new assignment. [Pass B measurements](docs/design/pass-b.md) |
 
 ## 17. Deferred work
 

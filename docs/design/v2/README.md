@@ -1,5 +1,7 @@
 # Design V2 Pass A screenshots
 
+[Pass B motion verification and videos](../pass-b.md).
+
 Full-page captures with a 1080 px viewport height at both widths. The images use the fictional demo in Chromium on loopback, with reduced motion enabled. The baseline is `v0.1.0-prototype`.
 
 | Screen | Before at 1440 px | After at 1440 px | Before at 1920 px | After at 1920 px |

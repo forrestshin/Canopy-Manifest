@@ -1,5 +1,6 @@
-import { AnimatedNotice, Badge, Button, Icon, Input, Menu, NavigationRail, RailLink, TopAppBar } from './ui/index.js'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { AnimatedNotice, Badge, Button, Icon, Menu, NavigationRail, RailLink, Segmented, TopAppBar } from './ui/index.js'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { hubTimeZone } from '../../shared/src/hub.js'
 import { useHub } from './useHub.js'
 import { denverDay } from '../../shared/src/denver-time.js'
@@ -10,7 +11,8 @@ import { Admin } from './Admin.js'
 import { useManifestInteraction } from './manifest-interaction.js'
 import { elapsed } from './Workload.js'
 import { WeatherControl } from './WeatherControl.js'
-import { leaveScene, useFeedback, useMotionPreference } from './motion.js'
+import { changeScene, useFeedback, useMotionPreference } from './motion.js'
+import type { MotionMode } from './motion.js'
 
 const Gallery = import.meta.env.VITE_CANOPY_DESIGN_GALLERY === '1' ? lazy(() => import('./DesignGallery.js')) : null
 
@@ -23,13 +25,12 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
 export function App() {
   const { snapshot, connected, stale, revision, invalidate } = useHub()
   const [path, setPath] = useState(() => window.location.hash.slice(1))
-  const main = useRef<HTMLElement>(null)
   useEffect(() => {
     const boardRoute = (url: string) => ['manifest', 'workload'].includes(url.split('#')[1])
     const sync = (event: HashChangeEvent) => {
       const next = window.location.hash.slice(1)
-      if (main.current && !(boardRoute(event.oldURL) && boardRoute(event.newURL))) leaveScene(main.current)
-      setPath(next)
+      if (boardRoute(event.oldURL) && boardRoute(event.newURL)) setPath(next)
+      else changeScene(() => flushSync(() => setPath(next)))
     }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
@@ -92,9 +93,10 @@ export function App() {
         </Badge></span>
         <WeatherControl hold={hold} live={live} />
         <Menu label="DZM" icon="groups">
-          <label className="motion-toggle"><Input type="checkbox" checked={motion.reduced}
-            onChange={event => motion.setReduced(event.target.checked)} /> <Icon name="motion_photos_off" /> Reduce motion</label>
-          <p>Canopy also follows your system preference.</p>
+          <Segmented label="Motion" name="motion-mode" value={motion.mode}
+            options={[{ value: 'system', label: 'System' }, { value: 'reduced', label: 'Reduced' }, { value: 'full', label: 'Full' }]}
+            onChange={value => motion.setMode(value as MotionMode)} />
+          <p>Your device’s reduced-motion setting takes priority.</p>
           <Button variant="text" icon="logout" type="button" disabled={!connected || signingOut} onClick={() => void signOut()}>
             {signingOut ? 'Signing out…' : 'Sign out'}
           </Button>
@@ -123,7 +125,7 @@ export function App() {
             <AnimatedNotice show={signOutError} tone="error" icon="error" role="alert">Could not sign out. Try again when the hub is connected.</AnimatedNotice>
           </div>
       {!isGallery && <UnassignedTray live={isManifest ? manifestLive : live} manifest={isManifest ? manifest : undefined} />}
-      <main ref={main} key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
+      <main key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
         {isGallery && Gallery ? <Suspense fallback={<p>Loading gallery…</p>}><Gallery /></Suspense>
           : isManifest ? <Manifest live={manifestLive} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
           : isAdmin ? <Admin live={live} />
