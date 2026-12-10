@@ -102,3 +102,9 @@ The final `npm run test:verify` passed **261 Vitest tests across 15 files**, **6
 Earlier runs exposed a focus race when entering a load-state menu. The positioned surface now honors focus already inside it. The keyboard operating-day walkthrough passed four consecutive isolated runs and passed again during full verification. The existing drag check measured p95 at **16.7 ms** normally and **16.8 ms** at 4× CPU slowdown in the final run.
 
 The Chromium capture runs passed at 1440 and 1920 CSS px, DPR 2. The audit and screenshots are stored with the project. Safari, Firefox, screen readers, physical displays, and live drop-zone hardware were outside this run. [Alignment audit](design/polish/audit.md) · [Screenshots](design/polish-2/README.md)
+
+## One-command fresh demo
+
+The final `npm run test:verify` passed 265 Vitest tests across 15 files, all 60 Chromium tests, and the development, production, and fresh-demo startup smoke checks. The fresh-demo smoke check created a missing database, restarted with a backed-up reset, enabled the four-minute timer, and turned it off in Admin. Command tests confirmed that production and unmarked files were refused, with their bytes and directory entries intact. A simulated clock verified generation and stopping. The smoke check used a temporary database path.
+
+Earlier browser runs hit a focus assertion in the keyboard walkthrough and an ambiguous selector during a tray refresh. The flyer test now targets the tray control explicitly. The final run passed both tests.

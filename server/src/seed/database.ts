@@ -1,6 +1,7 @@
-import { lstatSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { linkSync, lstatSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
 import { verifiesPassword } from '../api/auth.js'
 import { OperatorError } from '../cli/error.js'
 import { openDatabase } from '../db/connection.js'
@@ -40,9 +41,25 @@ async function requireDemo(db: DatabaseSync) {
   return mode
 }
 
-function openReadOnly(path: string) {
+function openReadOnly(path: string, standaloneOnly = false) {
   if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) throw new OperatorError(notDemo)
-  return new DatabaseSync(path, { readOnly: true, timeout: 5000 })
+  if (!standaloneOnly) return new DatabaseSync(path, { readOnly: true, timeout: 5000 })
+
+  // Ordinary read-only WAL opens can create SQLite sidecars. Immutable inspection
+  // avoids touching the target, but cannot be trusted to inspect pending changes.
+  const wal = lstatSync(path + '-wal', { throwIfNoEntry: false })
+  if ((wal && (!wal.isFile() || wal.size > 0)) || lstatSync(path + '-journal', { throwIfNoEntry: false })) {
+    throw new OperatorError('Stop the hub cleanly before using dev:fresh. Pending SQLite changes were left in place.')
+  }
+  const uri = pathToFileURL(path)
+  uri.searchParams.set('immutable', '1')
+  return new DatabaseSync(uri.href, { readOnly: true })
+}
+
+// Call under the database lock before opening the hub's writable connection.
+export async function requireDemoFile(path: string, standaloneOnly = true) {
+  const db = openReadOnly(path, standaloneOnly)
+  try { return await requireDemo(db) } finally { db.close() }
 }
 
 export async function seedDemoFile(path: string, mode: DemoMode, production = process.env.NODE_ENV === 'production') {
@@ -70,15 +87,17 @@ export async function seedDemoFile(path: string, mode: DemoMode, production = pr
   })
 }
 
+export function resetDemoFile(path: string, backupDir: string, mode: DemoMode, production?: boolean): Promise<string>
+export function resetDemoFile(path: string, backupDir: string, mode: DemoMode, production: boolean, options: { createIfMissing: true }): Promise<string | undefined>
 export async function resetDemoFile(
   path: string, backupDir: string, mode: DemoMode, production = process.env.NODE_ENV === 'production',
+  { createIfMissing = false } = {},
 ) {
   requireDevelopment(production)
   return withDatabaseLock(path, async () => {
-    const existing = openReadOnly(path)
-    const initial = lstatSync(path)
-    try { await requireDemo(existing) } finally { existing.close() }
-    const saved = await createBackup(path, backupDir)
+    const initial = lstatSync(path, { throwIfNoEntry: false })
+    if (initial || !createIfMissing) await requireDemoFile(path, createIfMissing)
+    const saved = initial ? await createBackup(path, backupDir) : undefined
     const stage = mkdtempSync(join(dirname(path), '.demo-reset-'))
     try {
       const replacement = join(stage, 'demo.sqlite')
@@ -89,6 +108,18 @@ export async function resetDemoFile(
       } finally { db.close() }
       settleSidecars(replacement)
       await withDatabaseLock(path, () => {
+        if (!initial) {
+          if (['-journal', '-wal', '-shm'].some(suffix => lstatSync(path + suffix, { throwIfNoEntry: false }))) {
+            throw new OperatorError('SQLite sidecar files exist without the demo database. Choose a new demo path.')
+          }
+          try { linkSync(replacement, path) } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+              throw new OperatorError('A database appeared at the demo path. It was left in place.')
+            }
+            throw error
+          }
+          return
+        }
         const current = lstatSync(path)
         if (!current.isFile() || current.dev !== initial.dev || current.ino !== initial.ino) {
           throw new OperatorError('The database file changed during reset. The backup is available for review.')

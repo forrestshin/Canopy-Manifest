@@ -21,9 +21,11 @@ Initial package installation and browser test tooling need network access or a p
 
 ### Fresh demo day
 
-Set `CANOPY_DB_PATH` to a new, separate file and run `npm run db:seed-demo`. The demo starts with two untimed loads and fictional bookings scheduled for the current Denver date. Run `npm run dev` with that same path.
+Run `npm run dev:fresh` from the repository root with dependencies installed and the demo hub stopped. It uses `data/canopy-demo.sqlite` unless `CANOPY_DB_PATH` specifies another demo file. The first run creates a marked demo. Later runs back up and reset the marked file before starting the hub. Production mode, unmarked databases, file symlinks, and pending SQLite changes are refused. The fresh day includes two untimed loads and fictional bookings for the current Denver date.
 
-To restart the day, stop the demo hub and run `npm run demo:reset` with the same path. The command prints the location of its timestamped snapshot in `CANOPY_BACKUP_DIR` or `data/backups`. It requires a demo marker and the original demo sign-in, and refuses production mode and unmarked files. A pre-polish demo can remain available on its original path while you create a new marked demo. Use `-- --with-history` with either demo command to load the history-rich sample.
+On macOS or Linux, run `CANOPY_DEMO_AUTO_ARRIVALS=4 npm run dev:fresh` to start one fictional arrival every four minutes. In PowerShell, set `$env:CANOPY_DEMO_AUTO_ARRIVALS = '4'` before running the command. This variable also works with `npm run dev` on a marked demo. Values must be whole minutes from 2 through 10. Production and unmarked databases ignore it. **Admin → Demo tools** shows the running timer and can stop it for the rest of that hub process.
+
+To restart the day, stop the demo hub and run `npm run demo:reset` with the same path. The command prints the location of its timestamped snapshot in `CANOPY_BACKUP_DIR` or `data/backups`. It requires a demo marker and the original demo sign-in, and refuses production mode and unmarked files. A pre-polish demo can remain available on its original path while you create a new marked demo. For the history-rich sample, use `npm run db:seed-demo -- --with-history` on a new demo file or `npm run demo:reset -- --with-history` on a marked demo.
 
 ## Start after reboot
 

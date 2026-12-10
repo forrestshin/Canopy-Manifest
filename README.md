@@ -52,15 +52,15 @@ Open [Canopy on the hub](http://localhost:3000), or use one of the **LAN** addre
 
 ### Demonstration account
 
-Use a separate checkout or a separate `CANOPY_DB_PATH` for the demo. From a fresh demo checkout run:
+From a checkout with dependencies installed, stop any running demo hub and run:
 
 ```bash
-npm ci
-export CANOPY_DB_PATH=data/canopy-demo.sqlite
-npm run db:migrate
-npm run db:seed-demo
-npm run dev
+npm run dev:fresh
 ```
+
+This creates and marks `data/canopy-demo.sqlite` on first use. On subsequent runs it backs up the marked demo, resets it to a fresh day, and starts the development hub. Set `CANOPY_DB_PATH` to use another demo file. The launcher refuses production mode, unmarked files, and databases with pending SQLite changes.
+
+To start with one automatic demo arrival every four minutes, run `CANOPY_DEMO_AUTO_ARRIVALS=4 npm run dev:fresh`. The same setting works with `npm run dev` on a marked demo. It accepts whole minutes from 2 through 10 and is ignored in production and on unmarked databases. Switch it off under **Admin → Demo tools**.
 
 Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The fresh demo starts with today’s Denver bookings, two empty untimed loads, and no jump or readiness history. Rerunning the seed preserves existing activity. With the hub stopped, run `npm run demo:reset` to back up a marked demo database and start a new day.
 
@@ -76,6 +76,7 @@ Use `npm run db:seed-demo -- --with-history` on a new demo database, or `npm run
 | `npm run db:seed-demo` | Seed a fresh fictional day. Pass `-- --with-history` for completed loads and readiness samples. `npm run db:seed` is an alias |
 | `npm run demo:reset` | Back up and recreate the marked demo database while the hub is stopped. Accepts `-- --with-history` |
 | `npm run user:set-password` | Reset the DZM password with a hidden prompt, with the hub stopped |
+| `npm run dev:fresh` | Create or reset a separate marked demo, then start the dev hub |
 | `npm run dev` | Start the development hub with Vite rebuilds. Refresh the browser after frontend edits and restart after server edits |
 | `npm run design:tokens` | Regenerate the checked-in Material 3 palette, scales, and Tailwind mappings |
 | `npm run build` | Verify generated tokens, type-check, and build the frontend and server |
@@ -190,4 +191,4 @@ To be decided.
 
 ### Demo arrivals
 
-On a marked demo hub running in development, open **Admin → Demo tools** to add 1–20 unassigned fictional arrivals for the current Denver day. The optional automatic timer adds one arrival every 2–10 minutes while the hub runs. The timer starts off and its setting lasts for the process only. Stop the hub before running `npm run demo:reset`. Reset backs up the generated arrivals, starts a new dataset, and the next hub process starts with the timer off. Production and unmarked databases reject demo-tool requests. The hub audits batches and timer changes with a demo-tools marker and no customer details.
+On a marked demo hub running in development, open **Admin → Demo tools** to add 1–20 unassigned fictional arrivals for the current Denver day. The optional automatic timer adds one arrival every 2–10 minutes while the hub runs. The timer starts off by default. Set `CANOPY_DEMO_AUTO_ARRIVALS` to start it on boot, or use the switch for the current process. Stop the hub before running `npm run demo:reset`. Reset backs up the generated arrivals, starts a new dataset, and the next hub process uses its startup configuration. Production and unmarked databases reject demo-tool requests. The hub audits batches and timer changes with a demo-tools marker and no customer details.

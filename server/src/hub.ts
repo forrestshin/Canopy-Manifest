@@ -5,19 +5,23 @@ import { migrate } from './db/migrations.js'
 import { acquireDatabaseLock } from './db/database-lock.js'
 import { requirePrivateAccount } from './cli/account.js'
 import { OperatorError } from './cli/error.js'
+import { requireDemoFile } from './seed/database.js'
 
 export async function startHub({
   production = process.env.NODE_ENV !== 'development',
+  demoOnly = false,
   closeDevelopmentWatcher,
-}: { production?: boolean; closeDevelopmentWatcher?: () => Promise<void> } = {}) {
+}: { production?: boolean; demoOnly?: boolean; closeDevelopmentWatcher?: () => Promise<void> } = {}) {
+  if (demoOnly && production) throw new OperatorError('Demo commands are disabled in production mode.')
   const path = databasePath()
   const release = acquireDatabaseLock(path)
   let db: ReturnType<typeof openDatabase> | undefined
   try {
+    if (demoOnly) await requireDemoFile(path)
     const database = db = openDatabase(path)
     migrate(database)
     if (production) await requirePrivateAccount(database)
-    const { app } = await createHub(database, true, [], { production })
+    const { app } = await createHub(database, true, [], { production, demoAutoArrivalsMinutes: Number(process.env.CANOPY_DEMO_AUTO_ARRIVALS) })
     let closing = false
     function shutdown() {
       if (closing) return

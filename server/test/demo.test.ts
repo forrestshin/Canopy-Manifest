@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -82,4 +84,39 @@ it.each(['private', 'unmarked', 'production', 'converted'] as const)('refuses a 
   await expect(resetDemoFile(path, directory, 'fresh', kind === 'production')).rejects.toThrow(/production|unmarked/)
   expect(await readFile(path)).toEqual(before)
   expect((await readdir(directory)).filter(name => name.startsWith('canopy-'))).toEqual([])
+})
+
+it.each(['unmarked', 'production'] as const)('dev:fresh refuses a %s database without changing its bytes or creating a backup', async kind => {
+  if (kind === 'production') await seedDemoFile(path, 'fresh', false)
+  else {
+    const db = openDatabase(path)
+    try { migrate(db); await seed(db, 'bookings') } finally { db.close() }
+  }
+  const before = await readFile(path)
+  const entries = await readdir(directory)
+  const npm = process.env.npm_execpath
+  const args = npm ? [npm, 'run', 'dev:fresh'] : ['--import', 'tsx', 'server/src/dev.ts', '--fresh-demo']
+  await expect(promisify(execFile)(process.execPath, args, {
+    env: { ...process.env, NODE_ENV: kind === 'production' ? 'production' : 'development',
+      CANOPY_DB_PATH: path, CANOPY_BACKUP_DIR: join(directory, 'backups') },
+    timeout: 5000,
+  })).rejects.toMatchObject({ code: 1, stderr: kind === 'production'
+    ? expect.stringContaining('disabled in production mode') : expect.stringContaining('unmarked databases') })
+  expect(await readFile(path)).toEqual(before)
+  expect(await readdir(directory)).toEqual(entries)
+}, 10_000)
+
+it('creates a fresh marked demo when the requested file is absent', async () => {
+  const directoryBefore = await readdir(directory)
+  expect(directoryBefore).toEqual([])
+  await expect(resetDemoFile(path, join(directory, 'backups'), 'fresh', true, { createIfMissing: true }))
+    .rejects.toThrow('production')
+  expect(await readdir(directory)).toEqual([])
+  expect(await resetDemoFile(path, join(directory, 'backups'), 'fresh', false, { createIfMissing: true })).toBeUndefined()
+  expect(await readdir(directory)).toEqual(['demo.sqlite'])
+  const db = new DatabaseSync(path, { readOnly: true })
+  try {
+    expect(db.prepare("SELECT mode FROM demo_dataset WHERE id='demo'").get()?.mode).toBe('fresh')
+    expect(db.prepare('SELECT count(*) AS n FROM loads').get()?.n).toBe(2)
+  } finally { db.close() }
 })

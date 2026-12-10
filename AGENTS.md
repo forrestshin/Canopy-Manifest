@@ -34,6 +34,7 @@ npm run user:set-password  # stop the hub first
 npm run backup
 npm run restore -- <file>  # stop the hub first
 npm run dev
+npm run dev:fresh          # create or reset a separate marked demo before starting
 npm run design:tokens
 npm run build
 npm start

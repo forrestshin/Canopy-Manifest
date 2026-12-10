@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
@@ -15,10 +15,13 @@ import { denverLocal } from '../shared/src/denver-time.js'
 
 type Mode = 'development' | 'production'
 
-async function start(mode: Mode, path: string) {
+async function start(mode: Mode, path: string, freshBackupDir?: string) {
   const child = spawn(process.execPath, mode === 'development'
-    ? ['--import', 'tsx', 'server/src/dev.ts'] : ['dist/server/src/index.js'], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', CANOPY_DB_PATH: path, NODE_ENV: mode },
+    ? ['--import', 'tsx', 'server/src/dev.ts', ...(freshBackupDir ? ['--fresh-demo'] : [])] : ['dist/server/src/index.js'], {
+    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', CANOPY_DB_PATH: path, NODE_ENV: mode,
+      CANOPY_DEMO_AUTO_ARRIVALS: freshBackupDir ? '4' : '',
+      ...(freshBackupDir ? { CANOPY_BACKUP_DIR: freshBackupDir } : {}),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   const stopped = new Promise<void>(resolve => child.once('close', () => resolve()))
@@ -119,10 +122,42 @@ async function verify(browser: Browser, mode: Mode, directory: string) {
   console.log(`${mode} smoke passed: sign-in, seven main screens, and 12 hub read routes.`)
 }
 
+async function verifyFresh(browser: Browser, directory: string) {
+  const path = join(directory, 'fresh demo.sqlite')
+  const backups = join(directory, 'fresh-backups')
+  for (const phase of ['create', 'reset']) {
+    const hub = await start('development', path, backups)
+    try {
+      const page = await browser.newPage({ reducedMotion: 'reduce' })
+      try {
+        await page.goto(hub.origin + '/login')
+        await page.getByLabel('Username').fill(demoCredentials.username)
+        await page.getByLabel('Password').fill(demoCredentials.password)
+        await page.getByRole('button', { name: 'Sign in' }).click()
+        await expect(page.getByText('Hub connected', { exact: true })).toBeVisible()
+        const manifest = await page.request.get(hub.origin + '/api/manifest')
+        assert.equal(manifest.status(), 200)
+        const { loads } = await manifest.json()
+        assert.deepEqual(loads.map((load: { plannedAt: unknown }) => load.plannedAt), [null, null])
+        await page.getByRole('link', { name: 'Admin', exact: true }).click()
+        const toggle = page.getByRole('switch', { name: 'Auto-arrivals' })
+        await expect(toggle).toBeChecked()
+        await expect(page.getByText('Auto-arrivals on · every 4 minutes')).toBeVisible()
+        await toggle.press('Space')
+        await expect(toggle).not.toBeChecked()
+      } finally { await page.close() }
+    } finally { await hub.stop() }
+    assert.equal(hub.serverErrors.count, 0, `fresh demo ${phase}: hub reported an error`)
+  }
+  assert.equal((await readdir(backups)).filter(file => file.endsWith('.sqlite')).length, 1)
+  console.log('Fresh demo smoke passed: new file, backed-up reset, startup timer, and Admin switch.')
+}
+
 const directory = await mkdtemp(join(tmpdir(), 'canopy-startup-smoke-'))
 try {
   const browser = await chromium.launch()
   try {
     for (const mode of ['development', 'production'] as const) await verify(browser, mode, directory)
+    await verifyFresh(browser, directory)
   } finally { await browser.close() }
 } finally { await rm(directory, { recursive: true, force: true }) }

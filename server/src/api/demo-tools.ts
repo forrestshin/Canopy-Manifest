@@ -17,9 +17,10 @@ export function seededRandom(seed: number) {
 }
 
 export function registerDemoTools(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>,
-  production: boolean, random = seededRandom(randomInt(2 ** 32))) {
+  production: boolean, random = seededRandom(randomInt(2 ** 32)), startupMinutes = 0) {
   const allowed = () => !production && Boolean(db.prepare("SELECT 1 FROM demo_dataset WHERE id='demo'").get())
   const ensureDemo = () => { if (!allowed()) throw new ManifestError(404, 'DEMO_TOOLS_DISABLED', 'Demo tools are unavailable on this hub.') }
+  const interval = { min: 2, max: 10 }
   const draw = (size: number) => Math.floor(random() * size)
   let timer: ReturnType<typeof setInterval> | undefined
   let minutes = 5
@@ -62,17 +63,8 @@ export function registerDemoTools(app: FastifyInstance, db: DatabaseSync, commit
         after: { demoTools: true, count, automatic }, result: { count } }
     })
   }
-  app.get('/api/admin/demo-tools', () => { ensureDemo(); return status() })
-  app.post<{ Body: { count: number } }>('/api/admin/demo-tools/arrivals', {
-    schema: { body: objectSchema({ count: integer(1, 20) }) },
-  }, request => { ensureDemo(); return add(request.session!.staffId, request.body.count, false) })
-  app.patch<{ Body: { enabled: boolean; minutes: number } }>('/api/admin/demo-tools/auto', {
-    schema: { body: objectSchema({ enabled: { type: 'boolean' }, minutes: integer(2, 10) }) },
-  }, request => {
-    ensureDemo()
-    const actor = request.session!.staffId
+  function configureTimer(actor: string, next: { enabled: boolean; minutes: number }) {
     const before = status()
-    const next = request.body
     commit(actor, () => ({ action: 'demo_auto_arrivals_changed', topic: 'settings', entityId: 'demo-tools',
       before, after: { ...next, demoTools: true }, result: null }))
     stop()
@@ -90,6 +82,21 @@ export function registerDemoTools(app: FastifyInstance, db: DatabaseSync, commit
       timer.unref()
     }
     return status()
+  }
+  app.get('/api/admin/demo-tools', () => { ensureDemo(); return status() })
+  app.post<{ Body: { count: number } }>('/api/admin/demo-tools/arrivals', {
+    schema: { body: objectSchema({ count: integer(1, 20) }) },
+  }, request => { ensureDemo(); return add(request.session!.staffId, request.body.count, false) })
+  app.patch<{ Body: { enabled: boolean; minutes: number } }>('/api/admin/demo-tools/auto', {
+    schema: { body: objectSchema({ enabled: { type: 'boolean' }, minutes: integer(interval.min, interval.max) }) },
+  }, request => {
+    ensureDemo()
+    return configureTimer(request.session!.staffId, request.body)
+  })
+  app.addHook('onReady', async () => {
+    if (!Number.isInteger(startupMinutes) || startupMinutes < interval.min || startupMinutes > interval.max || !allowed()) return
+    const actor = db.prepare("SELECT staff_id FROM accounts WHERE enabled=1 AND role='dzm' ORDER BY id LIMIT 1").get()
+    if (actor) configureTimer(String(actor.staff_id), { enabled: true, minutes: startupMinutes })
   })
   app.addHook('onClose', stop)
   return allowed

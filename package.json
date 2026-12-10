@@ -16,6 +16,7 @@
     "backup": "node --import tsx server/src/cli/recovery.ts backup",
     "restore": "node --import tsx server/src/cli/recovery.ts restore",
     "dev": "node --import tsx server/src/dev.ts",
+    "dev:fresh": "node --import tsx server/src/dev.ts --fresh-demo",
     "design:tokens": "node scripts/design-tokens.mjs",
     "build": "npm run design:tokens -- --check && tsc -p tsconfig.json && tsc -p server/tsconfig.build.json && vite build",
     "start": "node dist/server/src/index.js",

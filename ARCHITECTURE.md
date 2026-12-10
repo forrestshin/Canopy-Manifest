@@ -312,7 +312,7 @@ Use the shared English pluralization helper for count-dependent copy, including 
 
 ### Demo arrivals
 
-On a marked demo hub running in development, open **Admin → Demo tools** to add 1–20 unassigned fictional arrivals for the current Denver day. The optional automatic timer adds one arrival every 2–10 minutes while the hub runs. The timer starts off and its setting lasts for the process only. Stop the hub before running `npm run demo:reset`. Reset backs up the generated arrivals, starts a new dataset, and the next hub process starts with the timer off. Production and unmarked databases reject demo-tool requests. The hub audits batches and timer changes with a demo-tools marker and no customer details.
+On a marked demo hub running in development, open **Admin → Demo tools** to add 1–20 unassigned fictional arrivals for the current Denver day. The optional automatic timer adds one arrival every 2–10 minutes while the hub runs. The timer starts off by default. A valid `CANOPY_DEMO_AUTO_ARRIVALS` interval starts it on marked demo hubs in development. Stop the hub before running `npm run demo:reset`. Reset backs up the generated arrivals, starts a new dataset, and the next hub process uses its startup configuration. Production and unmarked databases reject demo-tool requests. The hub audits batches and timer changes with a demo-tools marker and no customer details.
 
 ### Customer filter menus
 
@@ -325,3 +325,5 @@ The hub shares package restriction text and predicates with the browser and enfo
 ### Desktop alignment
 
 Form outlines, icon labels, and radio swatches share geometry in the UI primitives. Workload profiles use CSS subgrid for corresponding sections and charts keep their existing SVG and table implementations. The anchored surface repositions when its contents change, including when the hub returns picker results. The [desktop audit](docs/design/polish/audit.md) records the before and after review.
+
+`npm run dev:fresh` shares the demo reset implementation and defaults to a separate demo file. It checks the marker and original demo account without creating WAL sidecars, then repeats validation under the hub lock before opening the writable connection. Missing files are seeded and installed without overwriting a file that appears during setup. The startup timer uses the same audited configuration path as the Admin switch.
