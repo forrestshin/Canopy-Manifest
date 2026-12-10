@@ -10,6 +10,8 @@ import { Manifest } from './Manifest.js'
 import { Admin } from './Admin.js'
 import { useManifestInteraction } from './manifest-interaction.js'
 import { elapsed } from './Workload.js'
+import { WorkloadPage } from './WorkloadPage.js'
+import { useHubTheme } from './Appearance.js'
 import { WeatherControl } from './WeatherControl.js'
 import { changeScene, useFeedback, useMotionPreference } from './motion.js'
 import type { MotionMode } from './motion.js'
@@ -26,16 +28,12 @@ export function App() {
   const { snapshot, connected, stale, revision, invalidate } = useHub()
   const [path, setPath] = useState(() => window.location.hash.slice(1))
   useEffect(() => {
-    const boardRoute = (url: string) => ['manifest', 'workload'].includes(url.split('#')[1])
-    const sync = (event: HashChangeEvent) => {
-      const next = window.location.hash.slice(1)
-      if (boardRoute(event.oldURL) && boardRoute(event.newURL)) setPath(next)
-      else changeScene(() => flushSync(() => setPath(next)))
-    }
+    const sync = () => changeScene(() => flushSync(() => setPath(window.location.hash.slice(1))))
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
-  const isManifest = path === 'manifest' || path === 'workload'
+  const isManifest = path === 'manifest'
+  const isWorkload = path === 'workload'
   const isAdmin = path === 'admin'
   const isGallery = path === 'design-gallery' && Gallery !== null
   const [raised, setRaised] = useState(false)
@@ -46,7 +44,7 @@ export function App() {
     return () => window.removeEventListener('scroll', update)
   }, [])
   useEffect(() => {
-    if (path === 'workload') document.getElementById('workload-title')?.focus()
+    if (path === 'workload') document.getElementById('workload-page-title')?.focus()
   }, [path])
   const isCustomers = path === 'customers' || path.startsWith('customers/')
   const customerId = path.startsWith('customers/') ? path.slice('customers/'.length) : ''
@@ -54,6 +52,7 @@ export function App() {
     : isManifest ? 'Manifest' : customerId === 'new' ? 'New booking' : isCustomers ? 'Customers' : 'Today'
   const live = { connected, revision: `${revision}:${snapshot ? denverDay(snapshot.asOf) : ''}`, refresh: invalidate }
   const motion = useMotionPreference()
+  useHubTheme(snapshot?.appearance)
   const manifest = useManifestInteraction(live, isManifest)
   // Other sessions may observe the commit while this browser is still awaiting its HTTP receipt.
   const manifestLive = { ...live, awaitingAcknowledgment: manifest.pending !== null }
@@ -103,7 +102,7 @@ export function App() {
         </Menu>
       </TopAppBar>
       <NavigationRail>
-        <li><RailLink href="#today" icon="schedule" selected={!isCustomers && !isManifest && !isAdmin && !isGallery}>Today</RailLink></li>
+        <li><RailLink href="#today" icon="schedule" selected={!isCustomers && !isManifest && !isWorkload && !isAdmin && !isGallery}>Today</RailLink></li>
         <li><RailLink href="#customers" icon="groups" selected={isCustomers}>Customers</RailLink></li>
         <li><RailLink href="#manifest" icon="view_kanban" selected={path === 'manifest'}>Manifest</RailLink></li>
         <li><RailLink href="#workload" icon="inventory_2" selected={path === 'workload'}>Workload</RailLink></li>
@@ -128,7 +127,8 @@ export function App() {
       <main key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
         {isGallery && Gallery ? <Suspense fallback={<p>Loading gallery…</p>}><Gallery /></Suspense>
           : isManifest ? <Manifest live={manifestLive} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
-          : isAdmin ? <Admin live={live} />
+          : isWorkload ? <WorkloadPage live={live} now={date.toISOString()} />
+          : isAdmin ? <Admin live={live} appearance={snapshot?.appearance} />
           : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
           : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />
           : isCustomers ? <Customers live={live} />

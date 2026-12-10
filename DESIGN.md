@@ -53,6 +53,7 @@ Make the manifest quick to scan and operate. Use clear type, quiet controls, sol
   - Load columns: 300 to 340 px wide, 16 px gaps. The column header is a high-container surface with the load number, a state chip, the planned time, a seat meter, and the readiness estimate.
   - Workload panel: 320 px wide, one card per instructor with clear grouping of completed and committed numbers.
 - **Admin:** a sectioned settings layout. Each section is a card with a title, description, and controls. Use switches, steppers or numeric fields, and segmented buttons for tiers. Changes show a save bar and a confirmation snackbar.
+- **Workload:** daily summary cards above two responsive chart cards and the instructor grid. Keep completed and committed data distinct with labels and a stripe pattern on committed bars. Each chart provides labeled values, keyboard focus, a short text summary, and a table alternative.
 
 ### 3.4 Hierarchy rules
 
@@ -64,9 +65,9 @@ Make the manifest quick to scan and operate. Use clear type, quiet controls, sol
 
 ### 4.1 Palette
 
-- Generate the palette from a Canopy green seed using `@material/material-color-utilities` as a build-time script that writes a static tokens file. Do not run it in the browser.
-- Use a warm neutral variant so surfaces feel like warm paper.
-- Include a warm amber tertiary accent for highlights and "just changed" moments.
+- Generate default tokens from Canopy green at build time. Use the same `@material/material-color-utilities` generator at runtime for hub validation, before-paint rendering, and the browser preview.
+- Derive neutrals and tertiary accents from the selected seed. The default keeps its warm neutral and amber tertiary accent.
+- Keep status roles, the media badge, and all block colors fixed. Verify contrast with generated surfaces, state overlays, and chart fills before applying a palette.
 - Roles to define: primary, on-primary, primary-container, on-primary-container, secondary, on-secondary, secondary-container, on-secondary-container, tertiary, on-tertiary, tertiary-container, on-tertiary-container, error, on-error, error-container, on-error-container, surface, surface-dim, surface-bright, surface-container-lowest, surface-container-low, surface-container, surface-container-high, surface-container-highest, on-surface, on-surface-variant, outline, outline-variant, inverse-surface, inverse-on-surface, inverse-primary, scrim, and shadow.
 - Add semantic status roles (success, warning, info) generated the same way, each with a container and on-container pair.
 
@@ -226,6 +227,8 @@ Spatial springs may overshoot. Effects springs never do. Overshoot is allowed on
 - **Progress:** linear indeterminate progress for page-level loading. A small circular indicator on a block while the hub has not acknowledged its change.
 - **Skeletons:** shown only if loading takes longer than 150 ms, with a slow shimmer.
 - **First-load entrance:** cards and list rows fade in and rise 8 px with a 30 ms stagger for at most 8 items (about 240 ms total). Plays once when a screen mounts, never on live data updates.
+- **Appearance:** a brief crossfade between validated hub palettes, with immediate application in reduced motion.
+- **Workload charts:** donut sweeps and bar growth use effects springs. The number readouts roll. Reduced motion updates chart geometry immediately and uses the existing number fade.
 
 **Manifest board**
 
@@ -283,7 +286,7 @@ Information conveyed by motion (for example where a dragged block landed) must s
 3. **Design gallery:** add a development-only route that shows every primitive in every state, the type scale, the palette, the elevation levels, and each motion token. It is not shown in production navigation. Use it for review and tests.
 4. **Screens:** migrate each screen onto the primitives and the new layout.
 5. **Motion:** add the motion helper, then the catalog, in priority order: manifest drag, pending and confirmation, live-update highlight, navigation, dialogs and menus, the rest.
-6. **No component library.** Do not add MUI or another Material component package. Allowed dependencies: `@material/material-color-utilities` (build time) and the Motion library (runtime, if justified).
+6. **No component library.** Use the locally bundled `@material/material-color-utilities` for build and runtime palettes. The Motion library remains optional if justified. Charts use inline SVG without a chart dependency.
 
 ## 11. Acceptance checks
 

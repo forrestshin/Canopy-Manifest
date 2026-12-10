@@ -5,5 +5,10 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   root: 'web',
   plugins: [tailwindcss()],
-  build: { outDir: resolve('dist/web'), emptyOutDir: true },
+  build: {
+    outDir: resolve('dist/web'), emptyOutDir: true,
+    rolldownOptions: { output: { codeSplitting: {
+      groups: [{ name: 'material-color', test: /[\\/]@material[\\/]material-color-utilities[\\/]/ }],
+    } } },
+  },
 })

@@ -39,7 +39,7 @@ export function workloadStore(db: DatabaseSync) {
       JOIN loads l ON l.id = i.load_id JOIN customers c ON c.id = p.customer_id
       WHERE i.state = 'active' AND p.state = 'active' AND p.block_type = 'tandem_passenger'
         AND l.state NOT IN ('completed', 'canceled')
-        AND NOT EXISTS (SELECT 1 FROM jump_completions j WHERE j.assignment_id = p.id AND j.voided_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM jump_completions j WHERE j.assignment_id = p.id)
     `).all() as unknown as Commitment[]
     const assigned = new Set(db.prepare("SELECT person_id FROM assignments WHERE state = 'active'").all().map(row => String(row.person_id)))
     return calculateWorkloads({
@@ -65,13 +65,13 @@ export function workloadStore(db: DatabaseSync) {
       const row = db.prepare(`${staffSql} WHERE s.id = ?`).get(id)
       return row && staffRow(row)
     },
-    rank(load: Schedule, now: string, includeOptIn: boolean) {
+    rank(load: Schedule, now: string, includeOptIn: boolean, snapshot = workload(now)) {
       const conflicts = overlapping(load, settings()?.durationMinutes ?? 30)
       const restricted = new Set(db.prepare(`
         SELECT a.staff_id FROM flags f JOIN assignments a ON a.id = f.assignment_id
         WHERE f.kind = 'restriction' AND f.status = 'open' AND f.retired_at IS NULL AND a.state = 'active'
       `).all().map(row => String(row.staff_id)))
-      return rankInstructors(workload(now), includeOptIn, new Set(conflicts.map(other => other.staffId)), restricted)
+      return rankInstructors(snapshot, includeOptIn, new Set(conflicts.map(other => other.staffId)), restricted)
     },
     assertDuration(minutes: number) {
       const active = db.prepare(`

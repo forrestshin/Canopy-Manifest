@@ -1,4 +1,6 @@
 import { TurnaroundAdmin } from './Turnaround.js'
+import { Appearance } from './Appearance.js'
+import type { AppearanceSettings } from '../../shared/src/theme-palette.js'
 import { formatPrice, parsePriceDollars } from '../../shared/src/money.js'
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -135,7 +137,7 @@ function RestrictionEditor({ staff, restriction, controls }: { staff: RosterMemb
   </Editor>
 }
 
-export function Admin({ live }: { live: LiveData }) {
+export function Admin({ live, appearance }: { live: LiveData; appearance?: AppearanceSettings }) {
   const { data, retry, error: loadError } = useResource<AdminView>(admin, live)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -176,6 +178,7 @@ export function Admin({ live }: { live: LiveData }) {
     {(loadError || !data) && <ResourceMessage error={loadError} retry={retry} connected={live.connected} />}
     {data && <div className="admin-layout">
       <div className="admin-stack">
+        {appearance && <Appearance current={appearance} live={live} />}
         <Card className="editor-panel" variant="outlined" aria-labelledby="admin-settings"><h2 id="admin-settings">Operating settings</h2>
           <Settings key={data.settings.version} settings={data.settings} controls={controls} />
           <p className="muted">The turnaround sample count controls when the hub uses recorded durations.</p>

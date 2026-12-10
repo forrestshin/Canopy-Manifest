@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { TrayPerson } from '../../../shared/src/customers.js'
+import { editableLoad, loadStates } from '../../../shared/src/manifest.js'
 import type { BlockType, ManifestAssignment, ManifestLoad, ManifestView, LoadState } from '../../../shared/src/manifest.js'
 import { customerStore } from './customers.js'
 
@@ -20,6 +21,7 @@ interface AssignmentRow {
 }
 
 type LoadRow = Omit<ManifestLoad, 'assignments'>
+const editableStates = loadStates.filter(editableLoad)
 
 const selectLoads = `
   SELECT l.id, l.aircraft_id AS aircraftId, l.sequence, l.state, l.planned_at AS plannedAt,
@@ -65,6 +67,14 @@ export function manifestStore(db: DatabaseSync) {
     duration() {
       return db.prepare("SELECT load_duration_minutes AS minutes, version FROM settings WHERE id = 'default'")
         .get() as ManifestView['duration'] | undefined
+    },
+    nextForSuggestions() {
+      return db.prepare(`
+        ${selectLoads}
+        WHERE l.state IN (${editableStates.map(() => '?').join(', ')})
+          AND (SELECT count(*) FROM assignments b WHERE b.load_id = l.id AND b.state = 'active') < a.seat_capacity
+        ORDER BY l.sequence, l.id LIMIT 1
+      `).get(...editableStates) as LoadRow | undefined
     },
     candidates(blockType: BlockType): TrayPerson[] {
       if (blockType !== 'instructor' && blockType !== 'media_flyer') {

@@ -20,6 +20,7 @@ import { registerManifest } from './manifest.js'
 import { registerReadiness } from './readiness.js'
 import { registerWeather, weatherStore } from './weather.js'
 import { registerAdmin } from './admin.js'
+import { appearanceStore, registerAppearance } from './appearance.js'
 import { flagStore } from '../db/flags.js'
 import { ManifestError } from '../domain/manifest.js'
 import type { TransitionGuard } from '../domain/manifest.js'
@@ -49,12 +50,13 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
     /url\('\.\/(fonts\/[a-z0-9.-]+)'\)/g, (_match, file: string) =>
       `url(data:font/woff2;base64,${readFileSync(resolve('web/src', file)).toString('base64')})`,
   )
-  const theme = [fonts, ...['tokens.css', 'theme.css'].map(file =>
+  const loginStyles = [fonts, ...['tokens.css', 'theme.css'].map(file =>
     readFileSync(resolve('web/src', file), 'utf8'))].join('\n')
   const loginPolicy = `${securityPolicy.replace("font-src 'self'", 'font-src data:')}; style-src`
-  const styleHash = createHash('sha256').update(theme).digest('base64')
+  const styleHash = (css: string) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`
 
   const weather = weatherStore(db)
+  const appearance = appearanceStore(db)
 
   await app.register(cookie)
   await app.register(formbody)
@@ -92,7 +94,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
     return reply.code(500).send({ code: 'INTERNAL_ERROR', message: 'The hub could not complete the request.' })
   })
 
-  function loginPage(invalid: boolean) {
+  function loginPage(invalid: boolean, theme: string) {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>Sign in | Canopy Manifest</title><style>${theme}</style></head>
@@ -101,8 +103,9 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
 
   app.get('/login', async (request, reply) => {
     if (request.session?.role === 'dzm') return reply.redirect('/', 303)
-    return reply.header('Content-Security-Policy', `${loginPolicy} 'sha256-${styleHash}'`)
-      .type('text/html').send(loginPage(false))
+    const theme = `${loginStyles}\n${appearance.initialStyle().css}`
+    return reply.header('Content-Security-Policy', `${loginPolicy} ${styleHash(theme)}`)
+      .type('text/html').send(loginPage(false, theme))
   })
 
   app.post<{ Body: { username: string; password: string } }>('/login', {
@@ -111,8 +114,9 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   }, async (request, reply) => {
     const token = await auth.login(request.body.username, request.body.password)
     if (!token) {
-      return reply.code(401).header('Content-Security-Policy', `${loginPolicy} 'sha256-${styleHash}'`)
-        .type('text/html').send(loginPage(true))
+      const theme = `${loginStyles}\n${appearance.initialStyle().css}`
+      return reply.code(401).header('Content-Security-Policy', `${loginPolicy} ${styleHash(theme)}`)
+        .type('text/html').send(loginPage(true, theme))
     }
     if (request.session) {
       auth.revoke(request.session.id)
@@ -131,7 +135,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   app.get('/health', async () => ({ ok: true }))
 
   app.get('/api/status', async (): Promise<HubStatus> => ({
-    asOf: new Date().toISOString(), weatherHold: weather.status(),
+    asOf: new Date().toISOString(), weatherHold: weather.status(), appearance: appearance.current(),
   }))
 
   app.get('/api/events', (request, reply) => {
@@ -157,6 +161,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   }
   registerManifest(app, db, commitChange, [weather.guard, flags.guard, ...transitionGuards])
   registerAdmin(app, db, commitChange)
+  registerAppearance(app, appearance, commitChange)
   registerReadiness(app, db, commitChange)
   registerTurnaround(app, db, commitChange)
   registerWeather(app, db, commitChange)
@@ -169,7 +174,11 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
       index: false,
     })
     app.get('/', async (_request, reply) => {
-      return reply.type('text/html').send(readFileSync(resolve('dist/web/index.html'), 'utf8'))
+      const { css, seed } = appearance.initialStyle()
+      const html = readFileSync(resolve('dist/web/index.html'), 'utf8')
+        .replace('</head>', `<style id="canopy-initial-theme" data-seed="${seed}">${css}</style></head>`)
+      return reply.header('Content-Security-Policy', `${securityPolicy}; style-src 'self' ${styleHash(css)}`)
+        .type('text/html').send(html)
     })
   }
 

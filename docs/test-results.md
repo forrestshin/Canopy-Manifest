@@ -50,3 +50,12 @@ The smoke rehearsal used a Python PTY to check password input without putting pa
 - `npm run test:e2e` built the production bundle and passed **30 Chromium tests**. The keyboard-only walkthrough covered media badges and attachment, turnaround, the new load tile and time editor, state corrections, and Admin. Separate browser tests saved a planned time, verified both completion choices on the workload panel, exercised drag and keyboard placement, and verified checklist updates in two sessions.
 - The **1440 px** and **1920 px** Manifest checks passed with at least three and four fully visible columns of at least 300 px, respectively. The existing browser text scaling and zoom checks also passed.
 - The separate Part B workload screen and theme are pending. This run used fictional data on a local Chromium hub. It did not use a production database, physical drop-zone devices, or another browser.
+
+## Revision 1 Part B
+
+- `npm test` passed **242 tests across 11 files**. Contrast checks covered eight presets and 1,024 custom seeds, including fixed semantic colors, focus, state overlays, and chart boundaries. Coverage also included migration, permissions, auditing, workload totals and shares, and keep, void, and re-complete outcomes.
+- `npm run test:e2e` built the production bundle and passed **35 Chromium tests**. The suite compared every instructor’s numbers in both views and verified workload corrections in two sessions across the cards, panel, donut, and bars. It also passed keyboard navigation, both reduced-motion settings, theme save and reset across sessions, pre-script theme rendering, and the external-request check.
+- **Layout** passed at 1440 and 1920 px for both Workload and Manifest. Workload charts sat side by side and their tables fit at both widths. The existing Chromium text scaling and zoom checks passed.
+- **Full-board drag** measured p95 frame intervals of 16.7 ms at normal speed (73 samples) and 16.8 ms at 4× CPU slowdown (68 samples).
+- `npm run db:migrate` and two `npm run db:seed-demo` runs succeeded on a disposable database. The default appearance remained at version 1 after reseeding. The TypeScript unused symbol check also passed.
+- Verification used local Chromium and fictional data. Other browsers, screen readers, and physical drop-zone hardware and networks were outside this run.

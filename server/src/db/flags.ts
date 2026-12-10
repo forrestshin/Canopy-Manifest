@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import type { AssignmentFlag, Restriction } from '../../../shared/src/workload.js'
+import type { AssignmentFlag, Restriction, WorkloadView } from '../../../shared/src/workload.js'
 import { operatingDay } from '../domain/workload.js'
 import { ManifestError } from '../domain/manifest.js'
 import type { AuditEntry } from './changes.js'
@@ -155,6 +155,17 @@ export function flagStore(db: DatabaseSync) {
         WHERE f.status = 'open' AND f.retired_at IS NULL AND a.state = 'active'
         ORDER BY f.created_at, f.id
       `).all() as unknown as AssignmentFlag[]
+    },
+    openForInstructors() {
+      return db.prepare(`
+        SELECT f.id, f.reason,
+          CASE WHEN a.block_type = 'instructor' THEN a.staff_id ELSE parent.staff_id END AS staffId
+        FROM flags f JOIN assignments a ON a.id = f.assignment_id
+        LEFT JOIN assignments parent ON parent.id = a.parent_assignment_id AND parent.block_type = 'instructor'
+        WHERE f.status = 'open' AND f.retired_at IS NULL AND a.state = 'active'
+          AND (a.block_type = 'instructor' OR parent.id IS NOT NULL)
+        ORDER BY f.created_at, f.id
+      `).all() as unknown as WorkloadView['openFlags']
     },
     guard(load: { id: string }, next: string) {
       if (next !== 'boarding') return

@@ -1,46 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { Hct, TonalPalette, argbFromHex, hexFromArgb } from '@material/material-color-utilities'
+import { defaultThemeSeed, themePalette, themeStateLayers } from '../shared/src/theme-palette.ts'
 
-const seed = Hct.fromInt(argbFromHex('#316347'))
-const palette = (hue, chroma) => {
-  const tones = TonalPalette.fromHueAndChroma(hue, chroma)
-  return tone => hexFromArgb(tones.tone(tone))
-}
-const green = palette(seed.hue, Math.max(seed.chroma, 36))
-const neutral = palette(81, 10)
-const secondary = palette(seed.hue, 16)
-const tertiary = palette(75, 46)
-const error = palette(25, 62)
-const colors = {
-  primary: green(31), 'on-primary': green(100), 'primary-container': green(90), 'on-primary-container': green(16),
-  secondary: secondary(33), 'on-secondary': secondary(100), 'secondary-container': secondary(88), 'on-secondary-container': secondary(15),
-  tertiary: tertiary(33), 'on-tertiary': tertiary(100), 'tertiary-container': tertiary(88), 'on-tertiary-container': tertiary(16),
-  error: error(29), 'on-error': error(100), 'error-container': error(91), 'on-error-container': error(18),
-  surface: neutral(97), 'surface-dim': neutral(86), 'surface-bright': neutral(99),
-  'surface-container-lowest': neutral(100), 'surface-container-low': neutral(98), 'surface-container': neutral(94),
-  'surface-container-high': neutral(91), 'surface-container-highest': neutral(88),
-  'on-surface': neutral(12), 'on-surface-variant': neutral(28), outline: neutral(44), 'outline-variant': neutral(76),
-  'inverse-surface': neutral(20), 'inverse-on-surface': neutral(96), 'inverse-primary': green(82),
-  scrim: neutral(0), shadow: neutral(0), focus: green(26), 'focus-inner': neutral(100),
-}
-for (const tone of [10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 99]) colors[`green-${tone}`] = green(tone)
-for (const [name, tone] of Object.entries({ success: green, warning: tertiary, info: palette(246, 35) })) {
-  colors[name] = tone(32)
-  colors[`on-${name}`] = tone(100)
-  colors[`${name}-container`] = tone(90)
-  colors[`on-${name}-container`] = tone(16)
-}
-for (const [name, hue, chroma, light] of [
-  ['instructor', 250, 48, 88], ['tandem', seed.hue, 46, 91], ['media', 305, 52, 94],
-  ['fun', 76, 62, 85], ['aff', 9, 54, 89],
-]) {
-  const tone = palette(hue, chroma)
-  colors[`block-${name}`] = tone(light)
-  colors[`on-block-${name}`] = tone(13)
-  colors[`block-${name}-flagged`] = tone(32)
-  colors[`on-block-${name}-flagged`] = tone(100)
-  colors[`block-${name}-accent`] = tone(33)
-}
+const colors = themePalette(defaultThemeSeed)
+if (!colors) throw new Error('The default palette failed contrast validation.')
 const cents = n => `${n / 16}rem`
 const ref = key => `var(--${key})`
 const tokens = { ...colors, 'font-ui': "'Manrope', system-ui, sans-serif" }
@@ -83,7 +45,6 @@ const elevations = ['none',
 ]
 for (const [level, shadow] of elevations.entries()) {
   tokens[`elevation-${level}`] = shadow
-  tokens[`tonal-${level}`] = neutral([97, 96, 94, 92, 90, 88][level])
   tailwind[`shadow-level-${level}`] = ref(`elevation-${level}`)
   tailwind[`color-tonal-${level}`] = ref(`tonal-${level}`)
 }
@@ -110,7 +71,7 @@ for (const [name, [stiffness, damping]] of Object.entries({
   tailwind[`motion-${name}-damping`] = ref(`spring-${name}-damping`)
 }
 Object.assign(tokens, {
-  'spring-mass': 1, 'state-hover': '8%', 'state-focus': '10%', 'state-pressed': '10%', 'state-dragged': '16%',
+  'spring-mass': 1, ...Object.fromEntries(Object.entries(themeStateLayers).map(([name, alpha]) => [`state-${name}`, `${alpha * 100}%`])),
   'state-disabled': '38%', 'control-height': '2.5rem', 'field-height': '3.5rem', 'app-bar-height': '4rem',
   'rail-width': '5rem', 'tray-height': '6rem', 'workload-width': '20rem', 'column-width': '18.75rem',
   'scrim-opacity': '32%', 'focus-width': '2px', 'focus-offset': '2px',

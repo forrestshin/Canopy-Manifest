@@ -213,7 +213,7 @@ export function Segmented({ name, label, options, defaultValue, value, disabled,
   return <fieldset className="segmented" disabled={disabled}>
     <legend>{label}</legend>
     <div>{options.map(option => <label key={option.value} className="segment state-layer" onPointerDown={ripple}>
-      <input id={`${id}-${option.value}`} type="radio" name={name} value={option.value} disabled={option.disabled}
+      <input id={`${id}-${option.value}`} type="radio" name={name} value={option.value} aria-label={option.label} disabled={option.disabled}
         defaultChecked={value === undefined ? defaultValue === option.value : undefined}
         checked={value === undefined ? undefined : value === option.value} onChange={event => { toggleMotion(event.currentTarget); onChange?.(option.value) }} />
       <span className="segment-label">{option.label}</span>

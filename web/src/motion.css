@@ -25,6 +25,11 @@
 ::view-transition-new(canopy-scene) {
   animation: canopy-page-in var(--motion-page-in) var(--ease-standard-decelerate) var(--motion-page-out) both;
 }
+:root[data-theme-transition] { view-transition-name: root; }
+:root[data-theme-transition] .route-enter { view-transition-name: none; }
+:root[data-theme-transition]::view-transition-group(root) { animation: none; }
+:root[data-theme-transition]::view-transition-old(root) { animation: canopy-page-out var(--duration-short3) var(--ease-standard) both; }
+:root[data-theme-transition]::view-transition-new(root) { animation: canopy-fade var(--duration-short3) var(--ease-standard) both; }
 @keyframes canopy-page-out { to { opacity: 0; } }
 .panel-enter { animation: canopy-popover var(--duration-short3) var(--ease-standard-decelerate) both; transform-origin: top; }
 @keyframes canopy-page-in {

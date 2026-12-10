@@ -51,6 +51,7 @@ This document describes how Canopy Manifest is designed. Keep it current as deci
 - **Manifest board:** load columns, block components, drag and drop, and type-ahead assignment.
 - **Unassigned tray:** a strip under the status bar holding people not yet on a load.
 - **Workload panel:** a fixed panel on the right listing instructors and their numbers.
+- **Workload page:** a separate route with a daily summary, instructor cards, and chart and table views from the panel’s same workload feed.
 - **Admin panel:** forms for fixed variables.
 - **App scaffold:** the top app bar keeps the page title, date, hub connection, weather controls, and operator menu together. The left rail contains the existing route destinations.
 - **Client state:** the server is the source of truth. The client refetches or patches from SSE events and never confirms a change before the hub acknowledges it.
@@ -77,6 +78,7 @@ All records have an id, created and updated timestamps, and a version number. Mo
 | Readiness entry | Versioned aircraft, fueling, or instructor episode with status, estimate, recorded timestamps, and actor |
 | Weather hold | Active state, reason, who set it, and when |
 | Setting | Admin-configured values |
+| Appearance setting | One hub-wide light theme seed, with an independent version and UTC timestamps |
 | Audit event | Actor, time, action, and before/after summary, including booking schedule and status history |
 
 ### Block nesting
@@ -122,10 +124,12 @@ The suggestion is a ranked list for the DZM to choose from. It never assigns aut
 Definitions:
 
 - **Completed:** jumps completed today. Counters reset at the configured operating day start in America/Denver.
-- **Committed:** passengers on upcoming assignments. Moving or canceling an assignment removes it from committed workload immediately.
+- **Committed:** upcoming tandem passenger assignments without a completion record. Any assignment with a kept or voided completion stays out of committed totals. Moving a voided passenger to a new assignment creates a new commitment.
 - **Average passenger weight:** total completed weight divided by completed jumps, defined as zero when there are none.
 
 The workload unit is the tandem passenger completion record. The interface shows the inputs behind each rank. This is a prototype workload heuristic, not a validated measure of fatigue.
+
+`GET /api/workload` returns the single snapshot consumed by both views. The hub computes the instructor totals once and reuses those results for ranking. The suggestion context is the earliest editable load by sequence with an open seat, using stable load IDs to break sequence ties. It uses the board’s default rank rules with tier 3 excluded and no passenger selected. The page derives summary totals, comparison data and shares directly from the snapshot. Both views refetch on SSE. The completed-load correction flow keeps or voids existing completion records transactionally, and the same feed drives every card, table, and chart.
 
 ## 9. Restriction flags
 
@@ -247,7 +251,7 @@ docs/                  demo script, backup and restore, roadmap
 | Coordinate using local directory locks | Refuse restore and offline changes when the hub owns the database. A stale lock after a crash requires the operator to verify the process has stopped |
 | Publish timestamped online backups and staged restores | Preserve the live database during validation and retain the previous file before replacement |
 
-| Generate the Material 3 roles at build time | Use the Canopy seed `#316347`, a warm neutral hue, amber tertiary roles, status roles, and separate block tones. Pin the Node-compatible official color utility to 0.3.0. The normal build checks committed CSS, and the browser receives static tokens. [Material Color Utilities](https://github.com/material-foundation/material-color-utilities) |
+| Generate the default Material 3 roles at build time | Use the Canopy seed `#316347`, warm neutral and amber tertiary tones, fixed status roles, and separate block tones. Pin Material Color Utilities to 0.3.0. The normal build checks the committed CSS. Revision 1 adds runtime generation from the same source. |
 | Retain Manrope and bundle variable Material Symbols | Chromium rendered the ten Manrope digits with equal widths at 32 px and weight 500 with tabular figures enabled. Manrope is 24,436 bytes. The local 27-icon subset adds variable fill and optical sizing and is 9,168 bytes. |
 | Reserve 80 px for the navigation rail beside the desktop Manifest | Keep the workload panel at 320 px. The board uses 300 px columns at 1440 px and 320 px columns at 1920 px. When magnified to a narrow viewport the workload panel follows the board and each column stays horizontally reachable. |
 | Gate the gallery at build time | `VITE_CANOPY_DESIGN_GALLERY=1` enables `/#design-gallery` on a signed-in development hub. The default build drops the gallery module and stylesheet. |
@@ -282,3 +286,11 @@ Reopening a completed load requires a choice. Keeping its completions locks the 
 The far-right New load tile posts an untimed load, selects the first configured aircraft in the same stable order as the form, and focuses the new column once the hub acknowledges it. The separate create form remains available.
 
 The operation has one versioned turnaround checklist. A landing or manual reset clears it in a transaction. Checked, unchecked, and not-needed states are explicit, with not-needed items excluded from progress. The DZM configures order, labels, and visibility in Admin. Readiness values are supporting context and never change checklist marks.
+
+### Revision 1 workload and appearance decisions
+
+- **Inline SVG charts.** The share donut uses eight theme-derived hues in alternating dark and light tones. Thin surface gaps separate all slices, including the seam when an odd number of slices uses the same tone on either side. Validation checks contrast against the gap and chart surface, as well as dark-to-light boundaries. Comparison bars use labels and a stripe pattern for committed weight. Each chart has focusable values and a table alternative. SVG geometry uses the existing effects spring helper and updates immediately under reduced motion. No chart dependency is bundled.
+- **Production bundle size.** Vite reported 12.08 kB gzipped for the dedicated Material Color Utilities 0.3.0 chunk. Total gzipped JavaScript rose from 97.12 to 115.24 kB, including the palette runtime and all Part B application code. Gzipped CSS rose from 14.02 to 14.93 kB.
+- **Shared theme source.** `shared/src/theme-palette.ts` supplies the build, hub, browser preview, and chart categories. The seed selects hues and chroma, with contrast-safe light and dark tones. The checks reject a palette that fails required text, state-overlay, focus, semantic, block, or chart pairs. Fixed semantic colors remain identical across seeds. Low-contrast seed colors such as white are mapped to safe tones before validation.
+- **Versioned appearance setting.** Migration 010 adds a singleton seed with version and timestamps. Only the DZM can save it. The hub checks version and writes the setting and audit together, then announces the change on the settings topic. Authenticated status reads carry the current seed and version.
+- **Palette before paint.** The hub caches validated CSS in memory by seed and includes it in the document head for each load. The style is covered by a CSP hash. An arriving tab starts with the current hub palette, including when the application script has yet to load. Open tabs apply the next validated palette through the motion helper, with immediate updates when reduced motion is active or view transitions are unavailable.

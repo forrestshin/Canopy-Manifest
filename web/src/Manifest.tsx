@@ -456,10 +456,6 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
     ].join('|')] as const),
   ])), [data])
   const { highlights, announcement } = useLiveHighlights(snapshot, action.settled?.id)
-  const openAssignments = new Set(data?.flags.map(flag => flag.assignmentId))
-  const flaggedStaff = new Set((data?.loads ?? []).flatMap(load => load.assignments.filter(block =>
-    block.blockType === 'instructor' && (openAssignments.has(block.id) ||
-      load.assignments.some(child => child.parentId === block.id && openAssignments.has(child.id)))).map(block => block.personId)))
   return <div className="manifest-layout"><div className="manifest-board">
     <div className="page-heading"><h1>Manifest</h1><TurnaroundChecklist live={live} readiness={readiness.data} /><MediaKey /></div>
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
@@ -490,5 +486,5 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
           })}>New load</Button>
       </div>
     </>}
-  </div><WorkloadPanel live={live} action={action} now={now} flaggedStaff={flaggedStaff} /></div>
+  </div><WorkloadPanel live={live} action={action} now={now} /></div>
 }

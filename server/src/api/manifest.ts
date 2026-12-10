@@ -1,4 +1,5 @@
 import { turnaroundStore } from '../db/turnaround.js'
+import type { WorkloadView } from '../../../shared/src/workload.js'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
 import { denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
@@ -155,9 +156,19 @@ export function registerManifest(
   }
 
   app.get('/api/manifest', () => ({ loads: store.view(), aircraft: store.aircraft(), duration: store.duration() ?? null, flags: flags.open() }))
-  app.get('/api/workload', () => {
+  app.get('/api/workload', (): WorkloadView => {
     const asOf = new Date().toISOString()
-    return { asOf, instructors: workload.workload(asOf) }
+    const instructors = workload.workload(asOf)
+    const openFlags = flags.openForInstructors()
+    const next = store.nextForSuggestions()
+    if (!next) return { asOf, instructors, suggestion: null, openFlags }
+    const evaluate = flags.evaluator()
+    const suggestion = { loadSequence: next.sequence,
+      instructors: workload.rank(next, asOf, false, instructors).map((person, index) => ({
+        id: person.id, rank: index + 1, warnings: evaluate(next, person.id, null).map(flag => flag.reason),
+      })),
+    }
+    return { asOf, instructors, suggestion, openFlags }
   })
   app.post<{ Params: Params; Body: { version: number } }>('/api/manifest/flags/:id/clear', {
     schema: { params, body: object({ version }) },

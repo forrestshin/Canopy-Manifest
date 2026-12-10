@@ -1,3 +1,5 @@
+import type { AppearanceSettings } from './theme-palette.js'
+
 export const roles = ['dzm', 'front_desk', 'instructor', 'pilot'] as const
 export type Role = typeof roles[number]
 
@@ -9,6 +11,7 @@ export type ChangeTopic =
 
 export interface HubStatus {
   asOf: string
+  appearance: AppearanceSettings
   weatherHold: {
     version: number
     active: boolean

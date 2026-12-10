@@ -102,7 +102,7 @@ Created, boarding, airborne, landed, completed, delayed, and canceled. Enforce a
 - **Top status bar:** date, connection status, weather hold toggle and banner, and navigation to Today, Customers, Manifest, Workload, and Admin. A weather hold must be visible on every screen.
 - **Unassigned tray:** a strip directly under the status bar holding every checked-in or available person who is not on a load, shown as blocks in their type color. It works like the Scratch block palette: drag from the tray into a load, and a removed or canceled assignment returns to the tray. The tray also acts as a to-do list.
 - **Load columns:** loads side by side like a board, scrolling horizontally when needed. Each column header shows the load number, state, seats used out of capacity, and estimated readiness.
-- **Workload panel:** always visible on the right for everyone. It lists every instructor with tier, status, jumps completed today, cumulative passenger weight, average passenger weight (zero jumps handled correctly), time since last completed jump, and committed upcoming workload shown separately. Hovering an instructor shows details such as recent passenger weights and restrictions.
+- **Workload panel:** on the right of the Manifest. It shows tier, status, completed jumps, total and average passenger weight, time since the last jump, and committed workload. Hovering or focusing an instructor shows recent weights and restrictions.
 
 ### Scratch-style blocks
 
@@ -136,6 +136,17 @@ Workload resets daily at the start of the operating day in America/Denver.
 5. A tier 1 instructor is passed over only if unavailable, overlapping, or carrying an unresolved restriction flag.
 6. Show the inputs behind each suggestion. Describe this as a prototype workload heuristic, not a validated measure of fatigue.
 
+### Workload page
+
+The Workload route has its own screen. It uses the same live hub snapshot and instructor workload calculation as the Manifest panel.
+
+- Show today’s completed jumps and total and average passenger weight, assigned and available instructors, and the top suggestion and rank inputs for the next editable load with a seat available. Include zero averages when there are no completed jumps.
+- The share donut switches between jumps and weight and between completed and committed. The center shows the total. Each legend entry shows instructor, value, and percentage. Zero totals show an empty ring and an explanation.
+- Group completed and committed passenger weight by instructor on a common bar scale. Label both rows and distinguish committed weights with a stripe pattern.
+- Instructor cards show name, tier, status, current suggestion rank, restrictions and open flags, time since last jump, recent passenger weights, and separate completed and committed numbers.
+- Each chart has a text summary and table alternative. Slices and bars are keyboard focusable with readable values. Use theme-derived categorical colors, surface gaps, and 3:1 or higher contrast at the visible boundaries. Animate value changes with the design tokens and provide static geometry in reduced motion.
+- A kept completion contributes once to completed totals. A voided completion contributes neither to completed totals nor to committed workload while that same historical assignment remains on the board. A new assignment counts as a new commitment. Re-completing reuses the existing completion identity.
+
 ## 8. Restriction flags
 
 Restrictions are soft preferences because the call belongs to the tandem instructor. Authorized staff enter operational restrictions, such as a maximum passenger weight or no back-to-back loads. Do not collect injury diagnoses or medical details.
@@ -157,11 +168,13 @@ The DZM edits these fixed variables, each validated on the server and logged in 
 
 - Aircraft seat capacity (the first user's value is 18).
 - Overweight limit in pounds (default 220), and any related weight thresholds.
-- Package and price list in cents.
+- Package and price list. Edit and display prices in USD and store them in integer cents.
 - Instructor priority tier (1, 2, or 3) per instructor.
 - Staff roster, availability, and operational restrictions.
 - Turnaround minimum sample count.
 - Operating day start time for the daily reset.
+
+**Appearance** provides eight named presets including Canopy green, a custom picker and validated hex field, a live preview with a contrast result, and a reset to the default. The light palette derives its primary, secondary, tertiary, neutral, surface, and container roles from the seed at runtime. Block families, flagged shades, status colors, and media badge colors stay fixed. The hub rejects any generated palette that fails required WCAG AA checks. Appearance is DZM-only, versioned, audited, and synchronized through SSE. The hub supplies cached, validated tokens before first paint. Applied theme changes briefly crossfade in compatible browsers and appear immediately in reduced motion.
 
 Sample limits in seed data are fictional and configurable. Never imply any limit came from a real drop zone.
 
@@ -181,8 +194,12 @@ Use Vitest for domain behavior:
 - Committed workload after moving or canceling, with no double-counting on repeated completion.
 - Flag creation, clearing, and the boarding block.
 - Daily reset and turnaround estimates, including the unknown case.
+- Workload totals and shares at zero, comparison of completed and committed numbers, and keep, void, and re-complete outcomes.
+- Theme API permissions, versions, audit, and contrast for every preset, a large set of custom seeds, and the unchanged semantic roles.
 
 Use Playwright for the demo path: check in a reservation and a walk-in, build a load, take a suggestion, clear a flag, progress states, apply a weather hold, and confirm two sessions cannot double-book the same instructor. Also verify that edits are disabled when the hub is unreachable and that the app keeps working with the internet off but the LAN up.
+
+Compare each instructor across both workload views. Verify chart metric and table switching, correction outcomes and theme updates in two sessions, first-paint colors, keyboard access, reduced motion, and desktop layouts at 1440 and 1920 px.
 
 Document a hub database backup and restore procedure and test it on the seed data. Report checks that could not be performed (for example, real tablet or LAN testing) as not performed. Do not claim unperformed checks passed.
 
@@ -231,7 +248,7 @@ New loads may omit planned time and stay in sequence order. SQLite already allow
 
 Package prices use formatted USD in the interface. Admin parses decimal strings exactly, with a $1,000,000.00 maximum. The hub accepts and stores integer cents.
 
-Packages carry independent photos, video, and flyer flags, defaulting to false on existing rows. The demo preserves the original package IDs and adds five fictional media tiers. Flyer inclusion requires video. The badges display P, V, B, or U from flags, with descriptions available on hover and focus.
+Packages carry independent photos, video, and flyer flags, defaulting to false on existing rows. The demo preserves the original package IDs and adds Standard, Photos, Video, Photos and video, and Ultimate. Ultimate is the demo flyer package. Flyer inclusion requires video. The badges display P, V, B, or U from flags, with descriptions available on hover and focus. Customer details show the package name in words. Customers and Manifest both provide a Media key.
 
 A flyer occupies one seat and follows the tandem passenger through group moves and removals. The additional media-parent foreign key and triggers preserve the original instructor nesting constraint and historical IDs. An editable legacy load releases its standalone flyers during migration. Completed records retain their previous shape. Staff scheduling checks both instructor and media flyer assignments. The missing flyer indicator is advisory.
 
@@ -240,8 +257,10 @@ A flyer occupies one seat and follows the tandem passenger through group moves a
 
 Forward transitions retain their existing graph and guards. A DZM may rewind to any earlier progression state. A delayed or canceled load can return to Created. Canceled loads reopen empty because cancellation already returned their assignments to the tray. Only later progressed loads on the same aircraft are eligible for a reset. The client sends their versions, and the hub rejects a stale choice. Delay and cancellation on other loads are preserved.
 
-Reopening a completed load requires a choice. Keeping its completions locks the corresponding assignments and their containing group until the counted jumps are voided. The workload excludes voided records and avoids counting retained jumps as committed. A later completion reuses the unique historical record. Corrections, following resets, and void records share one transactional audit group. Milestones later than the target state are retained in the audit and cleared from the current load. Landing-derived estimates ignore superseded timestamps. The correction preserves capacity, eligibility, nesting, and the one-active-assignment rule. An occupied crew member must be released from their other assignment before a completed load can reopen.
+The state menu lists every state and explains unavailable choices. Forward weather and flag guards do not apply to backward corrections. When later loads have progressed, one dialog offers Reset following loads, Keep as they are, or Cancel. If completed jumps are affected, that same dialog asks to keep them counted or remove them from workload until re-completion. Otherwise a backward correction with no decisions takes effect immediately. The audit records actor, time, and transition without requiring a reason field.
+
+Keeping completions locks the assignments and their containing group until the DZM uses Void this jump. Voiding records actor, time, and why, and preserves the completion identity. Corrections, following resets, and void records share one transactional audit group. Milestones later than the target state are retained in the audit and cleared from the current load. Landing-derived estimates ignore superseded timestamps. The correction preserves capacity, eligibility, nesting, and the one-active-assignment rule. An occupied crew member must be released from their other assignment before a completed load can reopen.
 
 The far-right New load tile posts an untimed load, selects the first configured aircraft in the same stable order as the form, and focuses the new column once the hub acknowledges it. The separate create form remains available.
 
-The operation has one versioned turnaround checklist. A landing or manual reset clears it in a transaction. Checked, unchecked, and not-needed states are explicit, with not-needed items excluded from progress. The DZM configures order, labels, and visibility in Admin. Readiness values are supporting context and never change checklist marks.
+The operation has one versioned turnaround checklist. Default items are Packers ready, Instructors ready, Media ready, Fuel ready, and Aircraft ready. The menu shows progress and nearby chips summarize checked items. A landing or manual reset clears it in a transaction. Checked, unchecked, and not-needed states are explicit, with not-needed items excluded from progress. The DZM configures order, labels, and visibility in Admin. Readiness values are supporting context and never change checklist marks. Corrections leave all readiness and turnaround entries intact.

@@ -2,7 +2,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance, HTTPMethods } from 'fastify'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ManifestLoad, ManifestView } from '../../shared/src/manifest.js'
-import type { AdminView, Workload } from '../../shared/src/workload.js'
+import { workloadShares, workloadSummary } from '../../shared/src/workload.js'
+import type { AdminView, Workload, WorkloadView } from '../../shared/src/workload.js'
 import { createHub } from '../src/api/app.js'
 import { openDatabase } from '../src/db/connection.js'
 import { migrate } from '../src/db/migrations.js'
@@ -17,6 +18,22 @@ const row: Workload = {
 }
 
 describe('workload and ranking domain', () => {
+  it('summarizes completed totals and keeps shares for both metrics and periods distinct, including zero totals', () => {
+    const people = [
+      { ...row, id: 'a', status: 'assigned' as const, completedCount: 2, completedLb: 300, committedCount: 1, committedLb: 180 },
+      { ...row, id: 'b', completedCount: 1, completedLb: 200 },
+      { ...row, id: 'c' },
+    ]
+    expect(workloadSummary(people)).toEqual({ jumps: 3, weight: 500, average: 500 / 3, working: 1, available: 2 })
+    expect(workloadSummary([])).toEqual({ jumps: 0, weight: 0, average: 0, working: 0, available: 0 })
+    expect(workloadShares(people, 'completed', 'jumps').rows.map(person => person.share)).toEqual([2 / 3, 1 / 3, 0])
+    expect(workloadShares(people, 'completed', 'weight').rows.map(person => person.share)).toEqual([.6, .4, 0])
+    expect(workloadShares(people, 'committed', 'jumps').total).toBe(1)
+    expect(workloadShares(people, 'committed', 'weight').total).toBe(180)
+    expect(workloadShares([row], 'completed', 'weight')).toEqual({
+      total: 0, rows: [{ id: row.id, name: row.name, value: 0, share: 0 }],
+    })
+  })
   it('resets at the Denver operating boundary and handles both daylight-saving transitions', () => {
     expect(operatingDay('2026-12-05T13:59:59.999Z', '07:00')).toEqual({ day: '2026-12-04', start: '2026-12-04T14:00:00.000Z' })
     expect(operatingDay('2026-12-05T14:00:00.000Z', '07:00')).toEqual({ day: '2026-12-05', start: '2026-12-05T14:00:00.000Z' })
@@ -125,6 +142,7 @@ describe('workload, flags and administration API', () => {
     const routes: [HTTPMethods, string][] = [
       ['GET', '/workload'], ['GET', '/manifest/loads/x/suggestions'], ['POST', '/manifest/flags/x/clear'],
       ['GET', '/admin'], ['PATCH', '/admin/settings'], ['PATCH', '/admin/aircraft/x'],
+      ['PATCH', '/admin/appearance'],
       ['POST', '/admin/packages'], ['PATCH', '/admin/packages/x'], ['POST', '/admin/staff'],
       ['PATCH', '/admin/staff/x'], ['PATCH', '/admin/staff/x/availability'],
       ['POST', '/admin/staff/x/restrictions'], ['PATCH', '/admin/restrictions/x'],
@@ -167,6 +185,45 @@ describe('workload, flags and administration API', () => {
     expect(db.prepare('SELECT COUNT(*) AS count FROM jump_completions').get()?.count).toBe(2)
   })
 
+  it('keeps or excludes reopened jumps in the feed and both chart metrics, then counts one re-completion', async () => {
+    const id = await create('13:00')
+    const parent = await add(id, 'demo-instructor-4')
+    const passenger = await add(id, 'demo-customer-2', 'tandem_passenger', parent)
+    const advance = async () => {
+      for (const state of ['boarding', 'airborne', 'landed', 'completed']) {
+        const result = await transition(id, state)
+        expect(result.statusCode, result.body).toBe(200)
+      }
+    }
+    const correct = async (completions: 'keep' | 'void') => {
+      const result = await call('POST', `/manifest/loads/${id}/transition`, {
+        version: (await load(id)).version, state: 'created', completions,
+      })
+      expect(result.statusCode, result.body).toBe(200)
+    }
+    const expectFeed = async (completedCount: number, completedLb: number, committedCount = 0, committedLb = 0) => {
+      const { instructors } = (await call('GET', '/workload')).json<WorkloadView>()
+      expect(instructors.find(person => person.id === 'demo-instructor-4'))
+        .toMatchObject({ completedCount, completedLb, committedCount, committedLb })
+      expect(workloadSummary(instructors)).toMatchObject({ jumps: completedCount, weight: completedLb })
+      expect(workloadShares(instructors, 'completed', 'jumps').total).toBe(completedCount)
+      expect(workloadShares(instructors, 'completed', 'weight').total).toBe(completedLb)
+      expect(workloadShares(instructors, 'committed', 'jumps').total).toBe(committedCount)
+      expect(workloadShares(instructors, 'committed', 'weight').total).toBe(committedLb)
+    }
+    await expectFeed(0, 0, 1, 184)
+    await advance()
+    await correct('keep')
+    await expectFeed(1, 184)
+    await advance()
+    await expectFeed(1, 184)
+    await correct('void')
+    await expectFeed(0, 0)
+    await advance()
+    await expectFeed(1, 184)
+    expect(db.prepare('SELECT count(*) AS n FROM jump_completions WHERE assignment_id = ?').get(passenger)?.n).toBe(1)
+  })
+
   it('previews soft warnings, creates both weight flags, audits clearing, and blocks boarding until both clear', async () => {
     const id = await create('14:00')
     const preview = await call('GET', `/manifest/loads/${id}/suggestions?passengerId=demo-customer-3`)
@@ -176,12 +233,20 @@ describe('workload, flags and administration API', () => {
     await add(id, 'demo-instructor-2', 'instructor', null, { includeOptIn: false, passengerId: 'demo-customer-3' })
     const flags = (await board()).flags
     expect(flags).toHaveLength(2)
+    const dashboard = (await call('GET', '/workload')).json<WorkloadView>()
+    expect(dashboard.openFlags).toEqual(flags.map(flag => ({ id: flag.id, reason: flag.reason, staffId: 'demo-instructor-2' })))
+    const ranked = (await call('GET', `/manifest/loads/${id}/suggestions`)).json().people as
+      { id: string; rank: number; warnings: string[] }[]
+    expect(dashboard.suggestion).toEqual({
+      loadSequence: 1, instructors: ranked.map(({ id, rank, warnings }) => ({ id, rank, warnings })),
+    })
     expect((await transition(id, 'boarding')).json().code).toBe('OPEN_FLAGS')
     const clear = (flag: typeof flags[number]) => call('POST', `/manifest/flags/${flag.id}/clear`, { version: flag.version })
     expect((await clear(flags[0])).statusCode).toBe(200)
     expect((await clear(flags[0])).json().code).toBe('VERSION_CONFLICT')
     expect((await transition(id, 'boarding')).json().code).toBe('OPEN_FLAGS')
     expect((await clear(flags[1])).statusCode).toBe(200)
+    expect((await call('GET', '/workload')).json<WorkloadView>().openFlags).toEqual([])
     expect((await transition(id, 'boarding')).statusCode).toBe(200)
     const audit = db.prepare("SELECT actor_id, occurred_at FROM audit_events WHERE action = 'flag_cleared'").all()
     expect(audit).toHaveLength(2)

@@ -8,6 +8,7 @@ import { openDatabase } from '../../server/src/db/connection.js'
 import { migrate } from '../../server/src/db/migrations.js'
 import { demoCredentials } from '../../server/src/seed/demo.js'
 import { seed } from '../../server/src/seed/seed.js'
+import { defaultThemeSeed, themePalette } from '../../shared/src/theme-palette.js'
 
 type Hub = Awaited<ReturnType<typeof createHub>>
 type Fixture = {
@@ -135,14 +136,15 @@ test('two sessions receive a hub event while external requests are blocked', asy
     hub.setHold()
     for (const page of pages) {
       await expect(page.locator('html')).toHaveAttribute('data-change-topic', 'weather')
-      await expect(page.getByRole('status')).toContainText('Demo visibility hold')
-      await expect(page.getByRole('status')).toContainText('Morgan Vale')
+      const banner = page.locator('.header-notices').getByRole('status')
+      await expect(banner).toContainText('Demo visibility hold')
+      await expect(banner).toContainText('Morgan Vale')
     }
     for (const page of pages) {
       for (const name of ['Customers', 'Manifest', 'Workload', 'Admin', 'Today']) {
         await page.getByRole('link', { name, exact: true }).click()
-        await expect(page.locator('main h1')).toHaveText(name === 'Workload' ? 'Manifest' : name)
-        await expect(page.getByRole('status')).toContainText('Demo visibility hold')
+        await expect(page.locator('main h1')).toHaveText(name)
+        await expect(page.locator('.header-notices').getByRole('status')).toContainText('Demo visibility hold')
       }
     }
     expect(externalRequests).toEqual([])
@@ -171,7 +173,7 @@ test('retains stale data in two sessions and never confirms an interrupted edit 
     await expect(detail).toBeVisible()
     await expect(capacity).toBeEnabled()
     hub.setHold()
-    for (const tab of [page, other]) await expect(tab.getByRole('status')).toContainText('Demo visibility hold')
+    for (const tab of [page, other]) await expect(tab.locator('.header-notices').getByRole('status')).toContainText('Demo visibility hold')
     await expect(arrived).not.toBeChecked()
     await arrived.check()
     const interrupted = page.waitForRequest(request => request.url().endsWith('/check-in') && request.method() === 'PATCH')
@@ -192,7 +194,7 @@ test('retains stale data in two sessions and never confirms an interrupted edit 
       const unreachable = tab.locator('.header-notices').getByRole('alert')
       await expect(unreachable).toContainText('Hub unreachable. Edits are disabled.')
       await expect(unreachable.locator('time')).toHaveAttribute('datetime', /^\d{4}-/)
-      await expect(tab.getByRole('status')).toContainText('Demo visibility hold')
+      await expect(tab.locator('.header-notices').getByRole('status')).toContainText('Demo visibility hold')
       await tab.getByText('DZM', { exact: true }).click()
       await expect(tab.getByRole('button', { name: 'Sign out' })).toBeDisabled()
     }
@@ -200,6 +202,7 @@ test('retains stale data in two sessions and never confirms an interrupted edit 
     await expect(save).toBeDisabled()
     await expect(arrived).toBeDisabled()
     await expect(capacity).toBeDisabled()
+    await expect(other.getByRole('textbox', { name: 'Hex color' })).toBeDisabled()
     await expect(changeHold).toBeDisabled()
     await expect(page.getByText('The hub did not confirm this change.', { exact: false })).toBeVisible()
     await expect(page.getByText('Check-in saved.', { exact: true })).toHaveCount(0)
@@ -208,7 +211,7 @@ test('retains stale data in two sessions and never confirms an interrupted edit 
     for (const tab of [page, other]) {
       await expect(tab.getByText('Hub connected', { exact: true })).toBeVisible({ timeout: 15_000 })
       await expect(tab.locator('.header-notices').getByRole('alert')).toHaveCount(0)
-      await expect(tab.getByRole('status')).toContainText('Demo visibility hold')
+      await expect(tab.locator('.header-notices').getByRole('status')).toContainText('Demo visibility hold')
     }
     await expect(capacity).toBeEnabled()
     await expect(changeHold).toBeEnabled()
@@ -880,7 +883,12 @@ test('walks a demo operating day using only the keyboard', async ({ page, hub })
     await expect(next.getByLabel('Load state')).toHaveText(label)
   }
   await activate(nav.getByRole('link', { name: 'Workload' }))
-  await expect(page.getByRole('complementary', { name: 'Instructor workload' })).toContainText('Avery Moss')
+  await expect(page.getByRole('region', { name: 'Instructor workload' })).toContainText('Avery Moss')
+  await activate(page.getByRole('radio', { name: 'Jumps', exact: true }), 'ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Passenger weight', exact: true })).toBeChecked()
+  await focus(page.getByRole('group', { name: 'Instructor slices' }).getByRole('img', { name: /^Avery Moss/ }))
+  await activate(page.getByRole('button', { name: 'Show table for share of the day' }))
+  await expect(page.getByRole('table', { name: 'Share of the day data' })).toBeVisible()
 
   await activate(nav.getByRole('link', { name: 'Admin' }))
   const capacity = page.getByLabel('Demo Aircraft seat capacity')
@@ -902,6 +910,10 @@ test('walks a demo operating day using only the keyboard', async ({ page, hub })
   await type(checklistForm.getByLabel('Checklist label'), 'Radios ready')
   await activate(checklistForm.getByRole('button', { name: 'Add checklist item' }))
   await expect(page.getByText('Radios ready', { exact: true })).toBeVisible()
+  await activate(page.getByRole('radio', { name: 'Canopy green', exact: true }), 'ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Forest', exact: true })).toBeChecked()
+  await activate(page.getByRole('button', { name: 'Save theme', exact: true }))
+  await expect(page.getByText('Theme saved for the hub.')).toBeVisible()
 })
 
 test('renders loading, error, retry, and empty states across operational screens', async ({ page, hub }) => {
@@ -1099,8 +1111,9 @@ test('attaches a flyer only to a tandem passenger with a flyer package', async (
 
 test('corrects load states through one dialog and supports keeping or voiding completed jumps', async ({ page, hub }) => {
   await openManifest(page, hub.origin)
-  const completed = (instructor: string) => page.getByRole('complementary', { name: 'Instructor workload' })
+  const completed = (view: Locator, instructor: string) => view
     .getByRole('region', { name: instructor, exact: true }).locator('dl > div').filter({ has: page.getByText('Completed', { exact: true }) })
+  const panel = page.getByRole('complementary', { name: 'Instructor workload' })
   const historical = page.getByRole('region', { name: 'Load 2', exact: true })
   const following = page.getByRole('region', { name: 'Load 4', exact: true })
   await (await stateChoice(historical, 'Created')).press('Enter')
@@ -1114,7 +1127,7 @@ test('corrects load states through one dialog and supports keeping or voiding co
   await expect(historical.getByLabel('Load state')).toHaveText('Created')
   await expect(following.getByLabel('Load state')).toHaveText('Boarding')
   await expect(historical.getByRole('button', {name:'Remove Nina Wells'})).toBeDisabled()
-  await expect(completed('Avery Moss')).toContainText('1 jump · 232 lb')
+  await expect(completed(panel, 'Avery Moss')).toContainText('1 jump · 232 lb')
 
   const empty = await createLoad(page, 5, '16:00')
   await (await stateChoice(empty, 'Boarding')).press('Enter')
@@ -1132,10 +1145,11 @@ test('corrects load states through one dialog and supports keeping or voiding co
   await expect(other.getByLabel('Load state')).toHaveText('Created')
   await expect(following.getByLabel('Load state')).toHaveText('Created')
   await expect(other.getByRole('button', {name:'Remove Theo Park'})).toBeEnabled()
-  await expect(completed('Ellis Hart')).toContainText('0 jumps · 0 lb')
+  await expect(completed(panel, 'Ellis Hart')).toContainText('0 jumps · 0 lb')
   await page.getByRole('link', { name: 'Workload', exact: true }).press('Enter')
-  await expect(completed('Avery Moss')).toContainText('1 jump · 232 lb')
-  await expect(completed('Ellis Hart')).toContainText('0 jumps · 0 lb')
+  const dashboard = page.getByRole('region', { name: 'Instructor workload' })
+  await expect(completed(dashboard, 'Avery Moss')).toContainText('1 jump · 232 lb')
+  await expect(completed(dashboard, 'Ellis Hart')).toContainText('0 jumps · 0 lb')
 })
 
 test('creates from the far-right tile with mouse and keyboard and focuses the new load', async ({ page, hub }) => {
@@ -1172,4 +1186,189 @@ test('shares keyboard checklist updates and resets the operation on landing', as
     await observer.getByText('Turnaround 0 of 5', { exact: true }).press('Enter')
     await expect(observer.getByRole('checkbox', { name: 'Packers ready' })).not.toBeChecked()
   } finally { await observer.close() }
+})
+
+test('keeps instructor stats, donut and bars consistent through keep, void and re-completion in two sessions', async ({ page, browser, hub }) => {
+  const observer = await browser.newPage()
+  const nav = (target: Page, name: string) => target.getByRole('navigation').getByRole('link', { name, exact: true })
+  const panel = (target: Page) => target.getByRole('complementary', { name: 'Instructor workload' })
+  const dashboard = (target: Page) => target.getByRole('region', { name: 'Instructor workload' })
+  const stats = (view: Locator, name: string) => view.getByRole('region', { name, exact: true }).locator('.workload-stats')
+  const completed = (view: Locator, name: string) => stats(view, name)
+    .locator('div').filter({ hasText: /^Completed/ }).locator('dd')
+  const share = (target: Page) => target.getByRole('region', { name: 'Share of the day', exact: true })
+  const slices = (target: Page) => share(target).getByRole('group', { name: 'Instructor slices' })
+  const chart = (target: Page) => target.getByRole('region', { name: 'Passenger weight comparison' })
+  try {
+    await Promise.all([openManifest(page, hub.origin), signIn(observer, hub.origin)])
+    await nav(observer, 'Workload').click()
+    await expect(observer.getByRole('heading', { name: 'Workload', exact: true })).toBeFocused()
+    await expect(observer.locator('#manifest-columns')).toHaveCount(0)
+    const names = ['Avery Moss', 'Drew Bishop', 'Ellis Hart', 'Rowan Finch']
+    for (const name of names) {
+      const compact = stats(panel(page), name)
+      await expect(compact).toBeVisible()
+      const numbers = (statRows: Locator) => statRows.locator('div').filter({ hasNotText: 'Since last jump' }).allTextContents()
+      await expect.poll(() => numbers(stats(dashboard(observer), name))).toEqual(await numbers(compact))
+    }
+    await share(observer).getByRole('radio', { name: 'Passenger weight' }).check()
+    await expect(slices(observer).getByRole('img', { name: /^Ellis Hart, 184 lb/ })).toBeVisible()
+    await share(observer).getByRole('button', { name: 'Show table for share of the day' }).press('Enter')
+    await expect(share(observer).getByRole('row', { name: /Ellis Hart 184/ })).toBeVisible()
+    await share(observer).getByRole('radio', { name: 'Committed' }).check()
+    await expect(share(observer).getByRole('row', { name: /Drew Bishop 168 100%/ })).toBeVisible()
+    await share(observer).getByRole('radio', { name: 'Completed' }).check()
+    await share(observer).getByRole('button', { name: 'Show chart for share of the day' }).press('Enter')
+    await chart(observer).getByRole('button', { name: 'Show table for passenger weight comparison' }).press('Enter')
+    await expect(chart(observer).getByRole('row', { name: /Ellis Hart 184 0/ })).toBeVisible()
+    await chart(observer).getByRole('button', { name: 'Show chart for passenger weight comparison' }).press('Enter')
+
+    const load = page.getByRole('region', { name: 'Load 1', exact: true })
+    async function reopen(choice: string) {
+      await (await stateChoice(load, 'Created')).press('Enter')
+      const dialog = page.getByRole('dialog', { name: 'Correct load 1' })
+      await dialog.getByRole('radio', { name: 'Keep as they are' }).check()
+      await dialog.getByRole('radio', { name: choice }).check()
+      await dialog.getByRole('button', { name: 'Apply correction' }).press('Enter')
+      await expect(load.getByLabel('Load state')).toHaveText('Created')
+    }
+    async function complete() {
+      for (const state of ['Boarding', 'Airborne', 'Landed', 'Completed']) {
+        await (await stateChoice(load, state)).press('Enter')
+        await expect(load.getByLabel('Load state')).toHaveText(state)
+      }
+    }
+    async function expectEllis(counted: boolean) {
+      const summary = counted ? '1 jump · 184 lb' : '0 jumps · 0 lb'
+      await expect(completed(panel(page), 'Ellis Hart')).toHaveText(summary)
+      await expect(completed(dashboard(observer), 'Ellis Hart')).toHaveText(summary)
+      await expect(chart(observer).getByRole('img', { name: `Ellis Hart, completed weight, ${counted ? 184 : 0} lb` })).toBeVisible()
+      await expect(chart(observer).getByRole('img', { name: 'Ellis Hart, committed weight, 0 lb' })).toBeVisible()
+      await expect(slices(observer).getByRole('img', { name: /^Ellis Hart, 184 lb/ })).toHaveCount(counted ? 1 : 0)
+    }
+
+    await reopen('Keep counted')
+    await expectEllis(true)
+    await complete()
+    await expectEllis(true)
+    await reopen('Remove from workload until completed again')
+    await expectEllis(false)
+    await share(observer).getByRole('radio', { name: 'Committed' }).check()
+    await expect(slices(observer).getByRole('img', { name: /^Ellis Hart/ })).toHaveCount(0)
+    await share(observer).getByRole('radio', { name: 'Completed' }).check()
+    await complete()
+    await expectEllis(true)
+
+    await nav(page, 'Workload').click()
+    await nav(observer, 'Manifest').click()
+    await expect(completed(dashboard(page), 'Ellis Hart')).toHaveText('1 jump · 184 lb')
+    await expect(completed(panel(observer), 'Ellis Hart')).toHaveText('1 jump · 184 lb')
+  } finally { await observer.close() }
+})
+
+test('previews theme colors, updates a second session, styles first paint and resets under reduced motion', async ({ page, browser, hub }) => {
+  const observer = await browser.newPage({ reducedMotion: 'reduce' })
+  const applied = (target: Page, token: string) => target.locator('html')
+    .evaluate((root, name) => getComputedStyle(root).getPropertyValue(`--${name}`).trim(), token)
+  const primary = (seed: string) => themePalette(seed)!.primary
+  try {
+    await Promise.all([signIn(page, hub.origin), signIn(observer, hub.origin)])
+    await page.getByRole('link', { name: 'Admin', exact: true }).click()
+    const appearance = page.getByRole('region', { name: 'Appearance', exact: true })
+    const save = appearance.getByRole('button', { name: 'Save theme' })
+    const initialBlock = await applied(observer, 'block-instructor')
+    const initialInfo = await applied(observer, 'info-container')
+    await appearance.getByRole('radio', { name: 'Ocean' }).check()
+    await expect(appearance.getByText('WCAG AA contrast passed')).toBeVisible()
+    expect(await applied(page, 'primary')).toBe(primary(defaultThemeSeed))
+    const preview = appearance.getByRole('region', { name: 'Theme preview' })
+    expect(await preview.evaluate(node => getComputedStyle(node).getPropertyValue('--primary').trim())).toBe(primary('#266190'))
+    await save.press('Enter')
+    await expect.poll(() => applied(observer, 'primary')).toBe(primary('#266190'))
+    await expect.poll(() => applied(page, 'primary')).toBe(primary('#266190'))
+    const hex = appearance.getByRole('textbox', { name: 'Hex color' })
+    await hex.fill('#12zz34')
+    await expect(save).toBeDisabled()
+    await expect(appearance.getByText('Preview unavailable for this color')).toBeVisible()
+    expect(await applied(observer, 'primary')).toBe(primary('#266190'))
+    await hex.fill('#a03180')
+    await expect(appearance.getByText('WCAG AA contrast passed')).toBeVisible()
+    await save.press('Enter')
+    await expect.poll(() => applied(observer, 'primary')).toBe(primary('#a03180'))
+    expect(await applied(observer, 'block-instructor')).toBe(initialBlock)
+    expect(await applied(observer, 'info-container')).toBe(initialInfo)
+
+    await observer.route('**/assets/*.js', route => route.abort())
+    await observer.reload()
+    await expect(observer.locator('#canopy-initial-theme')).toHaveAttribute('data-seed', '#a03180')
+    expect(await applied(observer, 'primary')).toBe(primary('#a03180'))
+    await observer.unroute('**/assets/*.js')
+    await observer.reload()
+    await expect(observer.getByText('Hub connected', { exact: true })).toBeVisible()
+    await appearance.getByRole('button', { name: 'Reset to default' }).press('Enter')
+    await expect.poll(() => applied(observer, 'primary')).toBe(primary(defaultThemeSeed))
+    await expect(observer.locator('html')).not.toHaveAttribute('data-theme-transition', '')
+  } finally { await observer.close() }
+})
+
+for (const width of [1440, 1920]) test(`keeps Workload charts and tables readable at ${width}px`, async ({ page, hub }) => {
+  await page.setViewportSize({ width, height: 1080 })
+  await signIn(page, hub.origin)
+  await page.getByRole('link', { name: 'Workload', exact: true }).click()
+  const charts = page.locator('.workload-charts > section')
+  await expect(charts).toHaveCount(2)
+  const [share, comparison] = await Promise.all([charts.nth(0).boundingBox(), charts.nth(1).boundingBox()])
+  expect(share!.width).toBeGreaterThanOrEqual(448)
+  expect(comparison!.width).toBeGreaterThanOrEqual(448)
+  expect(share!.x + share!.width).toBeLessThan(comparison!.x)
+  expect(comparison!.x + comparison!.width).toBeLessThanOrEqual(width)
+  await page.getByRole('button', { name: 'Show table for share of the day' }).press('Enter')
+  await page.getByRole('button', { name: 'Show table for passenger weight comparison' }).press('Enter')
+  for (const name of ['Share of the day data', 'Passenger weight comparison data']) {
+    const table = page.getByRole('table', { name })
+    await expect(table).toBeVisible()
+    expect(await table.evaluate(element => element.parentElement!.scrollWidth)).toBeLessThanOrEqual(
+      await table.evaluate(element => element.parentElement!.clientWidth),
+    )
+  }
+})
+
+test('animates Workload charts with full motion and uses static geometry with either reduced preference', async ({ page, hub }) => {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args)
+      const root = document.documentElement
+      if (this.classList.contains('chart-slice')) {
+        root.dataset.chartSweeps = String(Number(root.dataset.chartSweeps ?? 0) + 1)
+      }
+      if (this.classList.contains('workload-bar-fill')) {
+        root.dataset.chartGrowth = String(Number(root.dataset.chartGrowth ?? 0) + 1)
+      }
+      return animation
+    }
+  })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await signIn(page, hub.origin)
+  await page.getByRole('link', { name: 'Workload', exact: true }).click()
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('data-chart-sweeps', /[1-9]/)
+  await expect(root).toHaveAttribute('data-chart-growth', /[1-9]/)
+
+  const share = page.getByRole('region', { name: 'Share of the day', exact: true })
+  const sweeps = await root.getAttribute('data-chart-sweeps')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(root).toHaveAttribute('data-reduced-motion', 'true')
+  await share.getByRole('radio', { name: 'Passenger weight' }).check()
+  await expect(share.getByRole('img', { name: /^Ellis Hart, 184 lb/ })).toBeVisible()
+  await expect(root).toHaveAttribute('data-chart-sweeps', sweeps!)
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.getByText('DZM', { exact: true }).press('Enter')
+  await page.getByRole('radio', { name: 'Reduced', exact: true }).press('Space')
+  await expect(root).toHaveAttribute('data-reduced-motion', 'true')
+  await page.keyboard.press('Escape')
+  await share.getByRole('radio', { name: 'Committed' }).check()
+  await expect(share.getByRole('img', { name: /^Drew Bishop, 168 lb/ })).toBeVisible()
+  await expect(root).toHaveAttribute('data-chart-sweeps', sweeps!)
 })

@@ -1,5 +1,5 @@
 import { Badge, EmptyMessage, Icon, Meter, RollingValue, Select } from './ui/index.js'
-import type { Availability, Restriction, Workload as Instructor } from '../../shared/src/workload.js'
+import type { Availability, Restriction, Workload as Instructor, WorkloadView } from '../../shared/src/workload.js'
 import { availabilityValues } from '../../shared/src/workload.js'
 import { useResource } from './data.js'
 import type { LiveData } from './data.js'
@@ -35,12 +35,33 @@ function WorkloadFlag({ active }: { active: boolean }) {
   return <span ref={marker}>{active && <Badge icon="warning" tone="warning">Open flag</Badge>}</span>
 }
 
-export function WorkloadPanel({ live, action, now, flaggedStaff }: {
-  live: LiveData; action: ManifestInteraction; now: string; flaggedStaff: ReadonlySet<string>
-}) {
+export function useWorkload(live: LiveData, now: string) {
   const timed = { ...live, revision: `${live.revision}:${now.slice(0, 16)}` }
-  const { data, error, retry } = useResource<{ asOf: string; instructors: Instructor[] }>('/api/workload', timed)
+  return useResource<WorkloadView>('/api/workload', timed)
+}
+
+export function InstructorStatus({ status }: { status: Instructor['status'] }) {
+  return <Badge icon={status === 'available' ? 'check' : status === 'assigned' ? 'airplanemode_active'
+    : status === 'on_break' ? 'pause' : 'close'} tone={status === 'available' ? 'good' : status === 'unavailable' ? 'warning' : 'neutral'}>
+    {availabilityLabels[status]}
+  </Badge>
+}
+
+export function InstructorStats({ person, asOf }: { person: Instructor; asOf: string }) {
+  return <dl className="workload-stats">
+    <div><dt>Completed</dt><dd><RollingValue value={person.completedCount} /> {person.completedCount === 1 ? 'jump' : 'jumps'} · <RollingValue value={person.completedLb} /> lb</dd></div>
+    <div><dt>Average</dt><dd><RollingValue value={Number(person.averageLb.toFixed(1))} /> lb</dd></div>
+    <div><dt>Since last jump</dt><dd><RollingValue value={elapsed(person.lastCompletedAt, asOf)} /></dd></div>
+    <div className="workload-committed"><dt>Committed</dt><dd><RollingValue value={person.committedCount} /> {person.committedCount === 1 ? 'jump' : 'jumps'} · <RollingValue value={person.committedLb} /> lb</dd></div>
+  </dl>
+}
+
+export function WorkloadPanel({ live, action, now }: {
+  live: LiveData; action: ManifestInteraction; now: string
+}) {
+  const { data, error, retry } = useWorkload(live, now)
   const maximum = Math.max(1, ...(data?.instructors ?? []).map(person => person.completedLb + person.committedLb))
+  const flaggedStaff = new Set(data?.openFlags.map(flag => flag.staffId))
   return <aside className="workload-panel hub-card" aria-labelledby="workload-title">
     <header className="section-heading"><h2 id="workload-title" tabIndex={-1}><Icon name="groups" /> Instructor workload</h2></header>
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
@@ -49,20 +70,11 @@ export function WorkloadPanel({ live, action, now, flaggedStaff }: {
         <section tabIndex={0} aria-labelledby={`workload-${person.id}`}>
           <div className="workload-row-title">
             <h3 id={`workload-${person.id}`}>{person.name}</h3>
-            <Badge icon={person.status === 'available' ? 'check' : person.status === 'assigned' ? 'airplanemode_active'
-              : person.status === 'on_break' ? 'pause' : 'close'}
-              tone={person.status === 'available' ? 'good' : person.status === 'unavailable' ? 'warning' : 'neutral'}>
-              {availabilityLabels[person.status]}
-            </Badge>
+            <InstructorStatus status={person.status} />
           </div>
           <WorkloadFlag active={flaggedStaff.has(person.id)} />
           <p className="muted">Tier {person.tier}{person.tier === 3 ? ' · Opt-in' : ''}</p>
-          <dl className="workload-stats">
-            <div><dt>Completed</dt><dd><RollingValue value={person.completedCount} /> {person.completedCount === 1 ? 'jump' : 'jumps'} · <RollingValue value={person.completedLb} /> lb</dd></div>
-            <div><dt>Average</dt><dd><RollingValue value={Number(person.averageLb.toFixed(1))} /> lb</dd></div>
-            <div><dt>Since last jump</dt><dd><RollingValue value={elapsed(person.lastCompletedAt, data.asOf)} /></dd></div>
-            <div className="workload-committed"><dt>Committed</dt><dd><RollingValue value={person.committedCount} /> {person.committedCount === 1 ? 'jump' : 'jumps'} · <RollingValue value={person.committedLb} /> lb</dd></div>
-          </dl>
+          <InstructorStats person={person} asOf={data.asOf} />
           <Meter label="Completed and committed passenger weight relative to the highest today"
             value={person.completedLb + person.committedLb} max={maximum} />
           <div className="workload-detail">

@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Build 1 prototype with Revision 1 Part A. See [Status and limitations](#status-and-limitations).
+> **Status:** Build 1 prototype with Revision 1. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -16,7 +16,7 @@ Canopy runs on a small computer at the drop zone and is used through a browser o
 - **Capacity limits.** Every person takes one seat. The seat limit is configurable per aircraft.
 - **Ranked instructor suggestions.** Strict priority tiers, then total passenger weight, then jump count, then wait time. The DZM always makes the final choice.
 - **Restriction flags.** Soft restrictions raise a flag that the DZM clears after speaking with the instructor.
-- **Workload panel.** Always visible on the right, with details on hover. Resets daily.
+- **Workload.** The Manifest has a compact instructor panel. The Workload destination has daily totals, charts, tables, and instructor cards from the same hub data.
 - **Turnaround estimates.** Blockers for aircraft, fueling, and instructors, estimated from manual entries and the day's historical averages. Shows "unknown" when data is missing.
 - **Manual weather hold.** Visible on every screen and blocks boarding and airborne transitions.
 - **Admin panel.** Seat capacity, weight limits, prices, instructor priority tiers, and other fixed variables.
@@ -105,6 +105,8 @@ Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The seed schedu
 
 Open the **DZM** menu and choose **System**, **Reduced**, or **Full**. The operating system’s reduced-motion setting takes priority in every mode. Fonts and symbols load locally.
 
+In **Admin → Appearance**, choose one of eight presets or pick a custom color. The hex field is a keyboard alternative. Review the preview and contrast result, then select **Save theme**. The hub applies the change to every session. **Reset to default** restores Canopy green.
+
 ### Review Design V2
 
 The Material 3 overhaul includes the palette, screen layouts, left navigation rail, and operational motion. Run the fictional demo to inspect the redesign. To open the component gallery, start the dev hub with the gallery flag and sign in, then open [the gallery](http://localhost:3000/#design-gallery).
@@ -119,8 +121,9 @@ Use the port printed by the hub if it differs from 3000. The normal production b
 
 1. On **Manifest**, open an **Instructor slot** to see the ranking and its inputs. Include opt-in instructors to see tier 3. Choose a tandem passenger to preview warnings and assign the pair together.
 2. The right-hand workload panel updates across sessions. Focus or hover an instructor to see recent weights and restrictions or to change availability.
-3. If a flag appears, speak with the instructor, open the flag, and confirm clearance. Every open flag must be cleared before boarding.
-4. Use **Admin** to edit the roster, priority tiers, restrictions, package prices, aircraft capacity, and operating settings. The seed limits are fictional and configurable.
+3. Open **Workload** for the daily summary and instructor cards. Switch **Share of the day** between jumps and passenger weight, and between completed and committed assignments. Tab to a slice or bar for its value, or choose **Show table** for the same data.
+4. If a flag appears, speak with the instructor, open the flag, and confirm clearance. Every open flag must be cleared before boarding.
+5. Use **Admin** to edit the roster, priority tiers, restrictions, package prices, aircraft capacity, and operating settings. The seed limits are fictional and configurable.
 
 ### Try readiness and weather hold
 

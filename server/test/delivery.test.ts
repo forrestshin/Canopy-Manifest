@@ -175,7 +175,7 @@ it('retains an unreadable standalone original while restoring a verified snapsho
   } finally { restored.close() }
 })
 
-it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])('migrates from schema revision %i with existing records intact', prior => {
+it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])('migrates from schema revision %i with existing records intact', prior => {
   const db = openDatabase(path)
   try {
     db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP) STRICT')

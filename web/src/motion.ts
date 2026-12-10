@@ -309,6 +309,39 @@ export function useMeter(value: number, maximum: number) {
   return { ref, fraction }
 }
 
+export function useChartBar(fraction: number) {
+  const ref = useRef<SVGRectElement>(null)
+  const last = useRef(0)
+  useLayoutEffect(() => {
+    const node = ref.current
+    const previous = last.current
+    last.current = fraction
+    if (!node || previous === fraction) return
+    const active = node.getAnimations().some(animation => animation.id === 'canopy-chart-bar')
+    const visible = active ? Number.parseFloat(getComputedStyle(node).scale) : previous
+    spring(node, 'chart-bar', [{ scale: `${visible} 1` }, { scale: `${fraction} 1` }], 'effects-default', 'short4')
+  }, [fraction])
+  return ref
+}
+
+export function useChartSlice(length: number, offset: number) {
+  const ref = useRef<SVGCircleElement>(null)
+  const last = useRef({ length: 0, offset })
+  useLayoutEffect(() => {
+    const node = ref.current
+    const previous = last.current
+    last.current = { length, offset }
+    if (!node || previous.length === length && previous.offset === offset) return
+    const active = node.getAnimations().some(animation => animation.id === 'canopy-chart-slice')
+    const style = active ? getComputedStyle(node) : null
+    spring(node, 'chart-slice', [
+      { strokeDasharray: style?.strokeDasharray ?? `${previous.length}px 1px`, strokeDashoffset: style?.strokeDashoffset ?? `${previous.offset}px` },
+      { strokeDasharray: `${length}px 1px`, strokeDashoffset: `${offset}px` },
+    ], 'effects-default', 'medium1')
+  }, [length, offset])
+  return ref
+}
+
 export function showResolution(element: HTMLElement, text: string, position = element.getBoundingClientRect()) {
   if (reducedMotion() || position.bottom < 0 || position.top > innerHeight || !position.width) return
   const ghost = document.createElement('div')
@@ -386,10 +419,13 @@ export function useRailMotion(root: RefObject<HTMLElement | null>) {
   })
 }
 
-export function changeScene(update: () => void) {
+export function changeScene(update: () => void, mode: 'navigation' | 'theme' = 'navigation') {
   movingScene?.skipTransition()
+  const root = document.documentElement
+  root.toggleAttribute('data-theme-transition', mode === 'theme')
   if (reducedMotion() || !document.startViewTransition) {
     update()
+    root.removeAttribute('data-theme-transition')
     return
   }
   const transition = document.startViewTransition(update)
@@ -400,7 +436,10 @@ export function changeScene(update: () => void) {
   function clear() {
     document.removeEventListener('pointerdown', interrupt, true)
     document.removeEventListener('keydown', interrupt, true)
-    if (movingScene === transition) movingScene = undefined
+    if (movingScene === transition) {
+      movingScene = undefined
+      root.removeAttribute('data-theme-transition')
+    }
   }
   void transition.ready.catch(() => { /* Interruption is expected. */ })
   void transition.finished.then(clear, clear)
