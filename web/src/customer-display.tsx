@@ -10,8 +10,7 @@ export const arrivalTimeFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: hubTimeZone, hour: 'numeric', minute: '2-digit',
 })
 
-const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-export const price = (cents: number) => money.format(cents / 100)
+export { formatPrice as price } from '../../shared/src/money.js'
 export const arrivalLabels = { arrived: 'Arrived', expected: 'Expected', canceled: 'Canceled' } as const
 
 export function CustomerState({ customer }: { customer: Customer }) {

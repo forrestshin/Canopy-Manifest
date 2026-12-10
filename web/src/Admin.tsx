@@ -1,6 +1,7 @@
+import { formatPrice, parsePriceDollars } from '../../shared/src/money.js'
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { AnimatedNotice, Button, Card, Choice, EmptyMessage, Input, Segmented, Select } from './ui/index.js'
+import { AnimatedNotice, Button, Card, Choice, EmptyMessage, Input, Segmented, Select, TextField } from './ui/index.js'
 import { durationBounds } from '../../shared/src/manifest.js'
 import { availabilityValues, restrictionKinds } from '../../shared/src/workload.js'
 import type { AdminSettings, AdminView, Restriction, RestrictionKind, RosterMember } from '../../shared/src/workload.js'
@@ -65,14 +66,20 @@ function Settings({ settings, controls }: { settings: AdminSettings; controls: A
 }
 
 function PackageEditor({ item, controls }: { item?: AdminView['packages'][number]; controls: AdminControls }) {
+  const [priceError, setPriceError] = useState('')
   return <Editor controls={controls} label={item ? `Edit package ${item.name}` : 'Add package'}
-    submit={item ? 'Save package' : 'Add package'} save={fields => controls.write(
-      `${admin}/packages${item ? `/${item.id}` : ''}`,
-      { name: clock(fields, 'name'), priceCents: number(fields, 'price'), ...(item ? { version: item.version } : {}) },
-      item ? 'PATCH' : 'POST',
-    )}>
+    submit={item ? 'Save package' : 'Add package'} save={fields => {
+      const priceCents = parsePriceDollars(clock(fields, 'price'))
+      if (priceCents === null) {
+        setPriceError('Enter a price from $0.00 to $1,000,000.00 with up to two decimal places.')
+        return Promise.resolve(false)
+      }
+      return controls.write(`${admin}/packages${item ? `/${item.id}` : ''}`,
+        { name: clock(fields, 'name'), priceCents, ...(item ? { version: item.version } : {}) }, item ? 'PATCH' : 'POST')
+    }}>
     <label className="manifest-field">Package name<Input name="name" maxLength={100} required defaultValue={item?.name} /></label>
-    <Numeric label="Price (cents)" name="price" min={0} max={100000000} value={item?.priceCents} />
+    <TextField label="Price (USD)" name="price" inputMode="decimal" required defaultValue={item ? formatPrice(item.priceCents) : ''}
+      error={priceError || undefined} onInput={() => setPriceError('')} />
   </Editor>
 }
 

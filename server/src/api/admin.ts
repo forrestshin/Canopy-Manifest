@@ -1,3 +1,4 @@
+import { maximumPriceCents } from '../../../shared/src/money.js'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
@@ -25,7 +26,7 @@ const restrictionFields = {
   kind: { enum: restrictionKinds }, limitLb: { ...integer(40, 500), type: ['integer', 'null'] },
   note: { type: ['string', 'null'], maxLength: 140 }, active: bool,
 }
-const packageFields = { name: text(100), priceCents: integer(0, 100000000) }
+const packageFields = { name: text(100), priceCents: integer(0, maximumPriceCents) }
 
 export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>) {
   const workload = workloadStore(db)

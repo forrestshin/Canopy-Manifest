@@ -996,3 +996,18 @@ test('creates a load without a planned time and sets it later', async ({ page, h
   await load.getByRole('button', { name: 'Save planned time' }).press('Enter')
   await expect(load.getByText('No time set')).toHaveCount(0)
 })
+
+test('edits a package price in dollars and preserves integer cents', async ({ page, hub }) => {
+  await signIn(page, hub.origin)
+  await page.getByRole('link', { name: 'Admin', exact: true }).click()
+  const form = page.getByRole('form', { name: 'Edit package Tandem Jump' })
+  const price = form.getByLabel('Price (USD)')
+  await price.fill('249.005')
+  await form.getByRole('button', { name: 'Save package' }).press('Enter')
+  await expect(form.getByText('with up to two decimal places.', { exact: false })).toBeVisible()
+  await price.fill('$249.50')
+  await form.getByRole('button', { name: 'Save package' }).press('Enter')
+  await expect(page.getByText('Admin changes saved.')).toBeVisible()
+  const packages = (await (await page.request.get(hub.origin + '/api/packages')).json()).packages
+  expect(packages.find((item: { id: string }) => item.id === 'demo-tandem').priceCents).toBe(24950)
+})
