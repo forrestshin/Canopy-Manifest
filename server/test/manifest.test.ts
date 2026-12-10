@@ -1,10 +1,11 @@
+import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance, HTTPMethods } from 'fastify'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { BlockType, LoadState, ManifestLoad, ManifestView } from '../../shared/src/manifest.js'
 import { createHub } from '../src/api/app.js'
 import { openDatabase } from '../src/db/connection.js'
-import { migrate } from '../src/db/migrations.js'
+import { migrate, migrationNames } from '../src/db/migrations.js'
 import { ManifestError, schedulingConflict } from '../src/domain/manifest.js'
 import { demoCredentials } from '../src/seed/demo.js'
 import { seed } from '../src/seed/seed.js'
@@ -492,4 +493,157 @@ it('shares three checklist states, validates permissions and versions, and reset
   const reset = db.prepare("SELECT actor_id, group_id FROM audit_events WHERE action='turnaround_reset' ORDER BY rowid DESC").get()
   expect(reset?.actor_id).toBe('demo-dzm')
   expect(db.prepare("SELECT 1 FROM audit_events WHERE group_id=? AND action='load_transitioned'").get(reset?.group_id ?? null)).toBeDefined()
+})
+
+const orderEndpoint = '/aircraft/demo-aircraft/load-order'
+const expectedOrder = (loads: { id: string; version: number }[]) => loads.map(({ id, version }) => ({ id, version }))
+
+it('rotates only open slots with a unique index, retaining the complete tandem group and all locked numbers', async () => {
+  const loads: ManifestLoad[] = []
+  for (const time of ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00']) loads.push(await create(time))
+  const [completed, first, airborne, middle, landed, last, canceled] = loads
+  const setState = db.prepare('UPDATE loads SET state=?, delay_reason=? WHERE id=?')
+  for (const [load, state] of [[completed, 'completed'], [airborne, 'airborne'], [middle, 'delayed'],
+    [landed, 'landed'], [last, 'boarding'], [canceled, 'canceled']] as const) {
+    setState.run(state, state === 'delayed' ? 'Fixture delay' : null, load.id)
+  }
+  const instructor = await add(first, 'demo-instructor-2', 'instructor')
+  const passenger = await add(first, 'demo-customer-2', 'tandem_passenger', instructor)
+  await add(first, 'demo-media-1', 'media_flyer', passenger)
+  db.exec('CREATE UNIQUE INDEX test_load_slots ON loads(aircraft_id, sequence)')
+  migrate(db)
+  const before = (await board()).loads
+  const pick = (id: string) => before.find(load => load.id === id)!
+  const assignments = db.prepare('SELECT * FROM assignments ORDER BY id').all()
+  const auditCount = () => db.prepare("SELECT count(*) AS n FROM audit_events WHERE action='load_reordered'").get()?.n
+  const blocked = await request('POST', orderEndpoint, { order: expectedOrder([middle, last, completed].map(load => pick(load.id))) })
+  expect(blocked.statusCode).toBe(409)
+  expect((await board()).loads).toEqual(before)
+
+  const moved = await request('POST', orderEndpoint, { order: expectedOrder([middle, last, first].map(load => pick(load.id))) })
+  expect(moved.statusCode, moved.body).toBe(200)
+  const { order, undoId, nextLoadId } = moved.json()
+  expect(nextLoadId).toBe(middle.id)
+  const after = (await board()).loads
+  expect(after.map(load => load.id)).toEqual([completed.id, middle.id, airborne.id, last.id, landed.id, first.id, canceled.id])
+  for (const item of after) {
+    const prior = pick(item.id)
+    expect(item).toEqual({ ...prior, sequence: item.sequence, version: prior.version + Number(item.sequence !== prior.sequence) })
+    if ([completed, airborne, landed, canceled].some(load => load.id === item.id)) expect(item).toEqual(prior)
+  }
+  expect(db.prepare('SELECT * FROM assignments ORDER BY id').all()).toEqual(assignments)
+  const audit = db.prepare("SELECT * FROM audit_events WHERE action='load_reordered' AND group_id=?").get(undoId)!
+  expect(audit.actor_id).toBe('demo-dzm')
+  expect(audit.occurred_at).toBeTruthy()
+  expect(JSON.parse(String(audit.before_summary)).order.map((row: { id: string; label: string }) => [row.id, row.label]))
+    .toEqual([[first.id, 'Load 2'], [middle.id, 'Load 4'], [last.id, 'Load 6']])
+  expect(JSON.parse(String(audit.after_summary)).order.map((row: { id: string; label: string }) => [row.id, row.label]))
+    .toEqual([[middle.id, 'Load 2'], [last.id, 'Load 4'], [first.id, 'Load 6']])
+  expect((await request('POST', orderEndpoint, { order: expectedOrder(order) })).json().undoId).toBeNull()
+  expect(auditCount()).toBe(1)
+
+  const other = await app.inject({ method: 'POST', url: '/login', payload: demoCredentials })
+  const stale = await app.inject({ method: 'POST', url: root + orderEndpoint,
+    payload: { order: expectedOrder([last, first, middle].map(load => pick(load.id))) },
+    cookies: { canopy_session: other.cookies[0].value } })
+  expect(stale.statusCode).toBe(409)
+  expect(stale.json().message).toContain('changed')
+  const readiness = (await app.inject({ url: '/api/readiness', cookies })).json()
+  expect(readiness.nextLoadId).toBe(middle.id)
+  expect(readiness.loads[0]).toMatchObject({ id: middle.id, sequence: 2, estimate: expect.any(Object) })
+  expect((await board()).loads).toEqual(after)
+})
+
+it('rolls back a rotation and its audit if a final sequence write fails', async () => {
+  const first = await create()
+  const second = await create('11:00')
+  const before = await board()
+  db.exec(`CREATE TRIGGER test_fail_final BEFORE UPDATE OF version ON loads
+    WHEN NEW.sequence = 1 BEGIN SELECT RAISE(ABORT, 'fixture'); END`)
+  const response = await request('POST', orderEndpoint, { order: expectedOrder([second, first]) })
+  expect(response.statusCode).toBe(500)
+  expect(await board()).toEqual(before)
+  expect(db.prepare("SELECT 1 FROM audit_events WHERE action='load_reordered'").get()).toBeUndefined()
+})
+
+it('reconciles adjacency flags, preserves a continuous clear, and restores a retired clear on Undo', async () => {
+  const historic = await create('08:00')
+  await add(historic, 'demo-instructor-1', 'instructor')
+  await advance(historic, ['boarding', 'airborne', 'landed', 'completed'])
+  const instructorLoad = await create('09:00')
+  const adjacent = await create('10:00')
+  const later = await create('11:00')
+  const instructor = await add(instructorLoad, 'demo-instructor-1', 'instructor')
+  const flag = (await board()).flags.find(item => item.assignmentId === instructor)!
+  expect(flag.reason).toBe('Back-to-back with Load 1')
+  expect((await request('POST', `/flags/${flag.id}/clear`, { version: flag.version })).statusCode).toBe(200)
+  const reorder = async (ids: string[], undoId?: string) => {
+    const loads = (await board()).loads
+    return request('POST', orderEndpoint, { order: expectedOrder(ids.map(id => loads.find(load => load.id === id)!)), undoId })
+  }
+  const status = () => db.prepare('SELECT status, retired_at AS retiredAt FROM flags WHERE id=?').get(flag.id)
+  expect((await reorder([instructorLoad.id, later.id, adjacent.id])).statusCode).toBe(200)
+  expect(status()).toEqual({ status: 'cleared', retiredAt: null })
+  const removed = (await reorder([later.id, adjacent.id, instructorLoad.id])).json()
+  expect(status()?.retiredAt).toBeTruthy()
+  expect((await reorder([instructorLoad.id, later.id, adjacent.id], removed.undoId)).statusCode).toBe(200)
+  expect(status()).toEqual({ status: 'cleared', retiredAt: null })
+  expect((await board()).flags.find(item => item.assignmentId === instructor)).toBeUndefined()
+
+  await reorder([later.id, adjacent.id, instructorLoad.id])
+  const opened = (await reorder([instructorLoad.id, later.id, adjacent.id])).json()
+  expect(opened.newBackToBackFlags).toBe(1)
+  expect((await board()).flags.find(item => item.assignmentId === instructor)?.reason).toBe('Back-to-back with Load 1')
+  expect((await reorder([later.id, adjacent.id, instructorLoad.id], opened.undoId)).statusCode).toBe(200)
+  expect((await board()).flags.find(item => item.assignmentId === instructor)).toBeUndefined()
+})
+
+it('keeps the same cleared adjacency when the neighbor number changes', async () => {
+  const active = await create('08:00')
+  const neighbor = await create('09:00')
+  const spare = await create('10:00')
+  // A retained historical assignment in an editable load can still be a sequencing neighbor.
+  await add(neighbor, 'demo-instructor-1', 'instructor')
+  await advance(neighbor, ['boarding', 'airborne', 'landed', 'completed'])
+  db.prepare("UPDATE loads SET state='created' WHERE id=?").run(neighbor.id)
+  const instructor = await add(active, 'demo-instructor-1', 'instructor')
+  const flag = (await board()).flags.find(item => item.assignmentId === instructor)!
+  expect(flag.reason).toBe('Back-to-back with Load 2')
+  expect((await request('POST', `/flags/${flag.id}/clear`, { version: flag.version })).statusCode).toBe(200)
+  const current = (await board()).loads
+  const order = [spare.id, active.id, neighbor.id].map(id => current.find(load => load.id === id)!)
+  const result = await request('POST', orderEndpoint, { order: expectedOrder(order) })
+  expect(result.statusCode, result.body).toBe(200)
+  expect(result.json().newBackToBackFlags).toBe(0)
+  expect(db.prepare('SELECT status, reason, retired_at AS retiredAt FROM flags WHERE id=?').get(flag.id))
+    .toEqual({ status: 'cleared', reason: 'Back-to-back with Load 3', retiredAt: null })
+})
+
+it('uses legacy sequence gaps after upgrading a populated database', async () => {
+  const legacy = openDatabase(':memory:')
+  let legacyApp: FastifyInstance | undefined
+  try {
+    legacy.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP) STRICT')
+    for (const name of migrationNames().slice(0, 5)) {
+      legacy.exec(readFileSync(new URL(`../src/db/migrations/${name}`, import.meta.url), 'utf8'))
+      legacy.prepare('INSERT INTO schema_migrations(name) VALUES (?)').run(name)
+    }
+    legacy.exec(`
+      INSERT INTO aircraft(id, name, seat_capacity) VALUES ('old-aircraft', 'Legacy fixture', 18);
+      INSERT INTO loads(id, aircraft_id, sequence, state) VALUES
+        ('legacy-a','old-aircraft',4,'created'), ('legacy-locked','old-aircraft',8,'completed'),
+        ('legacy-b','old-aircraft',12,'boarding');
+      CREATE UNIQUE INDEX legacy_unique_order ON loads(aircraft_id, sequence);
+    `)
+    migrate(legacy)
+    await seed(legacy, 'bookings')
+    legacyApp = (await createHub(legacy, false)).app
+    const login = await legacyApp.inject({ method: 'POST', url: '/login', payload: demoCredentials })
+    const response = await legacyApp.inject({ method: 'POST', url: root + '/aircraft/old-aircraft/load-order',
+      cookies: { canopy_session: login.cookies[0].value },
+      payload: { order: [{ id: 'legacy-b', version: 1 }, { id: 'legacy-a', version: 1 }] } })
+    expect(response.statusCode, response.body).toBe(200)
+    expect(legacy.prepare("SELECT id, sequence FROM loads WHERE aircraft_id='old-aircraft' ORDER BY sequence").all())
+      .toEqual([{ id: 'legacy-b', sequence: 4 }, { id: 'legacy-locked', sequence: 8 }, { id: 'legacy-a', sequence: 12 }])
+  } finally { await legacyApp?.close(); legacy.close() }
 })

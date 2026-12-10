@@ -112,6 +112,14 @@ async function audit(page: Page) {
       }
     }
 
+    for (const handle of document.querySelectorAll('.load-order-handle')) {
+      const title = handle.parentElement?.querySelector('h2')
+      if (!title || !visible(handle)) continue
+      const box = handle.getBoundingClientRect()
+      if (box.width < 40 || box.height < 40) errors.push('Load handle hit region is too small')
+      if (Math.abs(midY(box) - midY(title.getBoundingClientRect())) > 2) errors.push('Load handle is not centered on its title')
+    }
+
     const bookingTable = first('.booking-table')
     if (bookingTable) {
       const scroller = bookingTable.parentElement!

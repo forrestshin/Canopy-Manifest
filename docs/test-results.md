@@ -114,3 +114,11 @@ Earlier browser runs hit a focus assertion in the keyboard walkthrough and an am
 `npm run test:verify` passed 265 Vitest tests across 15 files, all 61 Chromium tests, and the development, production, and fresh-demo startup smoke checks. The browser tests covered mouse and keyboard menu operation, package confirmation and focus return, the N filter, the display-only draggable tray indicator, and live Manifest updates in a second session. The geometry matrix verified first-line centers within 2 CSS pixels, compact chips, and horizontal fit at five widths across DPR 1 and 2 and 100% and 150% text.
 
 Both screenshot runs passed five captures at DPR 2. The captures use the fictional history-rich demo. Firefox, Safari, screen readers, and physical touch devices were outside this run. [Before and after](design/polish-3/README.md)
+
+## Load column ordering
+
+`npm run test:verify` passed 270 Vitest tests across 15 files, all 65 Chromium tests, and the development, production, and fresh-demo startup smoke checks. The reorder cases covered transactional swaps on an upgraded database, locked slots, unchanged assignments and planned times, flag continuity and Undo, keyboard and menu moves, live updates, conflict recovery, reduced motion, and horizontal edge auto-scroll. The mouse case swapped open Loads 3 and 4 because Loads 1 and 2 are locked in the history-rich fixture.
+
+The keyboard-only operating-day walkthrough passed. A separate `npx playwright test tests/e2e/polish-layout.spec.ts` run passed all 20 configurations, including the strict 40 CSS px handle minimum and title alignment at 1440 and 1920 px. The existing five-column, 18-seat person-block drag check measured 16.8 ms p95 at normal speed (72 frames) and 16.8 ms p95 at 4× CPU slowdown (70 frames).
+
+An earlier full run hit a flyer-drag test that captured coordinates while the prior rejected drag was settling. The test now waits for that animation to finish and targets the flyer slot through Playwright. Safari, Firefox, screen readers, and physical touch devices were outside this run.
