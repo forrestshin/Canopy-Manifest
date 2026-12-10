@@ -69,7 +69,8 @@ for (const upgraded of [false, true]) {
           await trigger.click()
           const menu = column.locator('.load-state-popover')
           await expect(menu).toBeInViewport()
-          await expect(menu.getByRole('button')).toHaveCount(7)
+          const transitions = menu.getByRole('button', { name: /^(Created|Boarding|Airborne|Landed|Completed|Delayed|Canceled)$/ })
+          await expect(transitions).toHaveCount(7)
           for (const item of await menu.getByRole('button').all()) {
             if (await item.isDisabled()) await expect(item).toHaveAccessibleDescription(/\S+/)
           }

@@ -86,9 +86,9 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
     setPicked(null)
   }
 
-  async function write(path: string, body: object, options: {
-    method?: 'PATCH' | 'POST'; block?: string; success: string | ((result: WriteResult) => string);
-    done?: (result: WriteResult) => void; point?: Point; nested?: boolean
+  async function write<T = WriteResult>(path: string, body: object, options: {
+    method?: 'PATCH' | 'POST'; block?: string; success: string | ((result: T) => string);
+    done?: (result: T) => void; failed?: () => void; point?: Point; nested?: boolean
   }) {
     if (!live.connected || busy.current) return
     busy.current = true
@@ -97,7 +97,7 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
     setError('')
     setMessage('')
     try {
-      const result = await api<WriteResult>(path, {
+      const result = await api<T & WriteResult>(path, {
         method: options.method ?? 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -107,6 +107,7 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
       setMessage(typeof options.success === 'function' ? options.success(result) : options.success)
       options.done?.(result)
     } catch (error) {
+      options.failed?.()
       if (options.block) returnBlock(options.block, options.point)
       setError(error instanceof ApiError ? error.message : 'The hub did not confirm the change. Check the refreshed board before retrying.')
     } finally {

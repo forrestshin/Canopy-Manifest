@@ -325,3 +325,7 @@ Information conveyed by motion (for example where a dragged block landed) must s
 ### Tandem passenger picker
 
 The instructor slot opens a top-layer combobox beside its trigger. It keeps the C-block height and board position fixed. The visible search label and list remain available to keyboard and pointer users. Arrow keys move through results while the input retains focus. Enter selects, and Escape returns focus to the slot. The first recommended passenger has a text and icon marker, with pairing warnings on separate lines.
+
+### Reordering load columns
+
+Open load headers have a dedicated reorder handle. Locked headers show a lock and keep their numbered slots. A drag image lifts from the handle and leaves the original outline in place, while other open columns preview the destination using the spatial default spring. The board keeps its confirmed order until the hub responds. The moved column settles with the spatial fast spring and keeps a visible outline when reduced motion is active. The handle supports Space or Enter, Left and Right, and Escape. The state menu also offers Move earlier and Move later. The result snackbar offers Undo.

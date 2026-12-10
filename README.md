@@ -102,7 +102,7 @@ Use `npm run db:seed-demo -- --with-history` on a new demo database, or `npm run
 
 1. Open **Manifest** and activate **New load** at the right end of the columns. Add a planned Denver time when you have one.
 2. Drag an instructor from the tray into the load, then drag a tandem passenger into the instructor’s open slot. For keyboard use, activate **Pick** on a block and choose a destination slot. Open an empty tandem passenger slot for weight-fit recommendations. Search by name, use the arrow keys to review matches, and press Enter to assign.
-3. Use **Edit time** or the order controls on an editable load. Use the state menu in the column header to advance the load, delay it with a reason, or correct its state. Reopening may ask what to do with following loads or completed jumps.
+3. Use **Edit time** to change a planned time. To reorder open loads, drag the header handle, or focus the handle and press Space or Enter, use Left and Right, then press Space or Enter to drop. The load’s state menu also offers **Move earlier** and **Move later**. Use that menu to advance the load, delay it with a reason, or correct its state. Reopening may ask what to do with following loads or completed jumps.
 4. Use **Remove** or drag a block back to the tray while the load is editable. An instructor and their tandem passenger move or leave together.
 
 ### Try Revision 1 media and turnaround

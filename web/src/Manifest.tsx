@@ -3,8 +3,10 @@ import { TurnaroundChecklist } from './Turnaround.js'
 import { MediaGlyph, MediaKey } from './Media.js'
 import { MediaPackageMenu } from './MediaPackage.js'
 import { AnchorMenu, AnchoredSurface } from './ui/Anchored.js'
+import { lockReason, openLoads, plannedTimeInversions, useLoadOrder } from './load-order.js'
+import type { LoadOrderInteraction } from './load-order.js'
 import { blockIcons } from './block-design.js'
-import { AnimatedNotice, Badge, Button, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Icon, Input, Notice, PageHeader, Meter, Progress, RollingValue, SectionCard, Select } from './ui/index.js'
+import { AnimatedNotice, Badge, Button, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Icon, Input, Notice, PageHeader, Meter, Progress, RollingValue, SectionCard, Select, Snackbar } from './ui/index.js'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, FormEvent, RefObject } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
@@ -273,20 +275,11 @@ function AssignmentBlock({ block, load, action, live, highlights, flags, package
   )
 }
 
-function LoadControls({ load, editableNeighbors, action, planVersion, setPlanVersion }: {
-  load: ManifestLoad; editableNeighbors: ManifestLoad[]; action: ManifestInteraction
+function LoadControls({ load, action, planVersion, setPlanVersion }: {
+  load: ManifestLoad; action: ManifestInteraction
   planVersion: number | null; setPlanVersion: (value: number | null) => void
 }) {
   const planning = editableLoad(load.state)
-  const previous = editableNeighbors.filter(candidate => candidate.sequence < load.sequence).at(-1)
-  const next = editableNeighbors.find(candidate => candidate.sequence > load.sequence)
-
-  function reorder(other: ManifestLoad) {
-    const order = editableNeighbors.map(item => item.id === load.id ? other : item.id === other.id ? load : item)
-    void action.write(`${apiRoot}/aircraft/${load.aircraftId}/load-order`, {
-      order: order.map(({ id, version }) => ({ id, version })),
-    }, { success: 'Loads reordered.' })
-  }
   function plan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -298,12 +291,7 @@ function LoadControls({ load, editableNeighbors, action, planVersion, setPlanVer
       <div className="block-actions">
         {load.plannedAt && <Button type="button" className="secondary" disabled={!action.enabled || !planning}
           onClick={() => setPlanVersion(planVersion === null ? load.version : null)}>{planVersion === null ? 'Edit time' : 'Close time editor'}</Button>}
-        <Button type="button" className="secondary" disabled={!action.enabled || !planning || !previous}
-          onClick={() => previous && reorder(previous)}>Move left</Button>
-        <Button type="button" className="secondary" disabled={!action.enabled || !planning || !next}
-          onClick={() => next && reorder(next)}>Move right</Button>
       </div>
-      {planning && editableNeighbors.length < 2 && <p className="muted">Reordering requires another editable load on this aircraft.</p>}
       {!planning && <p className="muted">Assignments, planned time, and order are locked in {stateLabels[load.state].toLowerCase()}.</p>}
       {planning && planVersion !== null && <form onSubmit={plan} className="manifest-form">
         <fieldset disabled={!action.enabled}>
@@ -317,8 +305,8 @@ function LoadControls({ load, editableNeighbors, action, planVersion, setPlanVer
   )
 }
 
-function LoadStateMenu({ load, loads, action, activeHold, hasFlags }: {
-  load: ManifestLoad; loads: ManifestLoad[]; action: ManifestInteraction; activeHold: boolean; hasFlags: boolean
+function LoadStateMenu({ load, loads, action, activeHold, hasFlags, ordering }: {
+  load: ManifestLoad; loads: ManifestLoad[]; action: ManifestInteraction; activeHold: boolean; hasFlags: boolean; ordering: LoadOrderInteraction
 }) {
   const [decision, setDecision] = useState<{ state: LoadState; version: number; later: ManifestLoad[] } | null>(null)
   const [following, setFollowing] = useState<'reset' | 'keep' | null>(null)
@@ -342,15 +330,26 @@ function LoadStateMenu({ load, loads, action, activeHold, hasFlags }: {
       setDecision({ state, version: load.version, later })
     } else void update(state, load.version)
   }
+  const open = openLoads(load, loads)
+  const position = open.findIndex(item => item.id === load.id)
+  const moves = position < 0 ? [] : [
+    { id: 'earlier', label: 'Move earlier', reason: !action.enabled ? 'Connect to the hub to reorder loads.'
+      : position === 0 ? 'This is the first open load.' : undefined },
+    { id: 'later', label: 'Move later', reason: !action.enabled ? 'Connect to the hub to reorder loads.'
+      : position === open.length - 1 ? 'This is the last open load.' : undefined },
+  ]
   return <>
     <AnchorMenu label={stateLabels[load.state]} accessibleLabel="Change load state"
       description={`Current state is ${stateLabels[load.state]}.`} icon={stateIcon[load.state]}
-      options={loadStates.map(state => ({
+      options={[...loadStates.map(state => ({
         id: state, label: stateLabels[state], icon: stateIcon[state],
         reason: transitionUnavailable(load.state, state, activeHold, hasFlags)
           ?? (state === 'canceled' && load.assignments.some(block => block.completionCounted) ? 'Void counted jumps before canceling.' : undefined)
           ?? (!action.enabled ? action.pending ? 'The hub is saving another change.' : 'Connect to the hub to change load state.' : undefined),
-      }))} onChoose={state => choose(state as LoadState)} />
+      })), ...moves]} onChoose={option => {
+        if (option === 'earlier' || option === 'later') ordering.move(load, option === 'earlier' ? -1 : 1)
+        else choose(option as LoadState)
+      }} />
     {decision && <Dialog title={decision.state === 'delayed' ? 'Delay load' : `Correct load ${load.sequence}`}
       busy={Boolean(action.pending)} onDismiss={() => setDecision(null)}>
       <form className="load-correction" onSubmit={event => {
@@ -387,9 +386,10 @@ function LoadStateMenu({ load, loads, action, activeHold, hasFlags }: {
   </>
 }
 
-function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now, activeHold, readiness, mutation, isNext, packages }: {
+function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now, activeHold, readiness, mutation, isNext, packages, ordering, plannedOutOfOrder }: {
   load: ManifestLoad; loads: ManifestLoad[]; aircraft: string; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]; now: string
   activeHold: boolean; readiness?: ReadinessView['loads'][number]; mutation: OperationalMutation; isNext: boolean; packages: Package[]
+  ordering: LoadOrderInteraction; plannedOutOfOrder: boolean
 }) {
   const [slot, setSlot] = useState<BlockType | null>(null)
   const [planVersion, setPlanVersion] = useState<number | null>(null)
@@ -399,8 +399,12 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
   const assignments = useRef<HTMLDivElement>(null)
   useLayoutSpring(assignments, load.assignments, '[data-motion-block]')
   const editable = editableLoad(load.state)
+  const hasFlags = flags.some(flag => load.assignments.some(block => block.id === flag.assignmentId))
+  const pickedForOrder = ordering.preview?.load.id === load.id
   return (
-    <section tabIndex={-1} data-motion-column={load.id} className={`load-column hub-card${action.dragging && editable ? ' load-drop-active' : ''}`}
+    <section tabIndex={-1} data-order-ghost={pickedForOrder || undefined}
+      data-order-settled={ordering.settled?.id === load.id && ordering.settled?.version === load.version || undefined}
+      data-motion-column={load.id} className={`load-column hub-card${action.dragging && editable ? ' load-drop-active' : ''}`}
       aria-labelledby={`load-title-${load.id}`}
       onDragOver={event => allowDrop(event, action, load)}
       onDragLeave={event => leaveDropTarget(event.currentTarget, event.relatedTarget)}
@@ -408,10 +412,19 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
       <header className="load-header live-marker" data-load-state={load.state} data-live-highlight={highlights.has(load.id) || undefined}>
         <span className="load-state-rail" key={load.state} aria-hidden="true" />
         <div className="section-heading">
-          <h2 id={`load-title-${load.id}`}>Load {load.sequence}</h2>
+          <div className="load-heading-line">
+            {editable ? <Button type="button" variant="icon" icon="drag_indicator" className="load-order-handle"
+              aria-label={`Reorder Load ${load.sequence}`} aria-pressed={pickedForOrder}
+              disabled={!action.enabled || !!action.picked} draggable={action.enabled && !action.picked}
+              title={`Reorder Load ${load.sequence}. Drag or press Space to pick up.`}
+              onDragStart={event => ordering.start(event, load)} onDragEnd={ordering.end}
+              onClick={() => ordering.toggle(load)} onKeyDown={event => ordering.keyboard(event, load)} />
+              : <span className="load-order-lock" role="img" title={lockReason(load)} aria-label={lockReason(load)} />}
+            <h2 id={`load-title-${load.id}`}>Load <RollingValue value={load.sequence} /></h2>
+          </div>
           <div className="load-state-label" ref={status}>
-            <LoadStateMenu load={load} loads={loads} action={action} activeHold={activeHold}
-              hasFlags={flags.some(flag => load.assignments.some(block => block.id === flag.assignmentId))} />
+            <LoadStateMenu load={load} loads={loads} action={action} activeHold={activeHold} ordering={ordering}
+              hasFlags={hasFlags} />
           </div>
         </div>
         <div className="load-meta">
@@ -431,6 +444,9 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
             editable ? 'Readiness data has not loaded.' : 'This load is outside the readiness queue.',
           ] }} compact />
         </div>
+        {ordering.pendingId === load.id && <Notice icon="schedule">Saving load order…</Notice>}
+        {plannedOutOfOrder && <Notice icon="schedule">Planned times are out of order</Notice>}
+        {load.state === 'boarding' && hasFlags && <Notice>Open flags on this boarding load</Notice>}
         {load.state === 'delayed' && <Notice icon="pause"><strong>Delay reason</strong> {load.delayReason}</Notice>}
         {editable && missingMedia > 0 && <div className="load-media-note"><Badge icon="warning" tone="warning">
           {missingMedia} media {plural(missingMedia, 'flyer')} needed
@@ -457,8 +473,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         <summary>Instructor readiness</summary>
         {readiness.instructors.map(person => <InstructorReadiness key={person.id} person={person} action={mutation} />)}
       </details>}
-      <LoadControls key={load.state} load={load} planVersion={planVersion} setPlanVersion={setPlanVersion} editableNeighbors={loads.filter(candidate => candidate.aircraftId === load.aircraftId && editableLoad(candidate.state))}
-        action={action} />
+      <LoadControls key={load.state} load={load} planVersion={planVersion} setPlanVersion={setPlanVersion} action={action} />
     </section>
   )
 }
@@ -512,6 +527,8 @@ function Setup({ data, action }: { data: ManifestView; action: ManifestInteracti
 export function Manifest({ live, action, now, activeHold }: { live: LiveData; action: ManifestInteraction; now: string; activeHold: boolean }) {
   const { data, error, retry } = useResource<ManifestView>(apiRoot, live)
   const columns = useRef<HTMLDivElement>(null)
+  const ordering = useLoadOrder(columns, data?.loads ?? [], action)
+  const outOfOrder = useMemo(() => plannedTimeInversions(data?.loads ?? []), [data])
   const [newLoadId, setNewLoadId] = useState<string | null>(null)
   useLayoutEffect(() => {
     if (!newLoadId) return
@@ -526,7 +543,7 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
   const readiness = useReadiness(live, now)
   const readinessAction = useOperationalMutation(live)
   const snapshot = useMemo(() => new Map((data?.loads ?? []).flatMap(load => [
-    [load.id, load.state + '|' + load.plannedAt] as const,
+    [load.id, load.state + '|' + load.plannedAt + '|' + load.sequence] as const,
     ...load.assignments.map(block => [block.id, [
       block.version, block.weightLb, block.overweight, block.name, block.packageChange?.version,
       data?.flags.filter(flag => flag.assignmentId === block.id).map(flag => `${flag.id}:${flag.version}`).join(','),
@@ -552,11 +569,20 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
         <p className="muted">Seat counts are a scheduling aid. Drag a block or use Pick and choose a slot. Open an empty slot to search by name.</p>
       </div>
       {!data.loads.length && <EmptyMessage>Create a load to start the manifest.</EmptyMessage>}
-      <div ref={columns} className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}>
+      <div className="sr-only" role="status" aria-atomic="true">{ordering.notice}</div>
+      {ordering.hoverReason && <div className="load-order-feedback"><Notice>{ordering.hoverReason}</Notice></div>}
+      {!ordering.preview && ordering.snackbar && <div className="load-order-feedback">
+        <Snackbar action={ordering.canUndo && <Button type="button" variant="tonal" disabled={!action.enabled} onClick={ordering.undo}>Undo</Button>}>
+          {ordering.snackbar}
+        </Snackbar>
+      </div>}
+      <div ref={columns} className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}
+        onDragOverCapture={ordering.over} onDragLeave={ordering.leave} onDropCapture={ordering.drop}>
         {data.loads.map(load => <LoadColumn key={load.id} load={load} loads={data.loads}
           aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now} packages={data.packages}
           activeHold={activeHold} readiness={readiness.data?.loads.find(item => item.id === load.id)}
-          mutation={readinessAction} isNext={readiness.data?.nextLoadId === load.id} />)}
+          mutation={readinessAction} isNext={readiness.data?.nextLoadId === load.id} ordering={ordering}
+          plannedOutOfOrder={outOfOrder.has(load.id)} />)}
         <Button variant="outlined" className="new-load-tile" type="button" icon="add" disabled={!action.enabled || !data.aircraft.length}
           onClick={() => void action.write(`${apiRoot}/loads`, {}, {
             success: 'Load created.', done: result => setNewLoadId(result.id ?? null),

@@ -951,3 +951,55 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 @media (max-width: 46rem) {
   .booking-table :is(th, td) { padding-inline: var(--space-4px); }
 }
+
+.manifest-columns { position: relative; }
+.load-heading-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4px);
+  min-inline-size: 0;
+}
+.load-order-handle { flex-shrink: 0; cursor: grab; }
+.load-order-handle:active { cursor: grabbing; }
+.load-order-lock {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--control-height);
+  block-size: var(--control-height);
+  position: relative;
+  color: var(--on-surface-variant);
+}
+.load-order-lock::before, .load-order-lock::after {
+  content: '';
+  position: absolute;
+  border: 2px solid currentColor;
+}
+.load-order-lock::before {
+  inline-size: .55em;
+  block-size: .5em;
+  inset-block-start: calc(50% - .55em);
+  border-radius: var(--shape-full) var(--shape-full) 0 0;
+}
+.load-order-lock::after {
+  inline-size: .85em;
+  block-size: .65em;
+  inset-block-start: calc(50% - .15em);
+  border-radius: var(--shape-xs);
+  background: var(--surface-container-high);
+}
+.load-column[data-order-ghost="true"] {
+  outline: 2px dashed var(--primary);
+  outline-offset: -2px;
+}
+.load-column[data-order-settled="true"] {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.load-order-feedback {
+  position: fixed;
+  inset: auto var(--space-16px) var(--space-16px) auto;
+  max-inline-size: calc(100vw - var(--space-32px));
+  z-index: 7;
+}
+.load-order-feedback .ui-snackbar { align-items: center; }
