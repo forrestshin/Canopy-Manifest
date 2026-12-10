@@ -235,6 +235,12 @@ describe('workload, flags and administration API', () => {
     expect(flags).toHaveLength(2)
     const dashboard = (await call('GET', '/workload')).json<WorkloadView>()
     expect(dashboard.openFlags).toEqual(flags.map(flag => ({ id: flag.id, reason: flag.reason, staffId: 'demo-instructor-2' })))
+    expect(dashboard.rankDetails.find(person => person.id === 'demo-instructor-2')).toMatchObject({
+      rank: null, reason: 'Already on this load.',
+    })
+    expect(dashboard.rankDetails.find(person => person.id === 'demo-instructor-3')).toMatchObject({
+      rank: null, reason: 'Opt-in Tier 3 is not included.',
+    })
     const ranked = (await call('GET', `/manifest/loads/${id}/suggestions`)).json().people as
       { id: string; rank: number; warnings: string[] }[]
     expect(dashboard.suggestion).toEqual({

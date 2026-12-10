@@ -160,14 +160,14 @@ export function registerManifest(
     const instructors = workload.workload(asOf)
     const openFlags = flags.openForInstructors()
     const next = store.nextForSuggestions()
-    if (!next) return { asOf, instructors, suggestion: null, openFlags }
+    const { people, unranked } = workload.explain(next, asOf, false, instructors)
     const evaluate = flags.evaluator()
-    const suggestion = { loadSequence: next.sequence,
-      instructors: workload.rank(next, asOf, false, instructors).map((person, index) => ({
-        id: person.id, rank: index + 1, warnings: evaluate(next, person.id, null).map(flag => flag.reason),
-      })),
-    }
-    return { asOf, instructors, suggestion, openFlags }
+    const rankDetails = [...people, ...unranked].map(({ id, rank, reason }) => ({
+      id, rank, reason, warnings: next ? evaluate(next, id, null).map(flag => flag.reason) : [],
+    }))
+    const suggestion = next ? { loadSequence: next.sequence, instructors: rankDetails.flatMap(({ id, rank, warnings }) =>
+      rank === null ? [] : [{ id, rank, warnings }]) } : null
+    return { asOf, instructors, suggestion, rankDetails, openFlags }
   })
   app.post<{ Params: Params; Body: { version: number } }>('/api/manifest/flags/:id/clear', {
     schema: { params, body: object({ version }) },
@@ -404,12 +404,12 @@ export function registerManifest(
     const { includeOptIn, passengerId } = request.query
     const passenger = passengerId ? previewPassenger(passengerId) : null
     const passengers = store.candidates('tandem_passenger').sort((a, b) => a.name.localeCompare(b.name, 'en-US'))
-    if (store.assignments(load.id).length + (passenger ? 2 : 1) > load.capacity) return { people: [], passengers }
+    const hasRoom = store.assignments(load.id).length + (passenger ? 2 : 1) <= load.capacity
+    const { people, unranked } = workload.explain(load, new Date().toISOString(), includeOptIn === 'yes', undefined, hasRoom)
     const evaluate = flags.evaluator()
-    const people = workload.rank(load, new Date().toISOString(), includeOptIn === 'yes').map((person, index) => ({
-      ...person, rank: index + 1, warnings: evaluate(load, person.id, passenger).map(flag => flag.reason),
-    }))
-    return { people, passengers }
+    const warnings = (person: { id: string }) => evaluate(load, person.id, passenger).map(flag => flag.reason)
+    return { people: people.map(person => ({ ...person, warnings: warnings(person) })),
+      unranked: unranked.map(person => ({ ...person, warnings: warnings(person) })), passengers }
   })
 
   app.post<{ Params: Params; Body: Person & {

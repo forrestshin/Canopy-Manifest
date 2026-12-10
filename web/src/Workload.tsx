@@ -1,5 +1,5 @@
 import { FormField, Badge, EmptyMessage, Icon, Meter, RollingValue, Select } from './ui/index.js'
-import type { Availability, Restriction, Workload as Instructor, WorkloadView } from '../../shared/src/workload.js'
+import type { Availability, RankExplanation, Restriction, Workload as Instructor, WorkloadView } from '../../shared/src/workload.js'
 import { availabilityValues } from '../../shared/src/workload.js'
 import { useResource } from './data.js'
 import type { LiveData } from './data.js'
@@ -47,6 +47,14 @@ export function InstructorStatus({ status }: { status: Instructor['status'] }) {
   </Badge>
 }
 
+export function InstructorRank({ detail }: { detail?: RankExplanation }) {
+  if (!detail) return null
+  return <div>
+    <p className="muted">{detail.rank === null ? 'Not ranked' : `Suggestion #${detail.rank}`} · {detail.reason}</p>
+    {detail.warnings.map(warning => <p className="rank-warning" key={warning}><Icon name="warning" /> {warning}</p>)}
+  </div>
+}
+
 export function InstructorStats({ person, asOf }: { person: Instructor; asOf: string }) {
   return <dl className="workload-stats">
     <div><dt>Completed</dt><dd><RollingValue value={person.completedCount} /> {person.completedCount === 1 ? 'jump' : 'jumps'} · <RollingValue value={person.completedLb} /> lb</dd></div>
@@ -74,6 +82,7 @@ export function WorkloadPanel({ live, action, now }: {
           </div>
           <WorkloadFlag active={flaggedStaff.has(person.id)} />
           <p className="muted">Tier {person.tier}{person.tier === 3 ? ' · Opt-in' : ''}</p>
+          <InstructorRank detail={data.rankDetails?.find(entry => entry.id === person.id)} />
           <InstructorStats person={person} asOf={data.asOf} />
           <Meter label="Completed and committed passenger weight relative to the highest today"
             value={person.completedLb + person.committedLb} max={maximum} />

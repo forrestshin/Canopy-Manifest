@@ -3,7 +3,7 @@ import { workloadShares, workloadSummary } from '../../shared/src/workload.js'
 import { chartColorCount } from '../../shared/src/theme-palette.js'
 import type { Workload, WorkloadMetric, WorkloadPeriod, WorkloadView } from '../../shared/src/workload.js'
 import { ResourceMessage } from './Operations.js'
-import { InstructorStats, InstructorStatus, restrictionText, useWorkload } from './Workload.js'
+import { InstructorRank, InstructorStats, InstructorStatus, restrictionText, useWorkload } from './Workload.js'
 import type { LiveData } from './data.js'
 import { useChartBar, useChartSlice } from './motion.js'
 import { Badge, Button, Card, DataTable, EmptyMessage, PageHeader, RollingValue, Segmented } from './ui/index.js'
@@ -205,10 +205,10 @@ export function WorkloadPage({ live, now }: { live: LiveData; now: string }) {
           <h2 id="workload-roster-title">Instructor workload</h2>
           <div className="workload-instructors">
             {data.instructors.map((person, index) => {
-              const rank = data.suggestion?.instructors.find(entry => entry.id === person.id)?.rank
               return <Card variant="outlined" className="workload-card" key={person.id} aria-labelledby={`profile-${person.id}`}>
                 <div className="workload-heading"><h3 id={`profile-${person.id}`}>{person.name}</h3><InstructorStatus status={person.status} /></div>
-                <p className="muted">Tier {person.tier}{person.tier === 3 && ' · Opt-in'} · {rank ? `Suggestion #${rank}` : 'Unranked'}</p>
+                <p className="muted">Tier {person.tier}{person.tier === 3 && ' · Opt-in'}</p>
+                <InstructorRank detail={data.rankDetails?.find(entry => entry.id === person.id)} />
                 <InstructorStats person={person} asOf={data.asOf} />
                 {(person.restrictions.length > 0 || data.openFlags.some(flag => flag.staffId === person.id)) && <ul className="workload-tags">
                   {person.restrictions.map(rule => <li key={rule.id}><Badge tone="neutral" icon="info">{restrictionText(rule)}</Badge></li>)}

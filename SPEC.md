@@ -133,7 +133,7 @@ Workload resets daily at the start of the operating day in America/Denver.
 2. Instructor priority uses **strict tiers**, set per instructor in the admin panel. Tier 1 (for example, full-time instructors who rely on steady tandem work) is suggested first. Tier 2 is secondary. Tier 3 is opt-in only: such instructors, for example an owner who prefers not to jump tandem, are never suggested unless the DZM chooses to include them.
 3. Within a tier, rank by completed plus committed passenger weight, then completed plus committed jump count, then longest waiting since last completed jump, then a stable final tie-breaker (staff ID).
 4. The result is a ranked recommendation. The DZM makes the final choice and may override with an optional reason. Never auto-assign.
-5. A tier 1 instructor is passed over only if unavailable, overlapping, or carrying an unresolved restriction flag.
+5. Unavailable instructors, existing active assignments, overlaps, and excluded Tier 3 opt-ins are explained in the interface. Prospective restriction warnings are displayed separately from rank.
 6. Show the inputs behind each suggestion. Describe this as a prototype workload heuristic, not a validated measure of fatigue.
 
 ### Workload page
@@ -264,3 +264,7 @@ Keeping completions locks restored assignments and their containing groups until
 The far-right New load tile posts an untimed load, selects the first configured aircraft in the same stable order as the form, and focuses the new column once the hub acknowledges it. The separate create form remains available.
 
 The operation has one versioned turnaround checklist. Default items are Packers ready, Instructors ready, Media ready, Fuel ready, and Aircraft ready. The menu shows progress and nearby chips summarize checked items. A landing or manual reset clears it in a transaction. Checked, unchecked, and not-needed states are explicit, with not-needed items excluded from progress. The DZM configures order, labels, and visibility in Admin. Readiness values are supporting context and never change checklist marks. Corrections leave all readiness and turnaround entries intact.
+
+### Instructor rank explanations
+
+The picker, Workload cards, and Manifest workload panel show the reason for each result. The hub derives explanations from the existing ranked list and assignment context. It retains the established tier, total weight, jump count, wait, and staff ID ordering.

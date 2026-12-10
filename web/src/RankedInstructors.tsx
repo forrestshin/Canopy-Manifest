@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FormField, Button, Choice, EmptyMessage, Icon, Input, Select } from './ui/index.js'
+import { FormField, Button, Choice, EmptyMessage, Input, Select } from './ui/index.js'
 import type { TrayPerson } from '../../shared/src/customers.js'
 import type { ManifestLoad } from '../../shared/src/manifest.js'
 import type { Suggestion } from '../../shared/src/workload.js'
@@ -7,7 +7,7 @@ import { useResource } from './data.js'
 import type { LiveData } from './data.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
 import { ResourceMessage } from './Operations.js'
-import { elapsed } from './Workload.js'
+import { elapsed, InstructorRank } from './Workload.js'
 
 export function RankedInstructors({ load, action, live, close, now }: {
   load: ManifestLoad; action: ManifestInteraction; live: LiveData; close: () => void; now: string
@@ -20,9 +20,9 @@ export function RankedInstructors({ load, action, live, close, now }: {
   if (includeOptIn) params.set('includeOptIn', 'yes')
   if (passengerId) params.set('passengerId', passengerId)
   const timed = { ...live, revision: `${live.revision}:${now.slice(0, 16)}` }
-  const { data, error, retry } = useResource<{ people: Suggestion[]; passengers: TrayPerson[] }>(
+  const { data, error, retry } = useResource<{ people: Suggestion[]; unranked: (Omit<Suggestion, 'rank'> & { rank: null })[]; passengers: TrayPerson[] }>(
     `/api/manifest/loads/${load.id}/suggestions?${params}`, timed)
-  const people = data?.people.filter(person => person.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const people = data && [...data.people, ...data.unranked].filter(person => person.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return <section className="candidate-panel panel-enter ranked-list" aria-label="Ranked instructor suggestions">
     <h3>Ranked instructor suggestions</h3>
     <p className="muted">Prototype workload heuristic. It has not been validated as a measure of fatigue.</p>
@@ -47,17 +47,17 @@ export function RankedInstructors({ load, action, live, close, now }: {
     {people && (people.length ? <ol className="candidate-list">
       {people.map(person => <li key={person.id} className="ranked-candidate">
         <div className="ranked-heading">
-          <span className="count" aria-label={`Rank ${person.rank}`}>{person.rank}</span>
-          <Button className="secondary" type="button" disabled={!action.enabled} onClick={() => {
+          {person.rank !== null && <span className="count" aria-label={`Rank ${person.rank}`}>{person.rank}</span>}
+          {person.rank === null ? <strong>{person.name}</strong> : <Button className="secondary" type="button" disabled={!action.enabled} onClick={() => {
             void action.write(`/api/manifest/loads/${load.id}/assignments`, {
               version: load.version, personId: person.id, blockType: 'instructor', parentId: null, includeOptIn,
-              ...(passengerId ? { passengerId } : {}), ...(person.rank > 1 && reason.trim() ? { overrideReason: reason } : {}),
+              ...(passengerId ? { passengerId } : {}), ...((person.rank ?? 0) > 1 && reason.trim() ? { overrideReason: reason } : {}),
             }, { block: person.id, success: passengerId ? 'Instructor and passenger assigned.' : 'Assignment added.', done: close, nested: false })
-          }}>{person.name}</Button>
+          }}>{person.name}</Button>}
         </div>
         <p>Tier {person.tier}{person.tier === 3 ? ' · Opt-in' : ''} · Waiting {elapsed(person.waitingSince, now)}</p>
         <p>Completed {person.completedCount} jumps / {person.completedLb} lb · Committed {person.committedCount} jumps / {person.committedLb} lb</p>
-        {person.warnings.map(warning => <p className="rank-warning" key={warning}><Icon name="warning" /> {warning}</p>)}
+        <InstructorRank detail={person} />
       </li>)}
     </ol> : <EmptyMessage>No matching candidates.</EmptyMessage>)}
     <Button className="secondary" type="button" onClick={close}>Close search</Button>

@@ -120,7 +120,7 @@ The suggestion is a ranked list for the DZM to choose from. It never assigns aut
 4. Break ties by completed plus committed jump count, ascending.
 5. Then by longest time since last completed jump.
 6. Then by staff id, as a stable final tie-breaker.
-7. A tier 1 instructor is passed over only if unavailable, overlapping, or carrying an unresolved restriction flag.
+7. Unavailable instructors, existing active assignments, overlaps, and excluded Tier 3 opt-ins are explained in the interface. Prospective restriction warnings are displayed separately from rank.
 
 Definitions:
 
@@ -299,3 +299,7 @@ The operation has one versioned turnaround checklist. A landing or manual reset 
 - **Shared theme source.** `shared/src/theme-palette.ts` supplies the build, hub, browser preview, and chart categories. The seed selects hues and chroma, with contrast-safe light and dark tones. The checks reject a palette that fails required text, state-overlay, focus, semantic, block, or chart pairs. Fixed semantic colors remain identical across seeds. Low-contrast seed colors such as white are mapped to safe tones before validation.
 - **Versioned appearance setting.** Migration 010 adds a singleton seed with version and timestamps. Only the DZM can save it. The hub checks version and writes the setting and audit together, then announces the change on the settings topic. Authenticated status reads carry the current seed and version.
 - **Palette before paint.** The hub caches validated CSS in memory by seed and includes it in the document head for each load. The style is covered by a CSP hash. An arriving tab starts with the current hub palette, including when the application script has yet to load. Open tabs apply the next validated palette through the motion helper, with immediate updates when reduced motion is active or view transitions are unavailable.
+
+### Instructor rank explanations
+
+The picker, Workload cards, and Manifest workload panel show the reason for each result. The hub derives explanations from the existing ranked list and assignment context. It retains the established tier, total weight, jump count, wait, and staff ID ordering.

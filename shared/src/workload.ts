@@ -43,8 +43,16 @@ export interface Workload {
   restrictions: Restriction[]
 }
 
+export interface RankExplanation {
+  id: string
+  rank: number | null
+  reason: string
+  warnings: string[]
+}
+
 export interface Suggestion extends Workload {
   rank: number
+  reason: string
   warnings: string[]
 }
 
@@ -59,6 +67,7 @@ export interface WorkloadView {
   asOf: string
   instructors: Workload[]
   suggestion: { loadSequence: number; instructors: { id: string; rank: number; warnings: string[] }[] } | null
+  rankDetails: RankExplanation[]
   openFlags: { id: string; staffId: string; reason: string }[]
 }
 

@@ -59,20 +59,56 @@ export function workloadStore(db: DatabaseSync) {
     return schedules.filter(other => schedulingConflict(load, other, minutes))
   }
 
+  function rank(load: Schedule, now: string, includeOptIn: boolean, snapshot = workload(now)) {
+    const conflicts = overlapping(load, settings()?.durationMinutes ?? 30)
+    const restricted = new Set(db.prepare(`
+      SELECT a.staff_id FROM flags f JOIN assignments a ON a.id = f.assignment_id
+      WHERE f.kind = 'restriction' AND f.status = 'open' AND f.retired_at IS NULL AND a.state = 'active'
+    `).all().map(row => String(row.staff_id)))
+    return rankInstructors(snapshot, includeOptIn, new Set(conflicts.map(other => other.staffId)), restricted)
+  }
+
+  function explain(load: Schedule | undefined, now: string, includeOptIn: boolean, snapshot = workload(now), hasRoom = true) {
+    const ranked = load && hasRoom ? rank(load, now, includeOptIn, snapshot) : []
+    const conflicts = load ? overlapping(load, settings()?.durationMinutes ?? 30) : []
+    const active = db.prepare(`
+      SELECT a.staff_id AS staffId, l.id, l.sequence, l.state FROM assignments a JOIN loads l ON l.id=a.load_id
+      WHERE a.state='active' AND a.staff_id IS NOT NULL
+    `).all()
+    const people = ranked.map((person, index) => {
+      const peers = ranked.filter(other => other.tier === person.tier)
+      const other = peers[0] === person ? peers[1] : peers[peers.indexOf(person) - 1]
+      const reason = !other ? 'Only ranked instructor in this tier'
+        : person.completedLb + person.committedLb !== other.completedLb + other.committedLb ? 'Ordered by completed plus committed passenger weight'
+        : person.completedCount + person.committedCount !== other.completedCount + other.committedCount ? 'Weight tied; ordered by total jumps'
+        : person.waitingSince !== other.waitingSince ? 'Weight and jumps tied; ordered by longest wait' : 'Weight, jumps and wait tied; ordered by staff ID'
+      return { ...person, rank: index + 1, reason: `Tier ${person.tier} · ${reason}` }
+    })
+    const included = new Set(people.map(person => person.id))
+    const unranked = snapshot.filter(person => !included.has(person.id)).map(person => {
+      const assigned = active.find(row => row.staffId === person.id)
+      const conflict = conflicts.find(row => row.staffId === person.id)
+      const reason = assigned && assigned.id === load?.id ? 'Already on this load.'
+        : assigned && ['boarding', 'airborne', 'landed'].includes(String(assigned.state)) ? `On a load in progress (Load ${assigned.sequence}).`
+        : conflict ? `Overlaps Load ${conflict.sequence}.`
+        : assigned ? `Already assigned to Load ${assigned.sequence}.`
+        : person.availability === 'on_break' ? 'On break.'
+        : person.availability === 'unavailable' ? 'Unavailable.'
+        : person.tier === 3 && !includeOptIn ? 'Opt-in Tier 3 is not included.'
+        : !load ? 'No editable load with an open seat.'
+        : !hasRoom ? 'This load has insufficient seats.' : 'An active assignment has an open restriction.'
+      return { ...person, rank: null, reason }
+    })
+    return { people, unranked }
+  }
+
   return {
     roster, restrictions, settings, workload, overlapping,
     staff(id: string) {
       const row = db.prepare(`${staffSql} WHERE s.id = ?`).get(id)
       return row && staffRow(row)
     },
-    rank(load: Schedule, now: string, includeOptIn: boolean, snapshot = workload(now)) {
-      const conflicts = overlapping(load, settings()?.durationMinutes ?? 30)
-      const restricted = new Set(db.prepare(`
-        SELECT a.staff_id FROM flags f JOIN assignments a ON a.id = f.assignment_id
-        WHERE f.kind = 'restriction' AND f.status = 'open' AND f.retired_at IS NULL AND a.state = 'active'
-      `).all().map(row => String(row.staff_id)))
-      return rankInstructors(snapshot, includeOptIn, new Set(conflicts.map(other => other.staffId)), restricted)
-    },
+    rank, explain,
     assertDuration(minutes: number) {
       const active = db.prepare(`
         SELECT a.staff_id AS staffId, l.id, l.state, l.planned_at AS plannedAt
