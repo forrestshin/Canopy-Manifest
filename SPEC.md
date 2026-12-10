@@ -234,3 +234,10 @@ Package prices use formatted USD in the interface. Admin parses decimal strings 
 Packages carry independent photos, video, and flyer flags, defaulting to false on existing rows. The demo preserves the original package IDs and adds five fictional media tiers. Flyer inclusion requires video. The badges display P, V, B, or U from flags, with descriptions available on hover and focus.
 
 A flyer occupies one seat and follows the tandem passenger through group moves and removals. The additional media-parent foreign key and triggers preserve the original instructor nesting constraint and historical IDs. An editable legacy load releases its standalone flyers during migration. Completed records retain their previous shape. Staff scheduling checks both instructor and media flyer assignments. The missing flyer indicator is advisory.
+
+
+### Revision 1 load corrections
+
+Forward transitions retain their existing graph and guards. A DZM may rewind to any earlier progression state. A delayed or canceled load can return to Created. Canceled loads reopen empty because cancellation already returned their assignments to the tray. Only later progressed loads on the same aircraft are eligible for a reset. The client sends their versions, and the hub rejects a stale choice. Delay and cancellation on other loads are preserved.
+
+Reopening a completed load requires a choice. Keeping its completions locks the corresponding assignments and their containing group until the counted jumps are voided. The workload excludes voided records and avoids counting retained jumps as committed. A later completion reuses the unique historical record. Corrections, following resets, and void records share one transactional audit group. Milestones later than the target state are retained in the audit and cleared from the current load. Landing-derived estimates ignore superseded timestamps. The correction preserves capacity, eligibility, nesting, and the one-active-assignment rule. An occupied crew member must be released from their other assignment before a completed load can reopen.

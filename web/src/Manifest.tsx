@@ -1,12 +1,12 @@
 import { MediaBadge, MediaKey } from './Media.js'
 import { blockIcons } from './block-design.js'
-import { AnimatedNotice, AutofillList, Badge, Button, Dialog, EmptyMessage, Icon, Input, Notice, Meter, Progress, RollingValue, Select } from './ui/index.js'
+import { AnimatedNotice, AutofillList, Badge, Button, Choice, Dialog, EmptyMessage, Icon, Input, Menu, Notice, Meter, Progress, RollingValue, Select } from './ui/index.js'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { TrayPerson } from '../../shared/src/customers.js'
 import { denverLocal } from '../../shared/src/denver-time.js'
-import { durationBounds, editableLoad, loadStates, stateLabels, transitions } from '../../shared/src/manifest.js'
+import { backwardTransition, durationBounds, editableLoad, followingLoads, loadStates, stateLabels, transitionUnavailable } from '../../shared/src/manifest.js'
 import type { BlockType, LoadState, ManifestAssignment, ManifestLoad, ManifestView } from '../../shared/src/manifest.js'
 import { appointmentFormat } from './customer-display.js'
 import { useResource } from './data.js'
@@ -99,6 +99,14 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
   const editable = editableLoad(load.state)
   const pending = action.pending === block.id
   const child = load.assignments.find(candidate => candidate.parentId === block.id)
+  const locked = load.assignments.some(member => {
+    if (!member.completionCounted) return false
+    for (let current: ManifestAssignment | undefined = member; current;
+      current = load.assignments.find(item => item.id === current?.parentId)) {
+      if (current.id === block.id) return true
+    }
+    return false
+  })
   const isInstructor = block.blockType === 'instructor'
   const needsMedia = block.blockType === 'tandem_passenger' && block.media?.flyer && !child
   const nestedSlot: Slot = { type: isInstructor ? 'tandem_passenger' : 'media_flyer', parentId: block.id }
@@ -123,7 +131,7 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
     }} data-motion-block={block.id} data-live-highlight={highlights.has(block.id) || undefined}
       data-dragging={action.dragging && action.picked?.id === block.id}
       className={`manifest-block live-marker person-block block-${block.blockType}${block.overweight || openFlags.length ? ' block-flagged' : ''}${isInstructor ? ' instructor-container' : ' notched-block'}${pending ? ' block-pending' : ''}`}
-      draggable={action.enabled && editable}
+      draggable={action.enabled && editable && !locked}
       onDragStart={event => action.start(event, item)}
       onDragEnd={action.end}>
       <div className="manifest-block-header">
@@ -157,9 +165,13 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
           </div>
         </Dialog>}
         {editable && <div className="block-actions">
-          <Button className="secondary" type="button" disabled={!action.enabled} aria-pressed={action.picked?.id === block.id}
+          {block.completionCounted && <Button variant="tonal" type="button" disabled={!action.enabled}
+            onClick={() => void action.write(`${apiRoot}/assignments/${block.id}/void`, { version: block.version, loadVersion: load.version },
+              { block: block.id, success: 'Jump voided.' })}>Void this jump</Button>}
+          {locked && <span className="muted">Void counted jumps before moving or removing this group.</span>}
+          <Button className="secondary" type="button" disabled={!action.enabled || locked} aria-pressed={action.picked?.id === block.id}
             aria-label={`Pick ${block.name}`} onClick={() => action.pick(item)}>Pick</Button>
-          <Button className="secondary" type="button" disabled={!action.enabled} aria-label={`Remove ${block.name}`}
+          <Button className="secondary" type="button" disabled={!action.enabled || locked} aria-label={`Remove ${block.name}`}
             onClick={() => action.remove(item)}>Remove</Button>
         </div>}
       </div>
@@ -183,16 +195,10 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
   )
 }
 
-function LoadControls({ load, editableNeighbors, action, hasFlags, activeHold }: {
-  load: ManifestLoad; editableNeighbors: ManifestLoad[]; action: ManifestInteraction; hasFlags: boolean; activeHold: boolean
+function LoadControls({ load, editableNeighbors, action }: {
+  load: ManifestLoad; editableNeighbors: ManifestLoad[]; action: ManifestInteraction
 }) {
-  const [state, setState] = useState<LoadState | ''>('')
-  const [transitionVersion, setTransitionVersion] = useState(load.version)
-  const [reason, setReason] = useState('')
   const [planVersion, setPlanVersion] = useState<number | null>(null)
-  const valid = transitions[load.state].filter(target =>
-    (target !== 'boarding' || !hasFlags) && (!activeHold || (target !== 'boarding' && target !== 'airborne')))
-  const weatherBlocked = activeHold && transitions[load.state].some(target => target === 'boarding' || target === 'airborne')
   const planning = editableLoad(load.state)
   const previous = editableNeighbors.filter(candidate => candidate.sequence < load.sequence).at(-1)
   const next = editableNeighbors.find(candidate => candidate.sequence > load.sequence)
@@ -201,13 +207,6 @@ function LoadControls({ load, editableNeighbors, action, hasFlags, activeHold }:
     void action.write(`${apiRoot}/loads/${load.id}/reorder`, {
       version: load.version, otherId: other.id, otherVersion: other.version,
     }, { success: 'Load order updated.' })
-  }
-  function updateState(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!state || !valid.includes(state)) return
-    void action.write(`${apiRoot}/loads/${load.id}/transition`, {
-      state, version: transitionVersion, ...(state === 'delayed' ? { reason } : {}),
-    }, { success: `Load ${load.sequence} updated.`, done: () => { setState(''); setReason('') } })
   }
   function plan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -235,29 +234,83 @@ function LoadControls({ load, editableNeighbors, action, hasFlags, activeHold }:
           <Button type="submit">Save planned time</Button>
         </fieldset>
       </form>}
-      <form onSubmit={updateState} className="manifest-form">
-        <fieldset disabled={!action.enabled || !valid.length}>
-          <label className="manifest-field">Next state
-            <Select value={state} onChange={event => {
-              setState(event.target.value as LoadState)
-              setTransitionVersion(load.version)
-            }}>
-              <option value="">Choose next state</option>
-              {loadStates.map(option => <option key={option} value={option} disabled={!valid.includes(option)}
-                title={weatherBlocked && (option === 'boarding' || option === 'airborne') ? 'Lift the weather hold first' : undefined}>{stateLabels[option]}</option>)}
-            </Select>
-          </label>
-          {state === 'delayed' && <label className="manifest-field">Delay reason
-            <Input required maxLength={250} value={reason} onChange={event => setReason(event.target.value)} />
-          </label>}
-          <Button type="submit" disabled={!state || !valid.includes(state)}>{state === 'canceled' ? 'Cancel load' : 'Apply state'}</Button>
-        </fieldset>
-        {weatherBlocked && <Notice icon="pause">Lift the weather hold before boarding or going airborne.</Notice>}
-        {hasFlags && transitions[load.state].includes('boarding') && <Notice icon="warning">Clear all open flags on this load before boarding.</Notice>}
-        <p className="muted">{valid.length ? `Allowed next: ${valid.map(option => stateLabels[option]).join(', ')}.` : weatherBlocked ? 'No state transitions are available during the hold.' : 'This load is closed.'}</p>
-      </form>
     </div>
   )
+}
+
+function LoadStateMenu({ load, loads, action, activeHold, hasFlags }: {
+  load: ManifestLoad; loads: ManifestLoad[]; action: ManifestInteraction; activeHold: boolean; hasFlags: boolean
+}) {
+  const [decision, setDecision] = useState<{ state: LoadState; version: number; later: ManifestLoad[] } | null>(null)
+  const [following, setFollowing] = useState<'reset' | 'keep' | null>(null)
+  const [completions, setCompletions] = useState<'void' | 'keep' | null>(null)
+  const completed = load.state === 'completed' || following === 'reset' && decision?.later.some(item => item.state === 'completed')
+  const needsFollowing = Boolean(decision?.later.length)
+  function update(state: LoadState, version: number, options = {}) {
+    return action.write(`${apiRoot}/loads/${load.id}/transition`, { state, version, ...options },
+      { success: `Load ${load.sequence} updated.`, done: () => setDecision(null) })
+  }
+  function choose(state: LoadState) {
+    const correction = backwardTransition(load.state, state)
+    const later = correction ? followingLoads(load, loads) : []
+    if (state === 'delayed' || correction && (later.length || load.state === 'completed')) {
+      setFollowing(null)
+      setCompletions(null)
+      setDecision({ state, version: load.version, later })
+    } else void update(state, load.version)
+  }
+  return <>
+    <Menu label={stateLabels[load.state]} icon={stateIcon[load.state]} accessibleLabel="Load state" mountOnOpen>
+      <div className="load-state-menu">
+        {loadStates.map(state => {
+          const reason = transitionUnavailable(load.state, state, activeHold, hasFlags) ??
+            (state === 'canceled' && load.assignments.some(block => block.completionCounted) ? 'Void counted jumps before canceling.' : undefined)
+          const hint = `${load.id}-state-${state}`
+          return <div key={state}><Button type="button" variant="text" disabled={!action.enabled || Boolean(reason)}
+            aria-describedby={reason ? hint : undefined} aria-current={state === load.state ? 'true' : undefined}
+            icon={stateIcon[state]} onClick={event => {
+              const menu = event.currentTarget.closest('details')
+              if (menu) { menu.open = false; menu.querySelector('summary')?.focus() }
+              choose(state)
+            }}>{stateLabels[state]}</Button>
+            {reason && <p id={hint} className="muted">{reason}</p>}</div>
+        })}
+      </div>
+    </Menu>
+    {decision && <Dialog title={decision.state === 'delayed' ? 'Delay load' : `Correct load ${load.sequence}`}
+      busy={Boolean(action.pending)} onDismiss={() => setDecision(null)}>
+      <form className="load-correction" onSubmit={event => {
+        event.preventDefault()
+        const fields = new FormData(event.currentTarget)
+        void update(decision.state, decision.version, decision.state === 'delayed'
+          ? { reason: fields.get('reason') }
+          : { ...(needsFollowing ? { following, followingVersions: decision.later.map(item => ({ id: item.id, version: item.version })) } : {}),
+            ...(completed ? { completions } : {}) })
+      }}>
+        {decision.state === 'delayed' ? <label className="manifest-field">Delay reason
+          <Input name="reason" maxLength={250} required />
+        </label> : <>
+          <p>Move this load to {stateLabels[decision.state]}.</p>
+          {needsFollowing && <fieldset><legend>Following loads</legend>
+            <p>{decision.later.map(item => `Load ${item.sequence}`).join(', ')}</p>
+            <Choice kind="radio" name="following" label="Reset following loads" checked={following === 'reset'} onChange={() => setFollowing('reset')} />
+            <Choice kind="radio" name="following" label="Keep as they are" checked={following === 'keep'} onChange={() => setFollowing('keep')} />
+          </fieldset>}
+          {completed && <fieldset><legend>Completed jumps</legend>
+            <Choice kind="radio" name="completions" label="Remove from workload until completed again" checked={completions === 'void'} onChange={() => setCompletions('void')} />
+            <Choice kind="radio" name="completions" label="Keep counted" checked={completions === 'keep'} onChange={() => setCompletions('keep')} />
+          </fieldset>}
+        </>}
+        {action.error && <Notice tone="error" role="alert">{action.error}</Notice>}
+        <div className="form-actions">
+          <Button type="submit" disabled={!action.enabled || needsFollowing && !following || Boolean(completed && !completions)}>
+            {decision.state === 'delayed' ? 'Delay load' : 'Apply correction'}
+          </Button>
+          <Button type="button" variant="text" disabled={Boolean(action.pending)} onClick={() => setDecision(null)}>Cancel</Button>
+        </div>
+      </form>
+    </Dialog>}
+  </>
 }
 
 function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now, activeHold, readiness, mutation, isNext }: {
@@ -282,8 +335,8 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         <div className="section-heading">
           <h2 id={`load-title-${load.id}`}>Load {load.sequence}</h2>
           <div className="load-state-label" ref={status}>
-            <Badge icon={stateIcon[load.state]} tone={load.state === 'delayed' ? 'warning'
-              : load.state === 'created' || load.state === 'canceled' ? 'neutral' : 'good'}>{stateLabels[load.state]}</Badge>
+            <LoadStateMenu load={load} loads={loads} action={action} activeHold={activeHold}
+              hasFlags={flags.some(flag => load.assignments.some(block => block.id === flag.assignmentId))} />
           </div>
         </div>
         <div className="load-meta">
@@ -326,7 +379,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         {readiness.instructors.map(person => <InstructorReadiness key={person.id} person={person} action={mutation} />)}
       </details>}
       <LoadControls key={load.state} load={load} editableNeighbors={loads.filter(candidate => candidate.aircraftId === load.aircraftId && editableLoad(candidate.state))}
-        action={action} activeHold={activeHold} hasFlags={flags.some(flag => load.assignments.some(block => block.id === flag.assignmentId))} />
+        action={action} />
     </section>
   )
 }

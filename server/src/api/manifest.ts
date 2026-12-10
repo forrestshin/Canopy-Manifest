@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
 import { denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
-import { blockTypes, durationBounds, editableLoad, loadStates, stateLabels, transitions } from '../../../shared/src/manifest.js'
+import { backwardTransition, followingLoads, blockTypes, durationBounds, editableLoad, loadStates, stateLabels, transitions } from '../../../shared/src/manifest.js'
 import type { BlockType, LoadState } from '../../../shared/src/manifest.js'
-import type { createChangeWriter } from '../db/changes.js'
+import type { AuditEntry, createChangeWriter } from '../db/changes.js'
 import { requireVersion } from '../db/changes.js'
 import { manifestStore } from '../db/manifest.js'
 import type { AssignmentInput } from '../db/manifest.js'
@@ -218,8 +218,102 @@ export function registerManifest(
       before: { minutes: before.minutes }, after: { minutes: result.minutes }, result }
   }))
 
-  app.post<{ Params: Params; Body: { version: number; state: LoadState; reason?: string } }>('/api/manifest/loads/:id/transition', {
-    schema: { params, body: object({ version, state: { enum: loadStates }, reason: { type: 'string', maxLength: 250 } }, ['version', 'state']) },
+  type Correction = {
+    following?: 'reset' | 'keep'
+    followingVersions?: { id: string; version: number }[]
+    completions?: 'void' | 'keep'
+  }
+  function ensureMovable(members: Assignment[]) {
+    if (members.some(member => member.completionCounted)) {
+      throw new ManifestError(409, 'COUNTED_ASSIGNMENT', 'Void the counted jumps in this group before moving or removing it.')
+    }
+  }
+  function restoreCrew(load: Load, now: string) {
+    const members = store.assignments(load.id).filter(member => member.state === 'completed')
+    const restorable = members.filter(member => member.blockType !== 'media_flyer' || member.parentId)
+    if (restorable.length > load.capacity) throw new ManifestError(409, 'LOAD_FULL', 'The existing crew exceeds this aircraft’s current seat capacity.')
+    for (const member of members) {
+      // A historical standalone flyer remains readable, but never becomes an active flyer again.
+      if (!restorable.includes(member)) {
+        store.closeAssignment(member.id, 'canceled', now)
+        continue
+      }
+      if (store.activeFor(member.personId)) {
+        throw new ManifestError(409, 'PERSON_ALREADY_ASSIGNED', 'Someone from this load is assigned elsewhere. Remove their current assignment before reopening.')
+      }
+      checkPerson(member)
+      checkParent(member, load, member.id)
+      store.closeAssignment(member.id, 'active', now)
+    }
+    checkOccupants(load)
+  }
+
+  function correction(before: Load, state: LoadState, options: Correction, actor: string, now: string) {
+    const subsequent = followingLoads(before, store.view())
+    if (subsequent.length) {
+      if (!options.following) {
+        throw new ManifestError(409, 'REOPEN_DECISION_REQUIRED', 'Choose whether to reset the following loads.')
+      }
+      if (JSON.stringify(options.followingVersions?.map(item => [item.id, item.version])) !==
+        JSON.stringify(subsequent.map(load => [load.id, load.version]))) {
+        throw new ManifestError(409, 'FOLLOWING_LOADS_CHANGED', 'Following loads changed. Review the board and try again.')
+      }
+    }
+    const group = [before, ...(options.following === 'reset' ? subsequent : [])]
+    if (group.some(load => load.state === 'completed') && !options.completions) {
+      throw new ManifestError(409, 'COMPLETION_DECISION_REQUIRED', 'Choose what to do with completed jumps.')
+    }
+    const related = group.flatMap((load, index) => {
+      const target = index === 0 ? state : 'created'
+      const superseded = store.rewind(load.id, target, now)
+      const result = findLoad(load.id)
+      const events: AuditEntry[] = [{ ...auditLoad(index === 0 ? 'load_rewound' : 'following_load_reset', load, result),
+        before: { state: load.state, ...superseded } }]
+      if (editableLoad(target)) for (const member of store.assignments(load.id)) {
+        if (member.state === 'active' && member.blockType === 'media_flyer' && !member.parentId) {
+          store.closeAssignment(member.id, 'canceled', now)
+          events.push(auditAssignment('legacy_flyer_released', member.id, load.id, null))
+        }
+      }
+      if (load.state === 'completed') {
+        if (options.completions === 'void') for (const member of store.assignments(load.id)) {
+          if (store.voidCompletion(member.id, actor, 'Load reopening correction', now)) {
+            events.push({ topic: 'loads', entityId: member.id, action: 'jump_voided',
+              before: { state: 'counted' }, after: { ...auditLoad('jump_voided', load, result).after, state: 'voided' } })
+          }
+        }
+        restoreCrew(result, now)
+      } else if (target === 'boarding' || target === 'airborne') {
+        checkPlan(result, duration())
+      }
+      return events
+    })
+    const result = findLoad(before.id)
+    return { ...auditLoad('load_corrected', before, result), after: {
+      ...auditLoad('load_corrected', before, result).after,
+      following: options.following ?? null, completions: options.completions ?? null,
+    }, related: [...related, ...flags.reconcile(now)], result }
+  }
+
+  app.post<{ Params: Params; Body: { version: number; loadVersion: number } }>('/api/manifest/assignments/:id/void', {
+    schema: { params, body: object({ version, loadVersion: version }) },
+  }, request => commit(request.session!.staffId, now => {
+    const member = currentAssignment(request.params.id, request.body.version)
+    const load = findLoad(member.loadId)
+    requireEditable(load, request.body.loadVersion)
+    if (!store.voidCompletion(member.id, request.session!.staffId, 'DZM voided this jump', now)) {
+      throw new ManifestError(409, 'COMPLETION_NOT_COUNTED', 'This jump has no active completion to void.')
+    }
+    store.versionLoad(load.id, now)
+    return { topic: 'assignments', action: 'jump_voided', entityId: member.id,
+      before: { counted: true }, after: { counted: false }, result: { id: member.id } }
+  }))
+
+  app.post<{ Params: Params; Body: { version: number; state: LoadState; reason?: string } & Correction }>('/api/manifest/loads/:id/transition', {
+    schema: { params, body: object({ version, state: { enum: loadStates }, reason: { type: 'string', maxLength: 250 },
+      following: { enum: ['reset', 'keep'] }, completions: { enum: ['void', 'keep'] },
+      followingVersions: { type: 'array', items: object({ id, version }) },
+    }, ['version', 'state']) },
   }, request => {
     const { state, version, reason } = request.body
     // A retry after a successful completion returns the existing result without another audit event.
@@ -228,6 +322,7 @@ export function registerManifest(
     return commit(request.session!.staffId, now => {
       const before = findLoad(request.params.id)
       requireVersion(before, version)
+      if (backwardTransition(before.state, state)) return correction(before, state, request.body, request.session!.staffId, now)
       if (!transitions[before.state].includes(state)) {
         throw new ManifestError(409, 'INVALID_TRANSITION', `Load ${before.sequence} cannot move from ${stateLabels[before.state]} to ${stateLabels[state]}.`)
       }
@@ -239,7 +334,9 @@ export function registerManifest(
       if (state === 'completed') {
         for (const block of store.complete(before.id, now)) related.push(auditAssignment('assignment_completed', block.id, before.id, before.id))
       } else if (state === 'canceled') {
-        for (const block of store.assignments(before.id)) {
+        const members = store.assignments(before.id)
+        ensureMovable(members)
+        for (const block of members) {
           store.closeAssignment(block.id, 'canceled', now)
           related.push(auditAssignment('assignment_removed', block.id, before.id, null))
         }
@@ -353,6 +450,7 @@ export function registerManifest(
       throw new ManifestError(409, 'ALREADY_IN_SLOT', 'This block is already in that slot.')
     }
     const members = group(assignment)
+    ensureMovable(members)
     const validated = members.map(member => ({ ...checkPerson(member), blockType: member.blockType }))
     checkParent({ ...assignment, parentId }, target, assignment.id)
     for (const member of members) {
@@ -379,7 +477,9 @@ export function registerManifest(
     const assignment = currentAssignment(request.params.id, request.body.assignmentVersion)
     const load = findLoad(assignment.loadId)
     requireEditable(load, request.body.loadVersion)
-    const entries = group(assignment).map(member => {
+    const members = group(assignment)
+    ensureMovable(members)
+    const entries = members.map(member => {
       store.closeAssignment(member.id, 'canceled', now)
       return auditAssignment('assignment_removed', member.id, load.id, null)
     })

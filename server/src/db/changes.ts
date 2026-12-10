@@ -34,14 +34,15 @@ export function createChangeWriter(db: DatabaseSync, publish: (topic: ChangeTopi
     const change = writeTransaction(db, () => {
       const now = new Date().toISOString()
       const change = write(now)
+      const groupId = randomUUID()
       const insert = db.prepare(`
         INSERT INTO audit_events
-          (id, actor_id, occurred_at, action, entity, entity_id, before_summary, after_summary, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (id, actor_id, occurred_at, action, entity, entity_id, before_summary, after_summary, created_at, updated_at, group_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       for (const entry of [change, ...(change.related ?? [])]) {
         insert.run(randomUUID(), actorId, now, entry.action, entry.topic, entry.entityId,
-          entry.before && JSON.stringify(entry.before), entry.after && JSON.stringify(entry.after), now, now)
+          entry.before && JSON.stringify(entry.before), entry.after && JSON.stringify(entry.after), now, now, groupId)
       }
       return change
     })

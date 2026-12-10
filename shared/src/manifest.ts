@@ -32,6 +32,7 @@ export interface ManifestAssignment extends Omit<TrayPerson, 'id'> {
   state: 'active' | 'completed' | 'canceled'
   version: number
   missingPrerequisites: string[]
+  completionCounted?: boolean
 }
 
 export interface ManifestLoad {
@@ -54,3 +55,25 @@ export interface ManifestView {
 }
 
 export const durationBounds = { min: 1, max: 180 } as const
+
+const progress: readonly LoadState[] = ['created', 'boarding', 'airborne', 'landed', 'completed']
+export function backwardTransition(from: LoadState, to: LoadState) {
+  if (from === 'canceled' || from === 'delayed') return to === 'created'
+  return progress.includes(to) && progress.indexOf(to) < progress.indexOf(from)
+}
+
+export function followingLoads<T extends Pick<ManifestLoad, 'aircraftId' | 'sequence' | 'state'>>(
+  current: T, loads: readonly T[],
+) {
+  return loads.filter(load => load.aircraftId === current.aircraftId && load.sequence > current.sequence &&
+    progress.includes(load.state) && load.state !== 'created').sort((a, b) => a.sequence - b.sequence)
+}
+
+export function transitionUnavailable(from: LoadState, to: LoadState, weather: boolean, flags: boolean) {
+  if (from === to) return 'Current state.'
+  if (backwardTransition(from, to)) return undefined
+  if (!transitions[from].includes(to)) return 'Advance one state at a time.'
+  if (weather && (to === 'boarding' || to === 'airborne')) return 'Lift the weather hold before boarding or going airborne.'
+  if (flags && to === 'boarding') return 'Clear all open flags on this load before boarding.'
+  return undefined
+}

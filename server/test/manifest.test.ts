@@ -82,7 +82,7 @@ it('requires a DZM session on every manifest route', async () => {
   const routes: [HTTPMethods, string][] = [
     ['GET', ''], ['POST', '/loads'], ['PATCH', '/duration'], ['PATCH', '/loads/x/plan'],
     ['POST', '/loads/x/reorder'], ['POST', '/loads/x/transition'], ['GET', '/loads/x/candidates?blockType=instructor'],
-    ['POST', '/loads/x/assignments'], ['POST', '/assignments/x/remove'], ['POST', '/assignments/x/move'],
+    ['POST', '/loads/x/assignments'], ['POST', '/assignments/x/remove'], ['POST', '/assignments/x/move'], ['POST', '/assignments/x/void'],
   ]
   for (const [method, url] of routes) expect((await app.inject({ method, url: root + url })).statusCode).toBe(401)
   db.exec(`
@@ -228,20 +228,24 @@ it('cancels an editable load and returns all active people to the tray with audi
   expect(canceled.assignments).toEqual([])
   expect(await tray()).toEqual(expect.arrayContaining(['demo-instructor-1', 'demo-customer-2', 'demo-media-1']))
   expect(db.prepare("SELECT count(*) AS n FROM audit_events WHERE action = 'assignment_removed'").get()?.n).toBe(3)
-  expect((await transition(canceled, 'created')).json().code).toBe('INVALID_TRANSITION')
+  expect((await transition(canceled, 'created')).statusCode).toBe(200)
 })
 
 it('enforces every edge of the transition graph plus delays and registered guards', async () => {
   const expected: Record<LoadState, LoadState[]> = {
-    created: ['boarding', 'delayed', 'canceled'], boarding: ['airborne', 'delayed', 'canceled'],
-    airborne: ['landed'], landed: ['completed'], completed: [], delayed: ['created', 'boarding', 'canceled'], canceled: [],
+    created: ['boarding', 'delayed', 'canceled'], boarding: ['created', 'airborne', 'delayed', 'canceled'],
+    airborne: ['created', 'boarding', 'landed'], landed: ['created', 'boarding', 'airborne', 'completed'],
+    completed: ['created', 'boarding', 'airborne', 'landed'], delayed: ['created', 'boarding', 'canceled'], canceled: ['created'],
   }
   for (const state of Object.keys(expected) as LoadState[]) {
     for (const next of Object.keys(expected) as LoadState[]) {
       const load = await create()
       db.prepare('UPDATE loads SET state = ?, delay_reason = ? WHERE id = ?')
         .run(state, state === 'delayed' ? 'Test delay' : null, load.id)
-      const result = await transition(await view(load.id), next, next === 'delayed' ? 'Timing adjustment' : undefined)
+      const result = await request('POST', `/loads/${load.id}/transition`, {
+        version: load.version, state: next, ...(next === 'delayed' ? { reason: 'Timing adjustment' } : {}),
+        ...(state === 'completed' ? { completions: 'void' } : {}),
+      })
       expect(result.statusCode, `${state} → ${next}`).toBe(expected[state].includes(next) ? 200 : 409)
     }
   }
@@ -365,4 +369,86 @@ it('applies active-assignment and time-window protections to flyers', async () =
   await add(later, flyer, 'media_flyer', secondPassenger)
   await advance(later, ['canceled'])
   expect(await tray()).toContain(flyer)
+})
+
+it('requires both applicable correction decisions and resets only progressed following loads as one audit group', async () => {
+  const first = await create('08:00')
+  const later = await create('10:00')
+  const delayed = await create('11:00')
+  const canceled = await create('12:00')
+  const parent = await add(later, 'demo-instructor-1', 'instructor')
+  await add(later, 'demo-customer-2', 'tandem_passenger', parent)
+  await advance(first, ['boarding', 'airborne', 'landed'])
+  await advance(later, ['boarding', 'airborne', 'landed', 'completed'])
+  await advance(delayed, ['delayed'])
+  await advance(canceled, ['canceled'])
+  const initial = await view(first.id)
+  const rewind = (options: object) => request('POST', `/loads/${first.id}/transition`, {
+    version: initial.version, state: 'boarding', ...options,
+  })
+  expect((await rewind({})).json().code).toBe('REOPEN_DECISION_REQUIRED')
+  const versions = [{ id: later.id, version: (await view(later.id)).version }]
+  expect((await rewind({ following: 'reset', followingVersions: versions })).json().code).toBe('COMPLETION_DECISION_REQUIRED')
+  blockBoarding = true
+  const corrected = await rewind({ following: 'reset', followingVersions: versions, completions: 'void' })
+  expect(corrected.statusCode, corrected.body).toBe(200)
+  expect((await board()).loads.map(item => item.state)).toEqual(['boarding', 'created', 'delayed', 'canceled'])
+  expect(db.prepare('SELECT landed_at FROM loads WHERE id=?').get(first.id)?.landed_at).toBeNull()
+  expect(db.prepare("SELECT count(*) AS n FROM jump_completions WHERE voided_at IS NOT NULL").get()?.n).toBe(2)
+  const correction = db.prepare("SELECT group_id FROM audit_events WHERE action='load_corrected'").get()
+  expect(db.prepare('SELECT action FROM audit_events WHERE group_id=?').all(correction?.group_id ?? null).map(row => row.action))
+    .toEqual(expect.arrayContaining(['load_corrected', 'load_rewound', 'following_load_reset', 'jump_voided']))
+})
+
+it('keeps counted assignments locked until voided and cannot double-count a re-completion', async () => {
+  const load = await create()
+  const instructor = await add(load, 'demo-instructor-1', 'instructor')
+  const passenger = await add(load, 'demo-customer-2', 'tandem_passenger', instructor)
+  const finished = await advance(load, ['boarding', 'airborne', 'landed', 'completed'])
+  const initial = await request('POST', `/loads/${load.id}/transition`, { version: finished.version, state: 'created', completions: 'keep' })
+  expect(initial.statusCode, initial.body).toBe(200)
+  const reopened = await view(load.id)
+  const member = reopened.assignments.find(block => block.id === passenger)!
+  const removal = await request('POST', `/assignments/${passenger}/remove`, { assignmentVersion: member.version, loadVersion: reopened.version })
+  expect(removal.json().code).toBe('COUNTED_ASSIGNMENT')
+  expect((await request('POST', `/assignments/${passenger}/void`, { version: member.version, loadVersion: reopened.version })).statusCode).toBe(200)
+  await advance(load, ['boarding', 'airborne', 'landed', 'completed'])
+  expect(db.prepare("SELECT count(*) AS n FROM jump_completions WHERE assignment_id=? AND voided_at IS NULL").get(passenger)?.n).toBe(1)
+})
+
+it('retains landing-derived readiness records while superseding the milestone used for predictions', async () => {
+  const first = await create('09:00')
+  const next = await create('12:00')
+  await add(first, 'demo-instructor-3', 'instructor')
+  const landed = await advance(first, ['boarding', 'airborne', 'landed'])
+  const saved = db.prepare("SELECT * FROM readiness_entries WHERE load_id=? AND kind='instructor'").get(first.id)
+  expect(saved?.started_at).toBeTruthy()
+  const corrected = await transition(landed, 'created')
+  expect(corrected.statusCode).toBe(200)
+  expect(db.prepare("SELECT * FROM readiness_entries WHERE load_id=? AND kind='instructor'").get(first.id)).toEqual(saved)
+  expect(db.prepare('SELECT landed_at FROM loads WHERE id=?').get(first.id)?.landed_at).toBeNull()
+  expect(db.prepare("SELECT before_summary FROM audit_events WHERE entity_id=? AND action='load_rewound'").get(first.id)?.before_summary)
+    .toContain(String(saved?.started_at))
+  const result = (await app.inject({ url: '/api/readiness', cookies })).json()
+  expect(result.loads.find((entry: {id:string}) => entry.id === next.id)).toBeTruthy()
+  expect(result.loads.find((entry: {id:string}) => entry.id === first.id).blockers.find((blocker: {kind:string}) => blocker.kind === 'instructor')
+    .estimate.missing).toContain('no instructor landing recorded')
+})
+
+it('rolls back the correction when a historical crew member is already active elsewhere', async () => {
+  const first = await create('09:00')
+  const second = await create('13:00')
+  await add(first, 'demo-instructor-3', 'instructor')
+  const complete = await advance(first, ['boarding', 'airborne', 'landed', 'completed'])
+  await add(second, 'demo-instructor-3', 'instructor')
+  const later = await advance(second, ['boarding'])
+  const before = db.prepare('SELECT count(*) AS n FROM audit_events').get()
+  const attempt = await request('POST', `/loads/${first.id}/transition`, {
+    state: 'created', version: complete.version, following: 'reset', completions: 'void',
+    followingVersions: [{ id: second.id, version: later.version }],
+  })
+  expect(attempt.json().code).toBe('PERSON_ALREADY_ASSIGNED')
+  expect((await board()).loads.map(item => item.state)).toEqual(['completed', 'boarding'])
+  expect(db.prepare('SELECT count(*) AS n FROM audit_events').get()).toEqual(before)
+  expect(db.prepare('SELECT voided_at FROM jump_completions').get()?.voided_at).toBeNull()
 })

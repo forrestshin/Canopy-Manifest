@@ -108,10 +108,12 @@ export function Dialog({ title, children, onDismiss, busy, sheet = false }: {
   </dialog>
 }
 
-export function Menu({ label, icon = 'tune', children }: { label: string; icon?: string; children: ReactNode }) {
+export function Menu({ label, icon = 'tune', children, accessibleLabel, mountOnOpen = false }:
+{ label: string; icon?: string; children: ReactNode; accessibleLabel?: string; mountOnOpen?: boolean }) {
+  const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLElement>(null)
   const details = useRef<HTMLDetailsElement>(null)
-  return <details ref={details} className="ui-menu" onBlur={event => {
+  return <details ref={details} className="ui-menu" onToggle={event => setOpen(event.currentTarget.open)} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
   }} onKeyDown={event => {
     if (event.key !== 'Escape' || !details.current?.open) return
@@ -119,8 +121,8 @@ export function Menu({ label, icon = 'tune', children }: { label: string; icon?:
     details.current.open = false
     trigger.current?.focus()
   }}>
-    <summary className="state-layer" onPointerDown={ripple} ref={trigger}><Icon name={icon} />{label}</summary>
-    <div className="menu-surface">{children}</div>
+    <summary aria-label={accessibleLabel} className="state-layer" onPointerDown={ripple} ref={trigger}><Icon name={icon} />{label}</summary>
+    <div className="menu-surface">{(!mountOnOpen || open) && children}</div>
   </details>
 }
 

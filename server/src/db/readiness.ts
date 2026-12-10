@@ -107,7 +107,7 @@ export function readinessStore(db: DatabaseSync) {
         action = 'fueling_finished'
       } else if (change.status) {
         const landing = resource.kind === 'aircraft' ? recentLanding(resource.id) : undefined
-        if (before?.readyAt && (change.status !== 'ready' || (landing && landing.id !== before.loadId))) {
+        if (before?.readyAt && (change.status !== 'ready' || (landing && (landing.id !== before.loadId || landing.at !== before.startedAt)))) {
           existing = undefined
           values.startedAt = isInstructor ? null : landing?.at ?? null
           values.loadId = isInstructor ? null : landing?.id ?? null
@@ -121,8 +121,8 @@ export function readinessStore(db: DatabaseSync) {
         if (change.status === 'ready') {
           const recorded = resource.kind === 'aircraft' && values.loadId && db.prepare(`
             SELECT 1 FROM readiness_entries
-            WHERE kind = 'aircraft' AND aircraft_id = ? AND load_id = ? AND ready_at IS NOT NULL
-          `).get(resource.id, values.loadId)
+            WHERE kind = 'aircraft' AND aircraft_id = ? AND load_id = ? AND started_at = ? AND ready_at IS NOT NULL
+          `).get(resource.id, values.loadId, values.startedAt)
           if (recorded && !existing?.readyAt) {
             values.loadId = null
             values.startedAt = null
@@ -153,7 +153,8 @@ export function readinessStore(db: DatabaseSync) {
       const minimum = Number(prefs?.minimum ?? 3)
       const rows = db.prepare(`
         SELECT kind, aircraft_id AS aircraftId, instructor_id AS instructorId, started_at AS startedAt, ready_at AS readyAt
-        FROM readiness_entries WHERE ready_at >= ? AND ready_at <= ?
+        FROM readiness_entries r WHERE ready_at >= ? AND ready_at <= ?
+          AND (r.load_id IS NULL OR EXISTS (SELECT 1 FROM loads l WHERE l.id=r.load_id AND l.landed_at=r.started_at))
       `).all(start, now) as unknown as (Sample & { kind: ReadinessKind; aircraftId: string | null; instructorId: string | null })[]
       const history = (kind: ReadinessKind, id: string) => sampleDurations(rows.filter(row => row.kind === kind
         && (kind === 'instructor' ? row.instructorId : row.aircraftId) === id), start, now)
@@ -180,7 +181,8 @@ export function readinessStore(db: DatabaseSync) {
             startLabel: 'fueling start not recorded', durations: history('fueling', load.aircraftId) },
           instructors: instructors.map(person => ({
             id: person.id, name: person.name, ready: person.readiness?.status === 'ready',
-            manualAt: person.readiness?.estimatedAt ?? null, startedAt: person.readiness?.startedAt ?? null,
+            manualAt: person.readiness?.estimatedAt ?? null, startedAt: person.readiness?.loadId && !db.prepare('SELECT 1 FROM loads WHERE id=? AND landed_at=?')
+              .get(person.readiness.loadId, person.readiness.startedAt) ? null : person.readiness?.startedAt ?? null,
             startLabel: 'no instructor landing recorded', durations: history('instructor', person.id),
           })),
         }, minimum, now)

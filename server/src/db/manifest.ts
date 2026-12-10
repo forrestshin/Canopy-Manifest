@@ -16,6 +16,7 @@ interface AssignmentRow {
   version: number
   name: string
   recordedWeight: number | null
+  completionCounted: number
 }
 
 type LoadRow = Omit<ManifestLoad, 'assignments'>
@@ -28,7 +29,7 @@ const selectLoads = `
 const selectAssignments = `
   SELECT b.id, b.load_id AS loadId, b.person_id AS personId, b.staff_id AS staffId,
     b.customer_id AS customerId, COALESCE(b.parent_assignment_id,b.media_parent_id) AS parentId, b.block_type AS blockType,
-    b.state, b.version, COALESCE(s.name, c.name) AS name, j.passenger_weight_lb AS recordedWeight
+    b.state, b.version, COALESCE(s.name, c.name) AS name, j.passenger_weight_lb AS recordedWeight, (j.id IS NOT NULL AND j.voided_at IS NULL) AS completionCounted
   FROM assignments b LEFT JOIN staff s ON s.id = b.staff_id LEFT JOIN customers c ON c.id = b.customer_id
   LEFT JOIN jump_completions j ON j.assignment_id = b.id
 `
@@ -92,7 +93,7 @@ export function manifestStore(db: DatabaseSync) {
             overweight: block.state === 'completed' && customer
               ? block.recordedWeight !== null && block.recordedWeight > customer.overweightLimitLb
               : customer?.overweight ?? false,
-            media: customer?.media,
+            media: customer?.media, completionCounted: Boolean(block.completionCounted),
             missingPrerequisites: block.state === 'active' ? customer?.missingPrerequisites ?? [] : [],
           }
         }),
@@ -121,6 +122,18 @@ export function manifestStore(db: DatabaseSync) {
         UPDATE loads SET state = ?, delay_reason = ?, updated_at = ?, version = version + 1
         ${stamp ? `, ${stamp} = ?` : ''} WHERE id = ?
       `).run(state, reason, now, ...(stamp ? [now] : []), id)
+    },
+    rewind(id: string, state: LoadState, now: string) {
+      const row = db.prepare('SELECT boarding_at, airborne_at, landed_at, completed_at, delayed_at, canceled_at FROM loads WHERE id = ?').get(id)!
+      const milestones = ['boarding_at', 'airborne_at', 'landed_at', 'completed_at'] as const
+      const keep = ['created', 'boarding', 'airborne', 'landed'].indexOf(state)
+      const cleared = [...milestones.slice(Math.max(0, keep)), 'delayed_at', 'canceled_at']
+      db.prepare(`UPDATE loads SET state=?, delay_reason=NULL, updated_at=?, version=version+1, ${cleared.map(field => `${field}=NULL`).join(', ')} WHERE id=?`).run(state, now, id)
+      return Object.fromEntries(cleared.map(field => [field, row[field] as string | null]))
+    },
+    voidCompletion(id: string, actor: string, reason: string, now: string) {
+      return db.prepare(`UPDATE jump_completions SET voided_at=?, voided_by=?, void_reason=?, updated_at=?, version=version+1
+        WHERE assignment_id=? AND voided_at IS NULL`).run(now, actor, reason, now, id).changes === 1
     },
     assignment(id: string) {
       return db.prepare(`${selectAssignments} WHERE b.id = ?`).get(id) as AssignmentRow | undefined
@@ -151,7 +164,7 @@ export function manifestStore(db: DatabaseSync) {
         input.blockType === 'media_flyer' ? input.parentId : null, now, now)
       return id
     },
-    closeAssignment(id: string, state: 'canceled' | 'completed', now: string) {
+    closeAssignment(id: string, state: 'active' | 'canceled' | 'completed', now: string) {
       db.prepare('UPDATE assignments SET state = ?, version = version + 1, updated_at = ? WHERE id = ?').run(state, now, id)
     },
     versionLoad,
@@ -161,7 +174,14 @@ export function manifestStore(db: DatabaseSync) {
         INSERT INTO jump_completions (id, assignment_id, load_id, customer_id, block_type, instructor_id,
           passenger_weight_lb, completed_at, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(assignment_id) DO NOTHING
+        ON CONFLICT(assignment_id) DO UPDATE SET assignment_id=excluded.assignment_id, instructor_id=excluded.instructor_id,
+          passenger_weight_lb=excluded.passenger_weight_lb, completed_at=excluded.completed_at, updated_at=excluded.updated_at,
+          voided_at=NULL, voided_by=NULL, void_reason=NULL, version=jump_completions.version+1
+        WHERE jump_completions.voided_at IS NOT NULL
+        ON CONFLICT(load_id, customer_id) DO UPDATE SET assignment_id=excluded.assignment_id, instructor_id=excluded.instructor_id,
+          passenger_weight_lb=excluded.passenger_weight_lb, completed_at=excluded.completed_at, updated_at=excluded.updated_at,
+          voided_at=NULL, voided_by=NULL, void_reason=NULL, version=jump_completions.version+1
+        WHERE jump_completions.voided_at IS NOT NULL
       `)
       for (const member of members) {
         const parent = members.find(candidate => candidate.id === member.parentId)

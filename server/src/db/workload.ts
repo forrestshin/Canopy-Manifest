@@ -31,7 +31,7 @@ export function workloadStore(db: DatabaseSync) {
   function workload(now: string) {
     const completions = db.prepare(`
       SELECT instructor_id AS instructorId, block_type AS blockType, passenger_weight_lb AS weightLb, completed_at AS completedAt
-      FROM jump_completions WHERE block_type = 'tandem_passenger' AND completed_at <= ?
+      FROM jump_completions WHERE block_type = 'tandem_passenger' AND voided_at IS NULL AND completed_at <= ?
     `).all(now) as unknown as Completion[]
     const committed = db.prepare(`
       SELECT i.staff_id AS instructorId, COALESCE(c.weight_lb, 0) AS weightLb
@@ -39,6 +39,7 @@ export function workloadStore(db: DatabaseSync) {
       JOIN loads l ON l.id = i.load_id JOIN customers c ON c.id = p.customer_id
       WHERE i.state = 'active' AND p.state = 'active' AND p.block_type = 'tandem_passenger'
         AND l.state NOT IN ('completed', 'canceled')
+        AND NOT EXISTS (SELECT 1 FROM jump_completions j WHERE j.assignment_id = p.id AND j.voided_at IS NULL)
     `).all() as unknown as Commitment[]
     const assigned = new Set(db.prepare("SELECT person_id FROM assignments WHERE state = 'active'").all().map(row => String(row.person_id)))
     return calculateWorkloads({
