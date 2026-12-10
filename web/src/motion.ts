@@ -15,11 +15,11 @@ export function useMotionPreference() {
   return { reduced, setReduced }
 }
 
-function reducedMotion() {
+export function reducedMotion() {
   return document.documentElement.dataset.reducedMotion === 'true' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function motionToken(name: string) {
+export function motionToken(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
@@ -27,6 +27,64 @@ function duration(name: string) {
   const value = motionToken(name)
   const amount = Number.parseFloat(value) || 0
   return value.endsWith('ms') ? amount : amount * 1000
+}
+
+type Duration = 'short1' | 'short2' | 'short3' | 'short4' | 'medium1' | 'medium2' | 'medium3' | 'medium4' | 'long1' | 'long2'
+type Easing = 'standard' | 'standard-decelerate' | 'standard-accelerate' | 'emphasized-decelerate' | 'emphasized-accelerate'
+type Spring = `${'spatial' | 'effects'}-${'fast' | 'default' | 'slow'}`
+
+export const motionMs = (token: Duration) => duration(`--duration-${token}`)
+
+const running = new WeakMap<Element, Map<string, Animation>>()
+export function stopMotion(element: Element, channel: string) {
+  running.get(element)?.get(channel)?.cancel()
+}
+
+export function playMotion(element: Element, channel: string, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+  stopMotion(element, channel)
+  const active = running.get(element) ?? new Map<string, Animation>()
+  running.set(element, active)
+  const animation = element.animate(frames, timing)
+  animation.id = `canopy-${channel}`
+  active.set(channel, animation)
+  function clear() {
+    if (active.get(channel) === animation) active.delete(channel)
+  }
+  void animation.finished.then(clear, clear)
+  return animation
+}
+
+export function tween(element: Element, channel: string, frames: Keyframe[], time: Duration, ease: Easing = 'standard') {
+  return playMotion(element, channel, frames, { duration: motionMs(time), easing: motionToken(`--ease-${ease}`) })
+}
+
+// Build a discrete easing curve once per token set. The compositor plays it without a JS frame loop.
+const springs = new Map<string, string>()
+export function spring(element: Element, channel: string, frames: Keyframe[], preset: Spring, time: Duration, overshoot = false) {
+  if (reducedMotion()) return
+  const ms = motionMs(time)
+  const stiffness = Number(motionToken(`--spring-${preset}-stiffness`))
+  const ratio = Number(motionToken(`--spring-${preset}-damping`))
+  const mass = Number(motionToken('--spring-mass'))
+  const key = [ms, stiffness, ratio, mass, overshoot].join(':')
+  let easing = springs.get(key)
+  if (!easing) {
+    const frequency = Math.sqrt(stiffness / mass)
+    const damped = frequency * Math.sqrt(Math.max(0, 1 - ratio * ratio))
+    const curve = Array.from({ length: 31 }, (_, index) => {
+      if (index === 30) return 1
+      const t = ms * index / 30000
+      const envelope = Math.exp(-ratio * frequency * t)
+      const response = damped
+        ? Math.cos(damped * t) + ratio * frequency / damped * Math.sin(damped * t)
+        : 1 + frequency * t
+      const value = 1 - envelope * response
+      return Number((overshoot && preset.startsWith('spatial') ? value : Math.max(0, Math.min(1, value))).toFixed(4))
+    })
+    easing = `linear(${curve.join(',')})`
+    springs.set(key, easing)
+  }
+  return playMotion(element, channel, frames, { duration: ms, easing })
 }
 
 function cloneAt(element: HTMLElement, rect: DOMRect) {
@@ -59,7 +117,7 @@ export function returnBlock(id: string, point?: Point) {
   const rect = element.getBoundingClientRect()
   const clone = cloneAt(element, rect)
   clone.dataset.motionReturn = 'true'
-  const animation = clone.animate([
+  const animation = playMotion(clone, 'return', [
     { transform: `translate(${point.x - rect.left - rect.width / 2}px, ${point.y - rect.top - rect.height / 2}px) scale(.99)`, opacity: .88 },
     { transform: 'translate(0, 0) scale(1)', opacity: .25 },
   ], { duration: duration('--motion-long'), easing: motionToken('--ease-standard') })
@@ -85,16 +143,16 @@ export function useTrayMotion(list: RefObject<HTMLUListElement | null>, people: 
     for (const [id, { node, rect }] of next) {
       const old = before.get(id)
       if (!old) {
-        node.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], timing)
+        playMotion(node, 'tray', [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], timing)
       } else if (old.rect.left !== rect.left) {
-        node.animate([{ transform: `translateX(${old.rect.left - rect.left}px)` }, { transform: 'translateX(0)' }], timing)
+        playMotion(node, 'tray', [{ transform: `translateX(${old.rect.left - rect.left}px)` }, { transform: 'translateX(0)' }], timing)
       }
     }
     for (const [id, { node, rect }] of before) {
       if (next.has(id) || rect.bottom <= 0 || rect.top >= innerHeight) continue
       if (listRect && (rect.left >= listRect.right || rect.right <= listRect.left)) continue
       const clone = cloneAt(node, rect)
-      const animation = clone.animate([
+      const animation = playMotion(clone, 'tray-exit', [
         { opacity: 1, transform: 'scaleX(1)' },
         { opacity: 0, transform: 'scaleX(.78) translateY(-4px)' },
       ], { duration: duration('--motion-short'), easing: motionToken('--ease-exit') })

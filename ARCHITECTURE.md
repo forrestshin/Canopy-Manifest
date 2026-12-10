@@ -253,6 +253,8 @@ docs/                  demo script, backup and restore, roadmap
 | Gate the gallery at build time | `VITE_CANOPY_DESIGN_GALLERY=1` enables `/#design-gallery` on a signed-in development hub. The default build drops the gallery module and stylesheet. |
 | Keep existing operational motion during Pass A | Add the Material duration and spring tokens, static state previews, pointer-position press feedback, and simple CSS transitions. Implement the new animation choreography in Pass B. Normal production assets grew by 1.70 kB gzipped JavaScript and 3.98 kB gzipped CSS from the prototype tag. |
 
+| Centralize Pass B motion in CSS and the Web Animations API | The helper reads the design tokens, samples damped springs into compositor easing curves, and replaces in-flight effects by channel. No runtime package. The helper-only wiring added 0.10 kB gzipped JavaScript with CSS unchanged. |
+
 ## 17. Deferred work
 
 Earnings and payroll, expenses, media workflow, payment processing, waiver text and signatures, other role screens, customer kiosk, installable app with offline sync, public booking, cloud replication, and automated weather alerts. These are tracked in `docs/roadmap.md`.
