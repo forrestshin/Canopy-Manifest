@@ -88,7 +88,7 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
 
   async function write<T = WriteResult>(path: string, body: object, options: {
     method?: 'PATCH' | 'POST'; block?: string; success: string | ((result: T) => string);
-    done?: (result: T) => void; failed?: () => void; point?: Point; nested?: boolean
+    done?: (result: T) => void; failed?: () => void; point?: Point; nested?: boolean; missingRouteMessage?: string
   }) {
     if (!live.connected || busy.current) return
     busy.current = true
@@ -109,7 +109,9 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
     } catch (error) {
       options.failed?.()
       if (options.block) returnBlock(options.block, options.point)
-      setError(error instanceof ApiError ? error.message : 'The hub did not confirm the change. Check the refreshed board before retrying.')
+      const missingRoute = error instanceof ApiError && error.status === 404 && error.code === 'REQUEST_FAILED'
+      setError(missingRoute && options.missingRouteMessage ? options.missingRouteMessage
+        : error instanceof ApiError ? error.message : 'The hub did not confirm the change. Check the refreshed board before retrying.')
     } finally {
       busy.current = false
       setPending(null)

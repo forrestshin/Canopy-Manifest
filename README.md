@@ -68,6 +68,8 @@ Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The fresh demo 
 
 Use `npm run db:seed-demo -- --with-history` on a new demo database, or `npm run demo:reset -- --with-history` on a marked demo, for the history-rich sample used by the demo script. Private and older unmarked databases require a separate new demo file. [Demo scripts](docs/demo-script.md)
 
+After switching branches or pulling hub changes, stop the previous process and restart on the same port with the same `CANOPY_DB_PATH`. For an existing demo, use `npm run dev` to preserve its data. For `npm start`, run `npm run build` before restarting. Reload the browser at the address the hub prints.
+
 ### Command reference
 
 | Command | Purpose |

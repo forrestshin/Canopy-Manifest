@@ -122,3 +122,9 @@ Both screenshot runs passed five captures at DPR 2. The captures use the fiction
 The keyboard-only operating-day walkthrough passed. A separate `npx playwright test tests/e2e/polish-layout.spec.ts` run passed all 20 configurations, including the strict 40 CSS px handle minimum and title alignment at 1440 and 1920 px. The existing five-column, 18-seat person-block drag check measured 16.8 ms p95 at normal speed (72 frames) and 16.8 ms p95 at 4× CPU slowdown (70 frames).
 
 An earlier full run hit a flyer-drag test that captured coordinates while the prior rejected drag was settling. The test now waits for that animation to finish and targets the flyer slot through Playwright. Safari, Firefox, screen readers, and physical touch devices were outside this run.
+
+### Load ordering and check-in follow-up
+
+The running demo hub on port 3001 returned an authenticated 404 for the reorder route. After restarting against the same database, authenticated submission of the current order returned 200 with the same versions. This probe did not reorder live loads or change any booking.
+
+`npm run test:verify` passed 270 Vitest tests across 15 files, 66 Chromium tests, and all three startup smoke checks. Chromium checked the restart message when a hub returns a missing-route response. Development and production smoke checks verified the reorder route and confirmed that saving Paid clears the check-in warning while the separate overweight notice stays visible.

@@ -130,6 +130,7 @@ export function useLoadOrder(board: RefObject<HTMLDivElement | null>, loads: Man
     setPendingId(movedId)
     void action.write<LoadOrderResult>(`/api/manifest/aircraft/${encodeURIComponent(aircraftId)}/load-order`, { order, undoId }, {
       success: '',
+      missingRouteMessage: 'This hub does not support load reordering yet. Restart the hub from the current checkout, then reload this page.',
       done: response => {
         setPendingId(null)
         if (!response.undoId) return

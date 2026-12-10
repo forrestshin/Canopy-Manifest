@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 export class ApiError extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(readonly code: string, message: string, readonly status?: number) {
     super(message)
   }
 }
@@ -14,7 +14,7 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new ApiError(body?.code ?? 'REQUEST_FAILED', body?.message ?? 'The hub could not complete the request.')
+    throw new ApiError(body?.code ?? 'REQUEST_FAILED', body?.message ?? 'The hub could not complete the request.', response.status)
   }
   return response.json()
 }

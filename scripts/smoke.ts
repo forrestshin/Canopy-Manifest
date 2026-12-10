@@ -94,6 +94,10 @@ async function verify(browser: Browser, mode: Mode, directory: string) {
         const response = await page.request.get(hub.origin + endpoint)
         assert.equal(response.status(), 200, `${mode} ${endpoint}`)
       }
+      const manifest = await (await page.request.get(hub.origin + '/api/manifest')).json()
+      const orderRoute = '/api/manifest/aircraft/' + manifest.aircraft[0].id + '/load-order'
+      const orderProbe = await page.request.post(hub.origin + orderRoute, { data: {} })
+      assert.equal(orderProbe.status(), 400, `${mode} registered load-order route validates its body`)
       const packages = await (await page.request.get(hub.origin + '/api/packages')).json()
       const name = 'Canopy Smoke Booking'
       const booking = await page.request.post(hub.origin + '/api/customers', { data: {
@@ -104,6 +108,19 @@ async function verify(browser: Browser, mode: Mode, directory: string) {
       const { id } = await booking.json()
       const detail = await page.request.get(hub.origin + '/api/customers/' + id)
       assert.equal(detail.status(), 200, `${mode} booking detail`)
+      const initial = (await detail.json()).customer
+      const checkedIn = await page.request.patch(hub.origin + '/api/customers/' + id + '/check-in', { data: {
+        arrived: true, weightLb: 225, waiverSigned: true, paymentStatus: 'owes', version: initial.version,
+      } })
+      assert.equal(checkedIn.status(), 200, `${mode} save checklist while payment is owed`)
+      await page.goto(hub.origin + '/#customers/' + id)
+      await expect(page.getByText('Missing: Paid status', { exact: true })).toBeVisible()
+      await expect(page.getByText('Once payment is received, select Paid and save to complete this step.')).toBeVisible()
+      await page.getByLabel('Paid status').selectOption('paid')
+      await page.getByRole('button', { name: 'Save check-in' }).click()
+      await expect(page.getByText('Ready for assignment', { exact: true })).toBeVisible()
+      await expect(page.getByText('Missing: Paid status', { exact: true })).toHaveCount(0)
+      await expect(page.getByText('Overweight · above 220 lb', { exact: true })).toBeVisible()
       for (const [route, heading] of [
         ['today', 'Today'], ['customers', 'Customers'], ['customers/new', 'New booking'],
         ['customers/' + id, name], ['manifest', 'Manifest'], ['workload', 'Workload'], ['admin', 'Admin'],
@@ -119,7 +136,7 @@ async function verify(browser: Browser, mode: Mode, directory: string) {
     assert.equal(hub.serverErrors.count, 0, `${mode} hub reported an error in its logs`)
     assert.deepEqual(errors, [], `${mode} hub or browser reported a runtime error`)
   }
-  console.log(`${mode} smoke passed: sign-in, seven main screens, and 12 hub read routes.`)
+  console.log(`${mode} smoke passed: sign-in, seven main screens, 12 hub read routes, load-order route, and paid check-in.`)
 }
 
 async function verifyFresh(browser: Browser, directory: string) {

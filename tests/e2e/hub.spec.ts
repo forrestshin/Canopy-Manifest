@@ -1501,6 +1501,20 @@ test('changes a tandem media package by keyboard and adds the flyer slot in a se
 const seededColumn = (page: Page, sequence: number) => page.locator(`[data-motion-column="demo-load-${sequence}"]`)
 const orderStatus = (page: Page) => page.locator('.load-order-feedback').getByRole('status')
 
+test('explains when the running hub predates load reordering', async ({ page, hub }) => {
+  await openManifest(page, hub.origin)
+  await page.route('**/load-order', route => route.fulfill({
+    status: 404, json: { statusCode: 404, error: 'Not Found', message: 'Route POST not found' },
+  }))
+  const source = seededColumn(page, 3)
+  const handle = source.getByRole('button', { name: 'Reorder Load 3' })
+  await handle.press('Space')
+  await handle.press('ArrowRight')
+  await handle.press('Space')
+  await expect(page.getByRole('alert')).toContainText('Restart the hub from the current checkout')
+  await expect(source.getByRole('heading', { name: 'Load 3', exact: true })).toBeVisible()
+})
+
 test('drags an open load, keeps its crew, updates another session, and undoes the reorder', async ({ page, browser, hub }) => {
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } })
   try {

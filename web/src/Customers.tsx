@@ -146,8 +146,8 @@ function useSave(live: LiveData) {
   return { save, busy, error, conflict }
 }
 
-function PaymentField({ value }: { value: PaymentStatus }) {
-  return <FormField label="Paid status"><Select name="paymentStatus" defaultValue={value}>
+function PaymentField({ value, supporting }: { value: PaymentStatus; supporting?: string }) {
+  return <FormField label="Paid status" supporting={supporting}><Select name="paymentStatus" defaultValue={value}>
     {paymentStatuses.map(status => <option key={status} value={status}>{paymentLabels[status]}</option>)}
   </Select></FormField>
 }
@@ -244,7 +244,8 @@ function CheckInForm({ customer, live, onDone }: { customer: Customer; live: Liv
         <TextField label="Measured weight (lb)" type="number" name="weight" min={weightBounds.min} max={weightBounds.max} step={1}
           defaultValue={customer.weightLb ?? ''} supporting={customer.weighedAt
             ? `Recorded ${appointmentFormat.format(new Date(customer.weighedAt))}` : 'No measurement recorded'} />
-        <PaymentField value={customer.paymentStatus} />
+        <PaymentField value={customer.paymentStatus} supporting={customer.paymentStatus === 'owes'
+          ? 'Once payment is received, select Paid and save to complete this step.' : undefined} />
       </FormRow>
       <div className="form-actions"><Button type="submit">{action.busy ? 'Saving…' : 'Save check-in'}</Button></div>
     </fieldset>
