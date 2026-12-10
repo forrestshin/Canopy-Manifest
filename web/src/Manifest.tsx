@@ -14,7 +14,7 @@ import type { LiveData } from './data.js'
 import { fromLoad, fromTray } from './manifest-interaction.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
 import { ResourceMessage } from './Operations.js'
-import { leaveDropTarget, markDropTarget, motionMs, settleBlock, showResolution, stopMotion, useFeedback, useLayoutSpring, useLiveHighlights } from './motion.js'
+import { leaveDropTarget, markDropTarget, motionMs, settleBlock, spring, showResolution, stopMotion, useFeedback, useLayoutSpring, useLiveHighlights } from './motion.js'
 import type { AssignmentFlag } from '../../shared/src/workload.js'
 import { RankedInstructors } from './RankedInstructors.js'
 import { Estimate, InstructorReadiness, ReadinessPanel, useReadiness } from './Readiness.js'
@@ -195,10 +195,10 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
   )
 }
 
-function LoadControls({ load, editableNeighbors, action }: {
+function LoadControls({ load, editableNeighbors, action, planVersion, setPlanVersion }: {
   load: ManifestLoad; editableNeighbors: ManifestLoad[]; action: ManifestInteraction
+  planVersion: number | null; setPlanVersion: (value: number | null) => void
 }) {
-  const [planVersion, setPlanVersion] = useState<number | null>(null)
   const planning = editableLoad(load.state)
   const previous = editableNeighbors.filter(candidate => candidate.sequence < load.sequence).at(-1)
   const next = editableNeighbors.find(candidate => candidate.sequence > load.sequence)
@@ -217,8 +217,8 @@ function LoadControls({ load, editableNeighbors, action }: {
   return (
     <div className="load-controls">
       <div className="block-actions">
-        <Button type="button" className="secondary" disabled={!action.enabled || !planning}
-          onClick={() => setPlanVersion(planVersion === null ? load.version : null)}>{planVersion === null ? load.plannedAt ? 'Edit time' : 'Add time' : 'Close time editor'}</Button>
+        {load.plannedAt && <Button type="button" className="secondary" disabled={!action.enabled || !planning}
+          onClick={() => setPlanVersion(planVersion === null ? load.version : null)}>{planVersion === null ? 'Edit time' : 'Close time editor'}</Button>}
         <Button type="button" className="secondary" disabled={!action.enabled || !planning || !previous}
           onClick={() => previous && reorder(previous)}>Move left</Button>
         <Button type="button" className="secondary" disabled={!action.enabled || !planning || !next}
@@ -318,6 +318,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
   activeHold: boolean; readiness?: ReadinessView['loads'][number]; mutation: OperationalMutation; isNext: boolean
 }) {
   const [slot, setSlot] = useState<BlockType | null>(null)
+  const [planVersion, setPlanVersion] = useState<number | null>(null)
   const status = useFeedback<HTMLDivElement>(load.state, load.state === 'completed' ? 'success' : 'status')
   const missingMedia = load.assignments.filter(block => block.blockType === 'tandem_passenger' && block.media?.flyer &&
     !load.assignments.some(child => child.parentId === block.id && child.blockType === 'media_flyer')).length
@@ -325,7 +326,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
   useLayoutSpring(assignments, load.assignments, '[data-motion-block]')
   const editable = editableLoad(load.state)
   return (
-    <section data-motion-column={load.id} className={`load-column hub-card${action.dragging && editable ? ' load-drop-active' : ''}`}
+    <section tabIndex={-1} data-motion-column={load.id} className={`load-column hub-card${action.dragging && editable ? ' load-drop-active' : ''}`}
       aria-labelledby={`load-title-${load.id}`}
       onDragOver={event => allowDrop(event, action, load)}
       onDragLeave={event => leaveDropTarget(event.currentTarget, event.relatedTarget)}
@@ -341,7 +342,11 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         </div>
         <div className="load-meta">
           <span>{aircraft}</span>
-          <span>{load.plannedAt ? <time dateTime={load.plannedAt}>{appointmentFormat.format(new Date(load.plannedAt))}</time> : 'No time set'}</span>
+          <span>{load.plannedAt ? <time dateTime={load.plannedAt}>{appointmentFormat.format(new Date(load.plannedAt))}</time>
+            : <>No time set {editable && <Button variant="text" type="button" disabled={!action.enabled}
+              onClick={() => setPlanVersion(planVersion === null ? load.version : null)}>
+              {planVersion === null ? 'Add time' : 'Close time editor'}
+            </Button>}</>}</span>
           <strong className="seat-count"><Icon name="groups" /> <RollingValue value={load.assignments.length} /> / {load.capacity} seats{load.assignments.length >= load.capacity && <> <Icon name="warning" /> Full</>}</strong>
           <div className="seat-meter"><Meter label={`Load ${load.sequence} seats used`} value={load.assignments.length} max={load.capacity}
             critical={load.assignments.length >= load.capacity} /></div>
@@ -378,7 +383,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         <summary>Instructor readiness</summary>
         {readiness.instructors.map(person => <InstructorReadiness key={person.id} person={person} action={mutation} />)}
       </details>}
-      <LoadControls key={load.state} load={load} editableNeighbors={loads.filter(candidate => candidate.aircraftId === load.aircraftId && editableLoad(candidate.state))}
+      <LoadControls key={load.state} load={load} planVersion={planVersion} setPlanVersion={setPlanVersion} editableNeighbors={loads.filter(candidate => candidate.aircraftId === load.aircraftId && editableLoad(candidate.state))}
         action={action} />
     </section>
   )
@@ -429,6 +434,16 @@ function Setup({ data, action }: { data: ManifestView; action: ManifestInteracti
 export function Manifest({ live, action, now, activeHold }: { live: LiveData; action: ManifestInteraction; now: string; activeHold: boolean }) {
   const { data, error, retry } = useResource<ManifestView>(apiRoot, live)
   const columns = useRef<HTMLDivElement>(null)
+  const [newLoadId, setNewLoadId] = useState<string | null>(null)
+  useLayoutEffect(() => {
+    if (!newLoadId) return
+    const column = columns.current?.querySelector<HTMLElement>(`[data-motion-column="${CSS.escape(newLoadId)}"]`)
+    if (!column) return
+    column.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    column.focus({ preventScroll: true })
+    spring(column, 'new-load', [{ opacity: .45, translate: '0 8px' }, { opacity: 1, translate: 'none' }], 'spatial-default', 'medium1')
+    setNewLoadId(null)
+  }, [data, newLoadId])
   useLayoutSpring(columns, data?.loads, '[data-motion-column]')
   const readiness = useReadiness(live, now)
   const readinessAction = useOperationalMutation(live)
@@ -462,12 +477,16 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
         </AnimatedNotice>
         <p className="muted">Seat counts are a scheduling aid. Drag a block or use Pick and choose a slot. Open an empty slot to search by name.</p>
       </div>
-      {data.loads.length ? <div ref={columns} className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}>
+      <div ref={columns} className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}>
         {data.loads.map(load => <LoadColumn key={load.id} load={load} loads={data.loads}
           aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now}
           activeHold={activeHold} readiness={readiness.data?.loads.find(item => item.id === load.id)}
           mutation={readinessAction} isNext={readiness.data?.nextLoadId === load.id} />)}
-      </div> : <EmptyMessage>Create a load to start the manifest.</EmptyMessage>}
+        <Button variant="outlined" className="new-load-tile" type="button" icon="add" disabled={!action.enabled || !data.aircraft.length}
+          onClick={() => void action.write(`${apiRoot}/loads`, {}, {
+            success: 'Load created.', done: result => setNewLoadId(result.id ?? null),
+          })}>New load</Button>
+      </div>
     </>}
   </div><WorkloadPanel live={live} action={action} now={now} flaggedStaff={flaggedStaff} /></div>
 }

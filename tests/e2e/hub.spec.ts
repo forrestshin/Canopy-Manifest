@@ -1096,3 +1096,18 @@ test('corrects load states through one dialog and supports keeping or voiding co
   await expect(completed('Avery Moss')).toContainText('1 jump · 232 lb')
   await expect(completed('Ellis Hart')).toContainText('0 jumps · 0 lb')
 })
+
+test('creates from the far-right tile with mouse and keyboard and focuses the new load', async ({ page, hub }) => {
+  await openManifest(page, hub.origin)
+  const tile = page.getByRole('button', { name: 'New load', exact: true })
+  await tile.click()
+  const fifth = page.getByRole('region', { name: 'Load 5', exact: true })
+  await expect(fifth).toBeFocused()
+  await expect(fifth.getByText('No time set')).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await tile.press('Space')
+  const sixth = page.getByRole('region', { name: 'Load 6', exact: true })
+  await expect(sixth).toBeFocused()
+  await expect(sixth.getByText('No time set')).toBeVisible()
+  expect(await sixth.evaluate(element => element.getAnimations().length)).toBe(0)
+})

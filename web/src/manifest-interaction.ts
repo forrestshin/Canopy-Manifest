@@ -85,7 +85,7 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
   }
 
   async function write(path: string, body: object, options: {
-    method?: 'PATCH' | 'POST'; block?: string; success: string; done?: () => void; point?: Point; nested?: boolean
+    method?: 'PATCH' | 'POST'; block?: string; success: string; done?: (result: { id?: string }) => void; point?: Point; nested?: boolean
   }) {
     if (!live.connected || busy.current) return
     busy.current = true
@@ -102,7 +102,7 @@ export function useManifestInteraction(live: LiveData, open: boolean) {
       })
       if (result.id && options.nested !== undefined) setSettled({ id: result.id, nested: options.nested, point: options.point })
       setMessage(options.success)
-      options.done?.()
+      options.done?.(result)
     } catch (error) {
       if (options.block) returnBlock(options.block, options.point)
       setError(error instanceof ApiError ? error.message : 'The hub did not confirm the change. Check the refreshed board before retrying.')
