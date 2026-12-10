@@ -1,3 +1,4 @@
+import { passengerFit } from '../domain/passenger-fit.js'
 import { turnaroundStore } from '../db/turnaround.js'
 import type { WorkloadView } from '../../../shared/src/workload.js'
 import type { DatabaseSync } from 'node:sqlite'
@@ -377,6 +378,28 @@ export function registerManifest(
     const type = request.query.blockType
     checkParent({ personId: '', blockType: type, parentId: request.query.parentId ?? null }, load)
     if (store.assignments(load.id).length >= load.capacity) return { people: [] }
+    if (type === 'tandem_passenger' && request.query.parentId) {
+      const instructorId = store.assignment(request.query.parentId)!.personId
+      const snapshot = workload.workload(new Date().toISOString())
+      const instructor = snapshot.find(person => person.id === instructorId)
+      if (!instructor) return { people: [] }
+      const waiting = db.prepare(`
+        SELECT min(instant) AS at FROM (
+          SELECT occurred_at AS instant FROM audit_events
+          WHERE entity='customers' AND entity_id=? AND json_extract(after_summary,'$.arrivalStatus')='arrived'
+            AND coalesce(json_extract(before_summary,'$.arrivalStatus'),'') <> 'arrived'
+          UNION ALL SELECT CASE WHEN booking_type='walk_in' THEN created_at ELSE coalesce(weighed_at, scheduled_at) END FROM customers WHERE id=?
+        )
+      `)
+      const candidates = store.candidates(type).flatMap(person => person.weightLb === null ? [] :
+        [{ ...person, weightLb: person.weightLb, waitingAt: String(waiting.get(person.id, person.id)?.at ?? '') }])
+      const evaluate = flags.evaluator()
+      return { people: passengerFit(instructor, snapshot, candidates).map(({ waitingAt: _waiting, ...person }) => ({
+        ...person, warnings: evaluate(load, instructorId, person).filter(flag =>
+          flag.kind === 'overweight' || flag.restrictionId && instructor.restrictions.some(rule =>
+            rule.id === flag.restrictionId && rule.kind === 'max_passenger_weight')).map(flag => flag.reason),
+      })) }
+    }
     const minutes = duration()
     return { people: store.candidates(type).filter(person => {
       if (type !== 'instructor' && type !== 'media_flyer') return true

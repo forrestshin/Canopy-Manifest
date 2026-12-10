@@ -303,3 +303,7 @@ The operation has one versioned turnaround checklist. A landing or manual reset 
 ### Instructor rank explanations
 
 The picker, Workload cards, and Manifest workload panel show the reason for each result. The hub derives explanations from the existing ranked list and assignment context. It retains the established tier, total weight, jump count, wait, and staff ID ordering.
+
+### Tandem passenger recommendations
+
+For an instructor’s tandem slot, eligible unassigned passengers are ordered by distance from the complementary peer percentile of completed plus committed weight. Exclude unavailable and Tier 3 peers, with the slot instructor always included. Equal weights share their mean percentile. Break equal fit by earliest recorded arrival or check-in, then stable customer ID. Integer-scaled percentiles preserve exact ties. Warnings are evaluated after sorting and normal assignment checks still apply.

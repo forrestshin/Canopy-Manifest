@@ -1,7 +1,7 @@
 import { TurnaroundChecklist } from './Turnaround.js'
 import { MediaBadge, MediaKey } from './Media.js'
 import { blockIcons } from './block-design.js'
-import { AnimatedNotice, AutofillList, Badge, Button, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Icon, Input, Notice, PageHeader, Meter, Progress, RollingValue, SectionCard, Select } from './ui/index.js'
+import { AnimatedNotice, Badge, Button, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Icon, Input, Notice, PageHeader, Meter, Progress, RollingValue, SectionCard, Select } from './ui/index.js'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
@@ -69,7 +69,7 @@ function CandidateSearch({ load, slot, action, live, close }: {
   const [query, setQuery] = useState('')
   const params = new URLSearchParams({ blockType: slot.type })
   if (slot.parentId) params.set('parentId', slot.parentId)
-  const { data, error, retry } = useResource<{ people: TrayPerson[] }>(`${apiRoot}/loads/${load.id}/candidates?${params}`, live)
+  const { data, error, retry } = useResource<{ people: (TrayPerson & { bestFit?: boolean; reason?: string; warnings?: string[] })[] }>(`${apiRoot}/loads/${load.id}/candidates?${params}`, live)
   const people = (data?.people ?? []).filter(person => person.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return (
     <div className="candidate-panel panel-enter" aria-label={`Choose ${blockLabels[slot.type]}`}>
@@ -77,14 +77,16 @@ function CandidateSearch({ load, slot, action, live, close }: {
         <Input type="search" autoFocus value={query} onChange={event => setQuery(event.target.value)} />
       </FormField>
       {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
-      {data && (people.length ? <AutofillList
-        choices={people.map(person => ({ id: person.id, label: person.name + (person.weightLb !== null ? ` · ${person.weightLb} lb` : '') }))}
-        disabled={!action.enabled}
-        onChoose={id => {
-          const person = people.find(candidate => candidate.id === id)
-          if (person) void action.place(fromTray(person), load, slot.type, slot.parentId, close)
-        }} />
-        : <EmptyMessage>No matching candidates.</EmptyMessage>)}
+      {data && (people.length ? <ul className="candidate-list">
+        {people.map(person => <li key={person.id} className="ranked-candidate">
+          <Button type="button" className="secondary" disabled={!action.enabled} onClick={() => {
+            void action.place(fromTray(person), load, slot.type, slot.parentId, close)
+          }}>{person.name}{person.weightLb !== null ? ` · ${person.weightLb} lb` : ''}</Button>
+          {person.bestFit && <Badge icon="check">Best fit</Badge>}
+          {person.reason && <p>{person.reason}</p>}
+          {person.warnings?.map(warning => <p className="rank-warning" key={warning}><Icon name="warning" /> {warning}</p>)}
+        </li>)}
+      </ul> : <EmptyMessage>No matching candidates.</EmptyMessage>)}
       <Button className="secondary" type="button" onClick={close}>Close search</Button>
     </div>
   )
