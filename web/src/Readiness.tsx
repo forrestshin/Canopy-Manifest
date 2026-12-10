@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import { useFeedback, useResolutions } from './motion.js'
 import type { FormEvent } from 'react'
 import { Badge, Button, Card, EmptyMessage, Icon, Input, Notice, Select } from './ui/index.js'
 import { denverLocal } from '../../shared/src/denver-time.js'
@@ -20,7 +22,8 @@ export function useReadiness(live: LiveData, now: string) {
 }
 
 export function Estimate({ estimate, compact = false }: { estimate: ReadinessEstimate; compact?: boolean }) {
-  return <div className="readiness-estimate">
+  const feedback = useFeedback<HTMLDivElement>(`${estimate.state}:${estimate.at ?? ''}`, estimate.state === 'ready' ? 'success' : 'fade')
+  return <div className="readiness-estimate" ref={feedback}>
     <Badge icon={estimate.state === 'ready' ? 'check_circle' : estimate.state === 'estimated' ? 'schedule' : 'warning'}
       tone={estimate.state === 'ready' ? 'good' : estimate.state === 'estimated' ? 'neutral' : 'warning'}>
       {estimate.state === 'ready' ? 'Ready now' : estimate.state === 'unknown' ? 'Unknown' : <>
@@ -133,6 +136,8 @@ export function ReadinessPanel({ data, live, error, retry, mutation }: {
   mutation: OperationalMutation
 }) {
   const next = data?.loads.find(load => load.id === data.nextLoadId)
+  const blockers = useRef<HTMLUListElement>(null)
+  useResolutions(blockers, next?.id, next?.blockers)
   return <section className="readiness-panel hub-card editor-panel" aria-labelledby="next-load-title">
     <div className="readiness-title">
       <h2 id="next-load-title"><Icon name="schedule" /> Next load{next ? ` · Load ${next.sequence}` : ''}</h2>
@@ -145,8 +150,8 @@ export function ReadinessPanel({ data, live, error, retry, mutation }: {
     {data && !next && <EmptyMessage>No upcoming load.</EmptyMessage>}
     {next && <>
       <p className="muted">Estimates use manual entries and today’s averages. Actual readiness can vary.</p>
-      {next.blockers.length > 0 && <ul className="readiness-blockers" aria-label="Next load blockers">
-        {next.blockers.map(blocker => <li className="readiness-group" key={`${blocker.kind}:${blocker.resourceId}`}>
+      {next.blockers.length > 0 && <ul ref={blockers} className="readiness-blockers" aria-label="Next load blockers">
+        {next.blockers.map(blocker => <li className="readiness-group" data-resolve-id={`${blocker.kind}:${blocker.resourceId}`} key={`${blocker.kind}:${blocker.resourceId}`}>
           <strong><Icon name="warning" /> {blocker.label}</strong>
           <Estimate estimate={blocker.estimate} />
           {blocker.kind === 'aircraft' && (() => {

@@ -115,7 +115,7 @@ Object.assign(tokens, {
   'rail-width': '5rem', 'tray-height': '6rem', 'workload-width': '20rem', 'column-width': '18.75rem',
   'scrim-opacity': '32%', 'focus-width': '2px', 'focus-offset': '2px',
   // Existing pre-Pass B animations use these compatibility values.
-  'motion-highlight': '600ms', 'motion-spinner': '1000ms', 'motion-lift': 1.045, 'motion-offset': '0.5rem',
+  'motion-highlight': '600ms', 'motion-spinner': '1000ms', 'motion-stagger': '30ms', 'motion-page-out': '90ms', 'motion-page-in': '210ms', 'switch-travel': '1.25rem', 'motion-lift': 1.045, 'motion-offset': '0.5rem',
   'ease-spring': 'linear(0, .56 25%, .99 48%, 1.06 65%, 1 88%, 1)',
 })
 for (const [alias, key] of Object.entries({

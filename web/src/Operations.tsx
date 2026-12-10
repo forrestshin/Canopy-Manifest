@@ -1,21 +1,25 @@
 import { blockIcons } from './block-design.js'
 import { useLayoutEffect, useRef } from 'react'
-import { Button, ButtonLink, Card, EmptyMessage, Icon, Notice, Progress } from './ui/index.js'
+import { Button, ButtonLink, Card, EmptyMessage, Icon, Notice, Progress, Skeleton } from './ui/index.js'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { Customer, TodayView, TrayPerson } from '../../shared/src/customers.js'
 import { arrivalTimeFormat, CustomerState } from './customer-display.js'
 import { useResource } from './data.js'
 import type { LiveData } from './data.js'
 import { TodayReadiness } from './Readiness.js'
-import { useTrayMotion } from './motion.js'
+import { useSlowProgress, useTrayMotion } from './motion.js'
 import { fromTray } from './manifest-interaction.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
 
 export function ResourceMessage({ error, retry, connected }: { error?: string; retry: () => void; connected: boolean }) {
+  const slow = useSlowProgress(connected && !error)
   if (error) return <Notice role="alert" tone="error" icon="error">
     {error} {connected && <Button className="secondary" type="button" onClick={retry}>Retry</Button>}
   </Notice>
-  return <p className="muted loading-message" aria-live="polite"><Icon name="schedule" />{connected ? 'Loading from the hub…' : 'Waiting for the hub…'}</p>
+  return <div className="resource-progress">
+    <p className="muted loading-message" aria-live="polite"><Icon name="schedule" />{connected ? 'Loading from the hub…' : 'Waiting for the hub…'}</p>
+    {connected && <div className="resource-progress-track"><Progress label="Loading from the hub" />{slow && <Skeleton />}</div>}
+  </div>
 }
 
 export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: ManifestInteraction }) {

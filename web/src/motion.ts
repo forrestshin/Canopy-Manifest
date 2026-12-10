@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { TrayPerson } from '../../shared/src/customers.js'
 
@@ -210,26 +210,214 @@ export function useTrayMotion(list: RefObject<HTMLUListElement | null>, people: 
     previous.current = next
     if (!before || reducedMotion()) return
 
-    const timing = { duration: duration('--motion-medium'), easing: motionToken('--ease-standard') }
     for (const [id, { node, rect }] of next) {
       const old = before.get(id)
       if (!old) {
-        playMotion(node, 'tray', [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], timing)
+        tween(node, 'tray-enter', [{ opacity: 0, scale: '.9' }, { opacity: 1, scale: '1' }], 'short3', 'standard-decelerate')
       } else if (old.rect.left !== rect.left) {
-        playMotion(node, 'tray', [{ transform: `translateX(${old.rect.left - rect.left}px)` }, { transform: 'translateX(0)' }], timing)
+        spring(node, 'tray-layout', [{ translate: `${old.rect.left - rect.left}px 0` },
+          { translate: 'none' }], 'spatial-default', 'medium2')
       }
     }
     for (const [id, { node, rect }] of before) {
       if (next.has(id) || rect.bottom <= 0 || rect.top >= innerHeight) continue
       if (listRect && (rect.left >= listRect.right || rect.right <= listRect.left)) continue
       const clone = cloneAt(node, rect)
-      const animation = playMotion(clone, 'tray-exit', [
-        { opacity: 1, transform: 'scaleX(1)' },
-        { opacity: 0, transform: 'scaleX(.78) translateY(-4px)' },
-      ], { duration: duration('--motion-short'), easing: motionToken('--ease-exit') })
-      void animation.finished.then(() => clone.remove(), () => clone.remove())
+      clone.style.transformOrigin = 'left center'
+      const animation = spring(clone, 'tray-exit', [{ opacity: 1, scale: '1 1' },
+        { opacity: 0, scale: '0 1' }], 'spatial-default', 'medium1')
+      if (animation) void animation.finished.then(() => clone.remove(), () => clone.remove())
+      else clone.remove()
     }
   }, [list, people])
+}
+
+export function useSlowProgress(active: boolean) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    setSlow(false)
+    if (!active) return
+    const timer = window.setTimeout(() => setSlow(true), motionMs('short3'))
+    return () => window.clearTimeout(timer)
+  }, [active])
+  return active && slow
+}
+
+export function useFeedback<T extends HTMLElement>(key: unknown, effect: 'roll' | 'fade' | 'success' | 'warning' | 'status') {
+  const ref = useRef<T>(null)
+  const last = useRef(key)
+  useLayoutEffect(() => {
+    const previous = last.current
+    last.current = key
+    const element = ref.current
+    if (!element || previous === key) return
+    if (reducedMotion()) {
+      tween(element, 'feedback', [{ opacity: .72 }, { opacity: 1 }], 'short2')
+    } else if (effect === 'roll') {
+      tween(element, 'feedback', [{ translate: '0 .35em', opacity: .25 }, { translate: 'none', opacity: 1 }], 'short4')
+    } else if (effect === 'success' || effect === 'warning') {
+      const symbol = element.querySelector('.symbol')
+      if (symbol && effect === 'success') {
+        tween(symbol, 'draw-check', [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], 'short3')
+      }
+      const token = effect === 'success' ? '--success-container' : '--warning-container'
+      tween(element, 'feedback', [{ backgroundColor: motionToken(token) }, { backgroundColor: 'transparent' }], 'medium1')
+    } else {
+      tween(element, 'feedback', [{ opacity: .5 }, { opacity: 1 }], effect === 'status' ? 'short4' : 'short3')
+    }
+  }, [key, effect])
+  return ref
+}
+
+export function useMeter(value: number, maximum: number) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const fraction = maximum ? Math.max(0, Math.min(1, value / maximum)) : 0
+  const last = useRef(fraction)
+  useLayoutEffect(() => {
+    const node = ref.current
+    const previous = last.current
+    last.current = fraction
+    if (!node || previous === fraction || reducedMotion()) return
+    const active = node.getAnimations().some(animation => animation.id === 'canopy-meter')
+    const start = active ? parseFloat(getComputedStyle(node).scale) : previous
+    spring(node, 'meter', [{ scale: `${start} 1` }, { scale: `${fraction} 1` }], 'effects-default', 'short4')
+  }, [fraction])
+  return { ref, fraction }
+}
+
+export function showResolution(element: HTMLElement, text: string, position = element.getBoundingClientRect()) {
+  if (reducedMotion() || position.bottom < 0 || position.top > innerHeight || !position.width) return
+  const ghost = document.createElement('div')
+  ghost.className = 'motion-clone resolution-clone'
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.inert = true
+  Object.assign(ghost.style, { left: `${position.left}px`, top: `${position.top}px`, width: `${position.width}px` })
+  const icon = document.createElement('span')
+  icon.className = 'symbol'
+  icon.dataset.symbol = 'check'
+  ghost.append(icon, text)
+  document.body.append(ghost)
+  tween(icon, 'draw-check', [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], 'short3')
+  const exit = tween(ghost, 'resolved', [{ opacity: 1, scale: '1 1', offset: .55 }, { opacity: 0, scale: '1 0' }], 'medium1')
+  void exit.finished.then(() => ghost.remove(), () => ghost.remove())
+}
+
+export function useResolutions(list: RefObject<HTMLElement | null>, identity: string | undefined, items: readonly unknown[] | undefined) {
+  const before = useRef<{ identity?: string; nodes: Map<string, TrayPosition> }>({ nodes: new Map() })
+  useLayoutEffect(() => {
+    const next = new Map<string, TrayPosition>()
+    for (const node of list.current?.querySelectorAll<HTMLElement>('[data-resolve-id]') ?? []) {
+      next.set(node.dataset.resolveId!, { node, rect: node.getBoundingClientRect() })
+    }
+    if (identity === before.current.identity) {
+      for (const [id, { node, rect }] of before.current.nodes) {
+        if (!next.has(id)) showResolution(node, 'Blocker cleared', rect)
+      }
+    }
+    before.current = { identity, nodes: next }
+  }, [list, identity, items])
+}
+
+export function feedbackPress(target: HTMLElement, x: number, y: number) {
+  if (reducedMotion() || target.matches(':disabled')) return
+  const rect = target.getBoundingClientRect()
+  const ripple = document.createElement('div')
+  ripple.className = 'press-ripple-clip'
+  ripple.inert = true
+  ripple.setAttribute('aria-hidden', 'true')
+  Object.assign(ripple.style, {
+    left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+    color: getComputedStyle(target).color, borderRadius: getComputedStyle(target).borderRadius,
+  })
+  const wave = document.createElement('span')
+  const radius = Math.hypot(rect.width, rect.height)
+  Object.assign(wave.style, { width: `${radius * 2}px`, height: `${radius * 2}px`, left: `${x - rect.left - radius}px`, top: `${y - rect.top - radius}px` })
+  ripple.append(wave)
+  document.body.append(ripple)
+  const effect = tween(wave, 'ripple', [{ scale: '0', opacity: .16 }, { scale: '1', opacity: 0 }], 'medium2', 'standard-decelerate')
+  void effect.finished.then(() => ripple.remove(), () => ripple.remove())
+}
+
+export function pressShape(target: HTMLElement, pressed: boolean) {
+  if (target.matches(':disabled') || target.classList.contains('secondary') || target.classList.contains('subtle') ||
+    !target.matches('[data-variant="filled"],[data-variant="tonal"],[data-variant="fab"],[data-variant="extended-fab"]')) return
+  const radius = motionToken(pressed ? '--shape-md'
+    : target.matches('[data-variant="fab"],[data-variant="extended-fab"]') ? '--shape-lg' : '--shape-full')
+  spring(target, 'shape', [{ borderRadius: getComputedStyle(target).borderRadius }, { borderRadius: radius }], 'spatial-fast', 'short4', true)
+}
+
+export function useRailMotion(root: RefObject<HTMLElement | null>) {
+  const active = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const next = root.current?.querySelector<HTMLElement>('[aria-current="page"] .rail-indicator') ?? null
+    const before = active.current
+    active.current = next
+    if (!before || !next || before === next || reducedMotion()) return
+    const from = before.getBoundingClientRect()
+    stopMotion(before, 'rail')
+    const to = next.getBoundingClientRect()
+    spring(next, 'rail', [{ translate: `${from.left - to.left}px ${from.top - to.top}px`,
+      scale: `${from.width / to.width} ${from.height / to.height}` }, { translate: 'none', scale: 'none' }],
+    'spatial-default', 'medium2')
+  })
+}
+
+let leavingScene: HTMLElement | undefined
+export function leaveScene(element: HTMLElement) {
+  const previous = leavingScene
+  leavingScene = undefined
+  previous?.remove()
+  if (reducedMotion() || !element.clientWidth) return
+  const bounds = element.getBoundingClientRect()
+  const cloned = element.cloneNode(true) as HTMLElement
+  cloned.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
+  const snapshot = document.createElement('div')
+  snapshot.className = 'screen-width main-content motion-clone outgoing-scene'
+  snapshot.inert = true
+  snapshot.setAttribute('aria-hidden', 'true')
+  snapshot.append(...cloned.childNodes)
+  Object.assign(snapshot.style, { left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px`, height: `${bounds.height}px` })
+  document.body.append(snapshot)
+  leavingScene = snapshot
+  const exit = playMotion(snapshot, 'page-out', [{ opacity: 1 }, { opacity: 0 }], {
+    duration: duration('--motion-page-out'), easing: motionToken('--ease-standard-accelerate'),
+  })
+  const remove = () => {
+    if (leavingScene === snapshot) leavingScene = undefined
+    snapshot.remove()
+  }
+  void exit.finished.then(remove, remove)
+}
+
+export function leaveDialog(element: HTMLDialogElement) {
+  if (reducedMotion() || !element.open) return
+  const bounds = element.getBoundingClientRect()
+  const snapshot = document.createElement('div')
+  snapshot.className = `${element.className} motion-clone outgoing-dialog`
+  snapshot.inert = true
+  snapshot.setAttribute('aria-hidden', 'true')
+  const content = element.cloneNode(true) as HTMLElement
+  content.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
+  snapshot.append(...content.childNodes)
+  Object.assign(snapshot.style, { left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px`, height: `${bounds.height}px` })
+  document.body.append(snapshot)
+  const exit = tween(snapshot, 'dialog-out', [{ opacity: 1 }, { opacity: 0 }], 'short3', 'emphasized-accelerate')
+  void exit.finished.then(() => snapshot.remove(), () => snapshot.remove())
+}
+
+export function toggleMotion(input: HTMLInputElement) {
+  const element = input.closest('label')
+  if (!element || reducedMotion()) return
+  const thumb = element.querySelector('.switch-thumb')
+  if (thumb) {
+    const active = thumb.getAnimations().some(animation => animation.id === 'canopy-switch')
+    const distance = motionToken('--switch-travel')
+    const start = active ? getComputedStyle(thumb).translate : input.checked ? '0' : distance
+    spring(thumb, 'switch', [{ translate: start }, { translate: input.checked ? distance : '0' }], 'spatial-fast', 'short4', true)
+  } else {
+    const check = element.querySelector('.choice-indicator, .segment-label') ?? element
+    tween(check, 'selection', [{ opacity: .55 }, { opacity: 1 }], 'short3')
+  }
 }
 
 export function useLiveHighlights(snapshot: Map<string, string>, localId?: string) {

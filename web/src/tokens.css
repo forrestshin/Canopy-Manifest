@@ -216,6 +216,10 @@
   --focus-offset: 2px;
   --motion-highlight: 600ms;
   --motion-spinner: 1000ms;
+  --motion-stagger: 30ms;
+  --motion-page-out: 90ms;
+  --motion-page-in: 210ms;
+  --switch-travel: 1.25rem;
   --motion-lift: 1.045;
   --motion-offset: 0.5rem;
   --ease-spring: linear(0, .56 25%, .99 48%, 1.06 65%, 1 88%, 1);

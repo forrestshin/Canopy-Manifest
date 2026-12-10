@@ -1,5 +1,5 @@
 import { AnimatedNotice, Badge, Button, Icon, Input, Menu, NavigationRail, RailLink, TopAppBar } from './ui/index.js'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { hubTimeZone } from '../../shared/src/hub.js'
 import { useHub } from './useHub.js'
 import { denverDay } from '../../shared/src/denver-time.js'
@@ -10,7 +10,7 @@ import { Admin } from './Admin.js'
 import { useManifestInteraction } from './manifest-interaction.js'
 import { elapsed } from './Workload.js'
 import { WeatherControl } from './WeatherControl.js'
-import { useMotionPreference } from './motion.js'
+import { leaveScene, useFeedback, useMotionPreference } from './motion.js'
 
 const Gallery = import.meta.env.VITE_CANOPY_DESIGN_GALLERY === '1' ? lazy(() => import('./DesignGallery.js')) : null
 
@@ -23,8 +23,14 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
 export function App() {
   const { snapshot, connected, stale, revision, invalidate } = useHub()
   const [path, setPath] = useState(() => window.location.hash.slice(1))
+  const main = useRef<HTMLElement>(null)
   useEffect(() => {
-    const sync = () => setPath(window.location.hash.slice(1))
+    const boardRoute = (url: string) => ['manifest', 'workload'].includes(url.split('#')[1])
+    const sync = (event: HashChangeEvent) => {
+      const next = window.location.hash.slice(1)
+      if (main.current && !(boardRoute(event.oldURL) && boardRoute(event.newURL))) leaveScene(main.current)
+      setPath(next)
+    }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
@@ -53,6 +59,7 @@ export function App() {
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
   const hold = snapshot?.weatherHold
+  const weatherChip = useFeedback<HTMLSpanElement>(hold?.active === true, hold?.active ? 'warning' : 'status')
   const date = snapshot ? new Date(snapshot.asOf) : new Date()
   const connectionLabel = connected ? 'Hub connected' : stale ? 'Hub unreachable' : 'Connecting to hub'
 
@@ -75,14 +82,14 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-scrolled={raised || undefined}>
       <TopAppBar title={title} raised={raised}>
         <time className="hub-date" dateTime={date.toISOString()}><Icon name="schedule" />{dateFormat.format(date)}</time>
         <Badge icon={stale ? 'cloud_off' : connected ? 'cloud_done' : 'schedule'}
           tone={stale ? 'error' : connected ? 'good' : 'neutral'}>{connectionLabel}</Badge>
-        <Badge icon={hold?.active ? 'pause' : 'wb_sunny'} tone={hold?.active ? 'error' : 'neutral'}>
+        <span ref={weatherChip} className="weather-chip"><Badge icon={hold?.active ? 'pause' : 'wb_sunny'} tone={hold?.active ? 'error' : 'neutral'}>
           {hold?.active ? 'Weather hold active' : hold ? 'No weather hold' : 'Weather status unknown'}
-        </Badge>
+        </Badge></span>
         <WeatherControl hold={hold} live={live} />
         <Menu label="DZM" icon="groups">
           <label className="motion-toggle"><Input type="checkbox" checked={motion.reduced}
@@ -116,7 +123,7 @@ export function App() {
             <AnimatedNotice show={signOutError} tone="error" icon="error" role="alert">Could not sign out. Try again when the hub is connected.</AnimatedNotice>
           </div>
       {!isGallery && <UnassignedTray live={isManifest ? manifestLive : live} manifest={isManifest ? manifest : undefined} />}
-      <main key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
+      <main ref={main} key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
         {isGallery && Gallery ? <Suspense fallback={<p>Loading gallery…</p>}><Gallery /></Suspense>
           : isManifest ? <Manifest live={manifestLive} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
           : isAdmin ? <Admin live={live} />

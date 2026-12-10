@@ -187,12 +187,18 @@ body {
 
 .choice { display: inline-flex; gap: var(--space-8px); align-items: center; min-block-size: var(--control-height); cursor: pointer; }
 .checkbox, input[type="radio"] { inline-size: 1.125rem; block-size: 1.125rem; flex: none; accent-color: var(--primary); }
-.choice-switch { position: relative; }
-.choice-switch input { position: absolute; opacity: 0; }
+.choice { position: relative; }
+.choice > input { position: absolute; opacity: 0; }
+.choice-indicator { display: inline-grid; place-items: center; flex: none; inline-size: 1.125rem; block-size: 1.125rem; border: 1px solid var(--outline); border-radius: var(--shape-xs); }
+.choice-radio .choice-indicator { border-radius: 50%; }
+.choice-indicator .symbol { visibility: hidden; font-size: 1rem; }
+.choice input:checked + .choice-indicator { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.choice input:checked + .choice-indicator .symbol { visibility: visible; }
+.choice input:focus-visible + .choice-indicator { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
 .switch-track { inline-size: 3.25rem; block-size: 2rem; border-radius: var(--shape-full); border: 2px solid var(--outline); background: var(--surface-container-highest); display: flex; align-items: center; padding: var(--space-4px); }
-.switch-track::before { content: ''; inline-size: 1rem; block-size: 1rem; background: var(--outline); border-radius: var(--shape-full); }
-.choice-switch input:checked + .switch-track { justify-content: end; background: var(--primary); border-color: var(--primary); }
-.choice-switch input:checked + .switch-track::before { background: var(--on-primary); }
+.switch-thumb { inline-size: 1rem; block-size: 1rem; background: var(--outline); border-radius: var(--shape-full); }
+.choice-switch input:checked + .switch-track { background: var(--primary); border-color: var(--primary); }
+.choice-switch input:checked + .switch-track .switch-thumb { background: var(--on-primary); translate: var(--switch-travel); }
 .choice-switch input:focus-visible + .switch-track, .segment:has(:focus-visible) { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
 .choice:has(:disabled), .segment:has(:disabled) { opacity: .38; cursor: not-allowed; }
 .segmented { min-inline-size: 0; border: 0; padding: 0; margin: 0; }

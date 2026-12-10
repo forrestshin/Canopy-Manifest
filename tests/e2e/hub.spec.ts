@@ -384,7 +384,7 @@ test('builds a load with keyboard type-ahead and progresses it through load stat
   const instructorSearch = load.getByRole('searchbox', { name: 'Find instructor' })
   await instructorSearch.fill('Avery')
   await load.getByRole('button', { name: 'Avery Moss' }).press('Enter')
-  await expect(load.getByText('Avery Moss', { exact: true })).toBeVisible()
+  await expect(load.locator('.block-title').getByText('Avery Moss', { exact: true })).toBeVisible()
   await load.getByRole('button', { name: 'Tandem passenger slot' }).press('Enter')
   await load.getByRole('searchbox', { name: 'Find tandem passenger' }).fill('Nina')
   await load.getByRole('button', { name: 'Nina Wells · 232 lb' }).press('Enter')

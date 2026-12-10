@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ComponentPropsWithoutRef, CSSProperties, PointerEvent, ReactNode } from 'react'
 
+import { feedbackPress, leaveDialog, motionMs, pressShape, toggleMotion, useFeedback, useMeter, useRailMotion } from '../motion.js'
+
 type ButtonVariant = 'filled' | 'tonal' | 'outlined' | 'text' | 'icon' | 'fab' | 'extended-fab'
 
 function ripple(event: PointerEvent<HTMLElement>) {
@@ -8,24 +10,38 @@ function ripple(event: PointerEvent<HTMLElement>) {
   const bounds = target.getBoundingClientRect()
   target.style.setProperty('--press-x', `${event.clientX - bounds.left}px`)
   target.style.setProperty('--press-y', `${event.clientY - bounds.top}px`)
+  feedbackPress(target, event.clientX, event.clientY)
 }
 
 export function Icon({ name, filled }: { name: string; filled?: boolean }) {
   return <span className="symbol" data-symbol={name} data-filled={filled || undefined} aria-hidden="true" />
 }
 
-export function Button({ className = '', icon, variant = 'filled', children, onPointerDown, ...props }:
+export function Button({ className = '', icon, variant = 'filled', children, onPointerDown, onPointerUp, onPointerCancel, onPointerLeave, ...props }:
 ComponentProps<'button'> & { icon?: string; variant?: ButtonVariant }) {
   return <button className={`button state-layer ${className}`} data-variant={variant} {...props} onPointerDown={event => {
     ripple(event)
+    pressShape(event.currentTarget, true)
     onPointerDown?.(event)
+  }} onPointerUp={event => {
+    pressShape(event.currentTarget, false)
+    onPointerUp?.(event)
+  }} onPointerCancel={event => {
+    pressShape(event.currentTarget, false)
+    onPointerCancel?.(event)
+  }} onPointerLeave={event => {
+    if (event.buttons) pressShape(event.currentTarget, false)
+    onPointerLeave?.(event)
   }}>{icon && <Icon name={icon} />}{children}</button>
 }
 
 export function ButtonLink({ icon, children, className = '', variant = 'filled', ...props }:
 ComponentProps<'a'> & { icon?: string; variant?: ButtonVariant }) {
-  return <a className={`button-link state-layer ${className}`} data-variant={variant} onPointerDown={ripple} {...props}>
-    {icon && <Icon name={icon} />}{children}
+  return <a className={`button-link state-layer ${className}`} data-variant={variant}
+    onPointerDown={event => { ripple(event); pressShape(event.currentTarget, true) }}
+    onPointerUp={event => pressShape(event.currentTarget, false)}
+    onPointerCancel={event => pressShape(event.currentTarget, false)} {...props}>
+    {icon && <Icon name={icon} />}{variant === 'extended-fab' ? <span className="fab-label">{children}</span> : children}
   </a>
 }
 
@@ -56,8 +72,16 @@ export function Notice({ children, icon = 'warning', tone = 'warning', role, hid
 
 export function AnimatedNotice({ show, children, ...props }: ComponentProps<typeof Notice> & { show: boolean }) {
   const last = useRef<ReactNode>(null)
-  useEffect(() => { if (show) last.current = children }, [show, children])
-  return <Notice {...props} hidden={!show}>{show ? children : last.current}</Notice>
+  const [expired, setExpired] = useState(false)
+  useEffect(() => {
+    setExpired(false)
+    if (!show) return
+    last.current = children
+    if (props.tone !== 'success') return
+    const timer = window.setTimeout(() => setExpired(true), motionMs('long2') * 10)
+    return () => window.clearTimeout(timer)
+  }, [show, children, props.tone])
+  return <Notice {...props} hidden={!show || expired}>{show ? children : last.current}</Notice>
 }
 
 export function Dialog({ title, children, onDismiss, busy, sheet = false }: {
@@ -71,6 +95,7 @@ export function Dialog({ title, children, onDismiss, busy, sheet = false }: {
     element.showModal()
     element.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
     return () => {
+      leaveDialog(element)
       element.close()
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
     }
@@ -119,7 +144,9 @@ export function RailLink({ children, href, selected, icon }: {
 }
 
 export function NavigationRail({ children }: { children: ReactNode }) {
-  return <nav aria-label="Main navigation" className="navigation-rail"><ul>{children}</ul></nav>
+  const rail = useRef<HTMLElement>(null)
+  useRailMotion(rail)
+  return <nav ref={rail} aria-label="Main navigation" className="navigation-rail"><ul>{children}</ul></nav>
 }
 
 export function TopAppBar({ title, children, raised }: { title: string; children: ReactNode; raised: boolean }) {
@@ -186,17 +213,19 @@ export function Segmented({ name, label, options, defaultValue, value, disabled,
     <div>{options.map(option => <label key={option.value} className="segment state-layer" onPointerDown={ripple}>
       <input id={`${id}-${option.value}`} type="radio" name={name} value={option.value} disabled={option.disabled}
         defaultChecked={value === undefined ? defaultValue === option.value : undefined}
-        checked={value === undefined ? undefined : value === option.value} onChange={() => onChange?.(option.value)} />
+        checked={value === undefined ? undefined : value === option.value} onChange={event => { toggleMotion(event.currentTarget); onChange?.(option.value) }} />
       <span className="segment-label">{option.label}</span>
     </label>)}</div>
   </fieldset>
 }
 
-export function Choice({ kind, label, ...props }:
+export function Choice({ kind, label, onChange, ...props }:
 Omit<ComponentProps<'input'>, 'type'> & { kind: 'switch' | 'checkbox' | 'radio'; label: ReactNode }) {
   return <label className={`choice state-layer choice-${kind}`} onPointerDown={ripple}>
-    <Input {...props} type={kind === 'radio' ? 'radio' : 'checkbox'} role={kind === 'switch' ? 'switch' : undefined} />
-    {kind === 'switch' && <span className="switch-track" aria-hidden="true" />}{label}
+    <Input {...props} type={kind === 'radio' ? 'radio' : 'checkbox'} role={kind === 'switch' ? 'switch' : undefined}
+      onChange={event => { toggleMotion(event.currentTarget); onChange?.(event) }} />
+    {kind === 'switch' ? <span className="switch-track" aria-hidden="true"><span className="switch-thumb" /></span>
+      : <span className="choice-indicator" aria-hidden="true"><Icon name="check" /></span>}{label}
   </label>
 }
 
@@ -210,7 +239,9 @@ export function ListItem({ children, onClick, disabled }: { children: ReactNode;
     : children}</li>
 }
 
-export function TableRow(props: ComponentProps<'tr'>) { return <tr {...props} className="ui-table-row" /> }
+export function TableRow({ onPointerDown, ...props }: ComponentProps<'tr'>) {
+  return <tr {...props} className="ui-table-row" onPointerDown={event => { ripple(event); onPointerDown?.(event) }} />
+}
 
 export function SideSheet(props: Omit<ComponentProps<typeof Dialog>, 'sheet'>) { return <Dialog {...props} sheet /> }
 
@@ -239,3 +270,16 @@ export function Progress({ label, value, max = 100, circular = false, critical =
 }
 
 export function Skeleton() { return <span className="ui-skeleton" aria-hidden="true" /> }
+
+export function RollingValue({ value }: { value: number | string }) {
+  const ref = useFeedback<HTMLSpanElement>(value, 'roll')
+  return <span className="rolling-value" ref={ref}>{value}</span>
+}
+
+export function Meter({ label, value, max, critical }: { label: string; value: number; max: number; critical?: boolean }) {
+  const { ref, fraction } = useMeter(value, max)
+  return <div className="motion-meter" data-critical={critical || undefined}>
+    <progress className="sr-only" aria-label={label} value={value} max={max} />
+    <span ref={ref} style={{ scale: `${fraction} 1` }} aria-hidden="true" />
+  </div>
+}
