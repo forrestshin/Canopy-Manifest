@@ -278,3 +278,7 @@ Use the shared English pluralization helper for count-dependent copy, including 
 ### Demo arrivals
 
 On a marked demo hub running in development, open **Admin → Demo tools** to add 1–20 unassigned fictional arrivals for the current Denver day. The optional automatic timer adds one arrival every 2–10 minutes while the hub runs. The timer starts off and its setting lasts for the process only. Stop the hub before running `npm run demo:reset`. Reset backs up the generated arrivals, starts a new dataset, and the next hub process starts with the timer off. Production and unmarked databases reject demo-tool requests. The hub audits batches and timer changes with a demo-tools marker and no customer details.
+
+### Customer filters
+
+The Customers list combines name search with Denver date, check-in status, jump type, media letter, and payment filters. The hub applies the intersection. Missing steps means an arrived customer with incomplete check-in. Ready means an eligible customer without an active assignment. An active assignment satisfies On a load. Relative dates resolve on the hub. The URL retains the filter selection and the list announces its result count.

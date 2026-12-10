@@ -10,6 +10,20 @@ export const paymentStatuses = ['paid', 'owes'] as const
 export type PaymentStatus = typeof paymentStatuses[number]
 export type ArrivalStatus = 'expected' | 'arrived' | 'canceled'
 
+export const customerStatuses = {
+  expected: 'Not arrived', arrived: 'Arrived', missing: 'Missing steps',
+  ready: 'Ready for a load', assigned: 'On a load', canceled: 'Canceled',
+} as const
+
+export interface CustomerFilters {
+  name?: string
+  date?: string
+  status?: keyof typeof customerStatuses
+  jump?: JumpType
+  media?: 'none' | 'P' | 'V' | 'B' | 'U'
+  paid?: PaymentStatus
+}
+
 export const weightBounds = { min: 40, max: 500 } as const
 export const defaultOverweightLimit = 220
 

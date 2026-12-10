@@ -26,12 +26,18 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
 
 export function App() {
   const { snapshot, connected, stale, revision, invalidate } = useHub()
-  const [path, setPath] = useState(() => window.location.hash.slice(1))
+  const [location, setPath] = useState(() => window.location.hash.slice(1))
   useEffect(() => {
-    const sync = () => changeScene(() => flushSync(() => setPath(window.location.hash.slice(1))))
+    const sync = (event: HashChangeEvent) => {
+      const next = window.location.hash.slice(1)
+      const oldRoute = new URL(event.oldURL).hash.slice(1).split('?')[0]
+      if (oldRoute === next.split('?')[0]) setPath(next)
+      else changeScene(() => flushSync(() => setPath(next)))
+    }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
+  const [path, query = ''] = location.split('?')
   const isManifest = path === 'manifest'
   const isWorkload = path === 'workload'
   const isAdmin = path === 'admin'
@@ -129,7 +135,7 @@ export function App() {
           : isAdmin ? <Admin live={live} appearance={snapshot?.appearance} />
           : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
           : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />
-          : isCustomers ? <Customers live={live} />
+          : isCustomers ? <Customers live={live} query={query} />
           : <Today live={live} now={date.toISOString()} activeHold={!!hold?.active} />}
       </main>
       </div>

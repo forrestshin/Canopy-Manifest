@@ -184,3 +184,15 @@
   animation-name: canopy-reduced-highlight;
 }
 @keyframes canopy-reduced-highlight { from { opacity: .25; } to { opacity: 0; } }
+
+.load-state-popover[data-positioned="true"] {
+  animation: canopy-popover var(--duration-short3) var(--ease-standard-decelerate) both;
+  transform-origin: top;
+}
+.load-state-popover[data-side="above"] { transform-origin: bottom; }
+:root[data-reduced-motion='true'] .load-state-popover[data-positioned="true"] {
+  animation: canopy-fade var(--duration-short2) var(--ease-standard) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .load-state-popover[data-positioned="true"] { animation: canopy-fade var(--duration-short2) var(--ease-standard) both; }
+}

@@ -47,7 +47,7 @@ Make the manifest quick to scan and operate. Use clear type, quiet controls, sol
 
 - **Login:** a centered card on a tonal background, with the wordmark, large title, outlined text fields, and a filled button. Entrance animation only on first load.
 - **Today:** a responsive card grid. Cards: Arrivals, Missing check-in steps, Waiting for a load, Next load and blockers, Weather hold. Each card has a title row with an icon, a clear primary number or status, and a list.
-- **Customers:** a search field and filter chips (date, status, jump type) above a table or list. Row height 48 px (dense) with hover state layer. A extended FAB reads "New booking."
+- **Customers:** a search field and anchored filter menus (date, status, jump type, media package, paid) above a table or list. Row height 48 px (dense) with hover state layer. A extended FAB reads "New booking."
 - **Booking form and customer detail:** group fields into titled section cards. Place the same label above each outlined input, select, and textarea. Align control boxes across a form row and put errors or supporting text below them. Keep a checkbox or switch inline before its label. Save and Cancel occupy their own action row.
 - **Manifest:** keep the structure (tray under the top bar, load columns, workload panel on the right).
   - Tray: 96 px tall, horizontally scrolling, with a subtle container background and a label.

@@ -118,8 +118,10 @@ for (const width of [1280, 1366, 1440, 1536, 1920]) {
             await page.goto(origin + '/#' + route)
             await expect(ready()).toBeVisible()
             if (route === 'customers') {
-              await page.getByRole('button', { name: 'Date', exact: true }).click()
+              await page.getByRole('button', { name: 'Date: All', exact: true }).click()
+              await page.getByRole('menuitemradio', { name: 'Pick a date' }).click()
               await expect(page.getByLabel('Scheduled date')).toBeVisible()
+              await page.keyboard.press('Escape')
               await page.evaluate(() => scrollTo(0, 260))
               await expect(page.getByRole('link', { name: 'New booking', exact: true })).toHaveCSS('clip-path', 'none')
               await page.evaluate(() => scrollTo(0, 0))

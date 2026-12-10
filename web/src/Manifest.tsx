@@ -1,9 +1,10 @@
 import { plural } from '../../shared/src/plural.js'
 import { TurnaroundChecklist } from './Turnaround.js'
 import { MediaBadge, MediaKey } from './Media.js'
+import { AnchorMenu } from './ui/Anchored.js'
 import { blockIcons } from './block-design.js'
 import { AnimatedNotice, Badge, Button, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Icon, Input, Notice, PageHeader, Meter, Progress, RollingValue, SectionCard, Select } from './ui/index.js'
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { TrayPerson } from '../../shared/src/customers.js'
@@ -248,39 +249,9 @@ function LoadStateMenu({ load, loads, action, activeHold, hasFlags }: {
   const [decision, setDecision] = useState<{ state: LoadState; version: number; later: ManifestLoad[] } | null>(null)
   const [following, setFollowing] = useState<'reset' | 'keep' | null>(null)
   const [completions, setCompletions] = useState<'void' | 'keep' | null>(null)
-  const [open, setOpen] = useState(false)
-  const menuId = useId()
-  const anchor = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
   const hasJumps = (item: ManifestLoad) => item.state === 'completed' && item.assignments.some(block => block.completionCounted)
   const completed = hasJumps(load) || following === 'reset' && decision?.later.some(hasJumps)
   const needsFollowing = Boolean(decision?.later.length)
-
-  useLayoutEffect(() => {
-    const panel = menu.current
-    const button = anchor.current
-    if (!open || !panel || !button) return
-    const position = () => {
-      const rect = button.getBoundingClientRect()
-      const gutter = 8
-      const below = window.innerHeight - rect.bottom - gutter
-      const above = rect.top - gutter
-      const height = Math.min(panel.scrollHeight + 2, window.innerHeight * .65, Math.max(gutter, below, above))
-      panel.style.maxHeight = `${height}px`
-      const width = panel.getBoundingClientRect().width
-      panel.style.left = `${Math.max(gutter, Math.min(rect.right - width, window.innerWidth - width - gutter))}px`
-      panel.style.top = `${below >= height ? rect.bottom + gutter : Math.max(gutter, rect.top - height - gutter)}px`
-      panel.dataset.positioned = 'true'
-    }
-    position()
-    window.addEventListener('resize', position)
-    window.addEventListener('scroll', position, true)
-    return () => {
-      window.removeEventListener('resize', position)
-      window.removeEventListener('scroll', position, true)
-      delete panel.dataset.positioned
-    }
-  }, [open])
 
   function update(state: LoadState, version: number, options = {}) {
     return action.write(`${apiRoot}/loads/${load.id}/transition`, { state, version, ...options },
@@ -298,28 +269,14 @@ function LoadStateMenu({ load, loads, action, activeHold, hasFlags }: {
     } else void update(state, load.version)
   }
   return <>
-    <Button ref={anchor} type="button" variant="outlined" className="load-state-button" icon={stateIcon[load.state]}
-      aria-label="Change load state" aria-description={`Current state is ${stateLabels[load.state]}.`}
-      aria-expanded={open} aria-controls={menuId} popoverTarget={menuId}>
-      {stateLabels[load.state]}<span className="state-chevron" aria-hidden="true" />
-    </Button>
-    <div ref={menu} id={menuId} popover="auto" className="load-state-popover load-state-menu"
-      onToggle={event => setOpen(event.currentTarget.matches(':popover-open'))}>
-        {loadStates.map(state => {
-          const reason = transitionUnavailable(load.state, state, activeHold, hasFlags) ??
-            (state === 'canceled' && load.assignments.some(block => block.completionCounted) ? 'Void counted jumps before canceling.' : undefined) ??
-            (!action.enabled ? action.pending ? 'The hub is saving another change.' : 'Connect to the hub to change load state.' : undefined)
-          const hint = `${load.id}-state-${state}`
-          return <div key={state}><Button type="button" variant="text" disabled={Boolean(reason)}
-            aria-describedby={reason ? hint : undefined} aria-current={state === load.state ? 'true' : undefined}
-            icon={stateIcon[state]} onClick={() => {
-              menu.current?.hidePopover()
-              anchor.current?.focus({ preventScroll: true })
-              choose(state)
-            }}>{stateLabels[state]}</Button>
-            {reason && <p id={hint} className="muted">{reason}</p>}</div>
-        })}
-    </div>
+    <AnchorMenu label={stateLabels[load.state]} accessibleLabel="Change load state"
+      description={`Current state is ${stateLabels[load.state]}.`} icon={stateIcon[load.state]}
+      options={loadStates.map(state => ({
+        id: state, label: stateLabels[state], icon: stateIcon[state],
+        reason: transitionUnavailable(load.state, state, activeHold, hasFlags)
+          ?? (state === 'canceled' && load.assignments.some(block => block.completionCounted) ? 'Void counted jumps before canceling.' : undefined)
+          ?? (!action.enabled ? action.pending ? 'The hub is saving another change.' : 'Connect to the hub to change load state.' : undefined),
+      }))} onChoose={state => choose(state as LoadState)} />
     {decision && <Dialog title={decision.state === 'delayed' ? 'Delay load' : `Correct load ${load.sequence}`}
       busy={Boolean(action.pending)} onDismiss={() => setDecision(null)}>
       <form className="load-correction" onSubmit={event => {

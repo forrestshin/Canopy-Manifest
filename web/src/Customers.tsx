@@ -1,8 +1,11 @@
+import { mediaLabels } from '../../shared/src/media.js'
+import { plural } from '../../shared/src/plural.js'
+import { AnchorMenu } from './ui/Anchored.js'
 import { MediaBadge, MediaKey } from './Media.js'
-import { AnimatedNotice, Button, ButtonLink, Card, Chip, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Notice, PageHeader, SectionCard, Select, TextField, Toolbar } from './ui/index.js'
+import { AnimatedNotice, Button, ButtonLink, Card, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Notice, PageHeader, SectionCard, Select, TextField, Toolbar } from './ui/index.js'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { bookingTypes, jumpLabels, jumpTypes, paymentStatuses, weightBounds } from '../../shared/src/customers.js'
+import { bookingTypes, customerStatuses, jumpLabels, jumpTypes, paymentStatuses, weightBounds } from '../../shared/src/customers.js'
 import type {
   BookingInput, BookingType, Customer, CustomerAction, CustomerDetail, Package, PaymentStatus, ScheduleSummary,
 } from '../../shared/src/customers.js'
@@ -19,36 +22,44 @@ const historyLabels: Record<CustomerAction, string> = {
 }
 const paymentLabels = { paid: 'Paid', owes: 'Owes' } as const
 
-export function Customers({ live }: { live: LiveData }) {
-  const [filter, setFilter] = useState('')
-  const [openFilter, setOpenFilter] = useState<'date' | 'status' | 'jump' | null>(null)
-  const [statusFilter, setStatusFilter] = useState('')
-  const [jumpFilter, setJumpFilter] = useState('')
-  const [date, setDate] = useState('')
-  const { data, error, retry } = useResource<{ customers: Customer[] }>(`/api/customers${filter}`, live)
+const dateChoices = { today: 'Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday', custom: 'Pick a date' }
+const filterMenus = [
+  { key: 'date', label: 'Date', choices: dateChoices },
+  { key: 'status', label: 'Status', choices: customerStatuses },
+  { key: 'jump', label: 'Jump type', choices: jumpLabels },
+  { key: 'media', label: 'Media package', choices: {
+    none: 'None', ...Object.fromEntries(Object.entries(mediaLabels).map(([letter, name]) => [letter, `${letter} · ${name}`])),
+  } },
+  { key: 'paid', label: 'Paid', choices: paymentLabels },
+]
+
+export function Customers({ live, query }: { live: LiveData; query: string }) {
+  const [pickDate, setPickDate] = useState(false)
+  const params = new URLSearchParams(query)
+  const { data, error, retry } = useResource<{ customers: Customer[] }>(`/api/customers${query ? '?' + query : ''}`, live)
+  function setFilter(key: string, value: string) {
+    const next = new URLSearchParams(query)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    window.location.hash = 'customers' + (next.size ? '?' + next : '')
+  }
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    const query = new URLSearchParams()
-    if (date) query.set('date', date)
-    const name = String(fields.get('name') ?? '').trim()
-    if (name) query.set('name', name)
-    setFilter(query.size > 0 ? `?${query}` : '')
+    setFilter('name', String(new FormData(event.currentTarget).get('name') ?? '').trim())
   }
-  const customers = data?.customers.filter(customer => (!statusFilter || customer.arrivalStatus === statusFilter)
-    && (!jumpFilter || customer.jumpType === jumpFilter))
-  const showFilter = (field: typeof openFilter) => setOpenFilter(current => current === field ? null : field)
+  const date = params.get('date') ?? ''
+  const customDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''
+  const customers = data?.customers
   return (
     <>
       <PageHeader title="Customers" actions={<><MediaKey />
         {live.connected && <ButtonLink icon="add" variant="extended-fab" href="#customers/new">New booking</ButtonLink>}
       </>} />
       <Card variant="outlined" className="panel">
-        <form className="search-form" onSubmit={search} onReset={() => {
-          setFilter(''); setDate(''); setStatusFilter(''); setJumpFilter('')
-        }} aria-label="Find customers" autoComplete="off">
+        <form className="search-form" onSubmit={search} onReset={() => setFilter('name', '')} aria-label="Find customers" autoComplete="off">
           <FormRow>
-            <TextField label="Search by name" leading="search" type="search" name="name" maxLength={120} />
+            <TextField key={params.get('name') ?? ''} label="Search by name" leading="search" type="search" name="name"
+              defaultValue={params.get('name') ?? ''} maxLength={120} />
             <FormRowActions>
               <Button type="submit" icon="search" disabled={!live.connected}>Search</Button>
               <Button type="reset" variant="text" disabled={!live.connected}>Clear</Button>
@@ -56,31 +67,31 @@ export function Customers({ live }: { live: LiveData }) {
           </FormRow>
         </form>
         <Toolbar className="filter-fields" aria-label="Customer filters">
-          <Chip kind="filter" icon="schedule" pressed={Boolean(date)} aria-expanded={openFilter === 'date'} onClick={() => showFilter('date')}>
-            {date ? `Date · ${date}` : 'Date'}
-          </Chip>
-          <Chip kind="filter" pressed={Boolean(statusFilter)} aria-expanded={openFilter === 'status'} onClick={() => showFilter('status')}>
-            {statusFilter ? arrivalLabels[statusFilter as keyof typeof arrivalLabels] : 'Status'}
-          </Chip>
-          <Chip kind="filter" pressed={Boolean(jumpFilter)} aria-expanded={openFilter === 'jump'} onClick={() => showFilter('jump')}>
-            {jumpFilter ? jumpLabels[jumpFilter as keyof typeof jumpLabels] : 'Jump type'}
-          </Chip>
-          {openFilter === 'date' && <TextField label="Scheduled date" type="date" name="date" value={date}
-            onChange={event => {
-              const next = event.target.value
-              setDate(next)
-              const params = new URLSearchParams(filter)
-              if (next) params.set('date', next)
-              else params.delete('date')
-              setFilter(params.size ? `?${params}` : '')
-            }} />}
-          {openFilter === 'status' && <FormField label="Arrival status"><Select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
-            <option value="">All statuses</option>{Object.entries(arrivalLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </Select></FormField>}
-          {openFilter === 'jump' && <FormField label="Jump type"><Select value={jumpFilter} onChange={event => setJumpFilter(event.target.value)}>
-            <option value="">All jump types</option>{jumpTypes.map(value => <option key={value} value={value}>{jumpLabels[value]}</option>)}
-          </Select></FormField>}
+          {filterMenus.map(({ key, label, choices }) => {
+            const value = params.get(key) ?? ''
+            const options = [{ id: '', label: 'All' }, ...Object.entries(choices).map(([id, label]) => ({ id, label }))]
+            const current = key === 'date' && customDate ? customDate : options.find(option => option.id === value)?.label ?? 'All'
+            return <AnchorMenu key={key} label={`${label}: ${current}`} accessibleLabel={`${label}: ${current}`}
+              active={Boolean(value)} selected={key === 'date' && customDate ? 'custom' : value} options={options}
+              onChoose={next => key === 'date' && next === 'custom' ? setPickDate(true) : setFilter(key, next)} />
+          })}
+          {filterMenus.some(({ key }) => params.has(key)) && <Button type="button" variant="text" onClick={() => {
+            const name = params.get('name')
+            window.location.hash = 'customers' + (name ? '?' + new URLSearchParams({ name }) : '')
+          }}>Clear filters</Button>}
         </Toolbar>
+        <p role="status" className="filter-count muted">{customers && `${customers.length} ${plural(customers.length, 'customer')}`}</p>
+        {pickDate && <Dialog title="Pick a date" busy={false} onDismiss={() => setPickDate(false)}>
+          <form onSubmit={event => {
+            event.preventDefault()
+            setFilter('date', String(new FormData(event.currentTarget).get('date')))
+            setPickDate(false)
+          }}>
+            <TextField name="date" label="Scheduled date" type="date" defaultValue={customDate} required data-initial-focus />
+            <FormRowActions><Button type="submit">Apply date</Button>
+              <Button type="button" variant="text" onClick={() => setPickDate(false)}>Cancel</Button></FormRowActions>
+          </form>
+        </Dialog>}
         {(error || !data) && <div className="panel-message"><ResourceMessage error={error} retry={retry} connected={live.connected} /></div>}
         {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate />
           : <div className="panel-message"><EmptyMessage>No customers match this search.</EmptyMessage></div>)}

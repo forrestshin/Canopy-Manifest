@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
-import { bookingTypes, jumpTypes, paymentStatuses, weightBounds } from '../../../shared/src/customers.js'
-import type { BookingInput, BookingType, CheckInInput, Customer, CustomerAction } from '../../../shared/src/customers.js'
+import { bookingTypes, customerStatuses, jumpTypes, paymentStatuses, weightBounds } from '../../../shared/src/customers.js'
+import type { BookingInput, BookingType, CheckInInput, Customer, CustomerAction, CustomerFilters } from '../../../shared/src/customers.js'
 import { denverDay, denverDayRange, denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
+import { mediaLetter } from '../../../shared/src/media.js'
 import { requireVersion } from '../db/changes.js'
 import type { createChangeWriter } from '../db/changes.js'
 import { flagStore } from '../db/flags.js'
@@ -77,15 +78,36 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
       before: before && { ...customerSummary(before) }, after: { ...customerSummary(result) }, result }
   }
 
-  app.get<{ Querystring: { name?: string; date?: string } }>('/api/customers', {
+  app.get<{ Querystring: CustomerFilters }>('/api/customers', {
     schema: { querystring: object({
       name: { type: 'string', maxLength: 120 },
-      date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+      date: { type: 'string', pattern: '^(?:today|tomorrow|yesterday|[0-9]{4}-[0-9]{2}-[0-9]{2})$' },
+      status: { enum: Object.keys(customerStatuses) },
+      jump: { enum: jumpTypes },
+      media: { enum: ['none', 'P', 'V', 'B', 'U'] },
+      paid: { enum: paymentStatuses },
     }, []) },
   }, request => {
-    const range = request.query.date ? denverDayRange(request.query.date) : undefined
+    const { name, date, status, jump, media, paid } = request.query
+    const offsets = { yesterday: -1, today: 0, tomorrow: 1 }
+    const offset = offsets[date as keyof typeof offsets]
+    const today = denverDay(new Date())
+    const day = offset === undefined ? date : new Date(Date.parse(today + 'T00:00Z') + offset * 86_400_000).toISOString().slice(0, 10)
+    const range = day ? denverDayRange(day) : undefined
     if (range === null) throw new CustomerRequestError(400, 'INVALID_DATE', 'Choose a valid Denver date.')
-    return { customers: store.list(request.query.name ?? '', range) }
+    return { customers: store.list(name ?? '', range).filter(customer => {
+      const matches = {
+        expected: customer.arrivalStatus === 'expected',
+        arrived: customer.arrivalStatus === 'arrived',
+        missing: customer.arrivalStatus === 'arrived' && !customer.eligible,
+        ready: customer.eligible && !customer.hasActiveAssignment,
+        assigned: customer.hasActiveAssignment,
+        canceled: customer.arrivalStatus === 'canceled',
+      }
+      return (!status || matches[status]) && (!jump || customer.jumpType === jump)
+        && (!media || (mediaLetter(customer.media) ?? 'none') === media)
+        && (!paid || customer.paymentStatus === paid)
+    }) }
   })
 
   app.get<{ Params: { id: string } }>('/api/customers/:id', { schema: { params } }, request => ({
