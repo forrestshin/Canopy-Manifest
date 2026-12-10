@@ -272,3 +272,5 @@ The picker, Workload cards, and Manifest workload panel show the reason for each
 ### Tandem passenger recommendations
 
 For an instructor’s tandem slot, eligible unassigned passengers are ordered by distance from the complementary peer percentile of completed plus committed weight. Exclude unavailable and Tier 3 peers, with the slot instructor always included. Equal weights share their mean percentile. Break equal fit by earliest recorded arrival or check-in, then stable customer ID. Integer-scaled percentiles preserve exact ties. Warnings are evaluated after sorting and normal assignment checks still apply.
+
+Use the shared English pluralization helper for count-dependent copy, including server readiness messages and browser labels.

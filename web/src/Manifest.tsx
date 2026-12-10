@@ -1,3 +1,4 @@
+import { plural } from '../../shared/src/plural.js'
 import { TurnaroundChecklist } from './Turnaround.js'
 import { MediaBadge, MediaKey } from './Media.js'
 import { blockIcons } from './block-design.js'
@@ -389,8 +390,8 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
               onClick={() => setPlanVersion(planVersion === null ? load.version : null)}>
               {planVersion === null ? 'Add time' : 'Close time editor'}
             </Button>}</>}</span>
-          <strong className="seat-count"><Icon name="groups" /> <RollingValue value={load.assignments.length} /> / {load.capacity} seats{load.assignments.length >= load.capacity && <> <Icon name="warning" /> Full</>}</strong>
-          <div className="seat-meter"><Meter label={`Load ${load.sequence} seats used`} value={load.assignments.length} max={load.capacity}
+          <strong className="seat-count"><Icon name="groups" /> <RollingValue value={load.assignments.length} /> / {load.capacity} {plural(load.capacity, 'seat')}{load.assignments.length >= load.capacity && <> <Icon name="warning" /> Full</>}</strong>
+          <div className="seat-meter"><Meter label={`Load ${load.sequence} ${plural(load.capacity, 'seat')} used`} value={load.assignments.length} max={load.capacity}
             critical={load.assignments.length >= load.capacity} /></div>
         </div>
         <div className="load-readiness">
@@ -401,7 +402,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         </div>
         {load.state === 'delayed' && <Notice icon="pause"><strong>Delay reason</strong> {load.delayReason}</Notice>}
         {editable && missingMedia > 0 && <div className="load-media-note"><Badge icon="warning" tone="warning">
-          {missingMedia} media {missingMedia === 1 ? 'flyer needed' : 'flyers needed'}
+          {missingMedia} media {plural(missingMedia, 'flyer')} needed
         </Badge></div>}
       </header>
       <div ref={assignments} className="load-assignment-list">

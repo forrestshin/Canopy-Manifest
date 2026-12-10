@@ -1,3 +1,4 @@
+import { plural } from '../../shared/src/plural.js'
 import { useId, useState } from 'react'
 import { workloadShares, workloadSummary } from '../../shared/src/workload.js'
 import { chartColorCount } from '../../shared/src/theme-palette.js'
@@ -45,7 +46,7 @@ function ShareChart({ instructors }: { instructors: Workload[] }) {
   const { rows, total } = workloadShares(instructors, period, metric)
   const title = period === 'completed' ? 'Completed' : 'Committed'
   const unit = metric === 'jumps' ? 'jumps' : 'lb'
-  const formatValue = (value: number) => `${numbers.format(value)} ${value === 1 && unit === 'jumps' ? 'jump' : unit}`
+  const formatValue = (value: number) => `${numbers.format(value)} ${unit === 'jumps' ? plural(value, 'jump') : unit}`
   const focusSummary = `${title} total · ${formatValue(total)}`
   let start = 0
   let drawn = 0
@@ -179,7 +180,7 @@ function WorkloadOverview({ data }: { data: WorkloadView }) {
       <h2>Top suggestion</h2>
       {top && recommendation ? <>
         <p><strong>{top.name}</strong> · Load {data.suggestion?.loadSequence}</p>
-        <p>Tier {top.tier} · {top.completedLb + top.committedLb} lb and {top.completedCount + top.committedCount} jumps across completed and committed workload.</p>
+        <p>Tier {top.tier} · {top.completedLb + top.committedLb} lb and {top.completedCount + top.committedCount} {plural(top.completedCount + top.committedCount, 'jump')} across completed and committed workload.</p>
         <p>Waiting since <time dateTime={top.waitingSince}>{waitingTime.format(new Date(top.waitingSince))}</time>.</p>
         {recommendation.warnings.map(warning => <Badge key={warning} tone="warning" icon="warning">{warning}</Badge>)}
       </> : <p>{data.suggestion ? 'No eligible instructor for the next load.' : 'No editable load with an open seat.'}</p>}

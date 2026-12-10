@@ -1,3 +1,4 @@
+import { plural } from '../../shared/src/plural.js'
 import type { FormEvent } from 'react'
 import type { TurnaroundItem, TurnaroundState, TurnaroundView } from '../../shared/src/turnaround.js'
 import type { ReadinessView } from '../../shared/src/readiness.js'
@@ -19,7 +20,7 @@ export function TurnaroundChecklist({ live, readiness }: { live: LiveData; readi
   const plane = readiness?.aircraft.find(item => item.id === next?.aircraftId)
   const aircraftStatus = plane?.readiness?.status
   const supporting: Record<string, string | undefined> = {
-    instructors: next?.instructors.length ? `${next.instructors.filter(person => person.readiness?.status === 'ready').length} of ${next.instructors.length} next-load instructors ready` : undefined,
+    instructors: next?.instructors.length ? `${next.instructors.filter(person => person.readiness?.status === 'ready').length} of ${next.instructors.length} next-load ${plural(next.instructors.length, 'instructor')} ready` : undefined,
     fuel: plane?.fueling ? plane.fueling.status === 'ready' ? 'Fueling finish recorded' : 'Fueling finish not recorded' : undefined,
     aircraft: aircraftStatus && aircraftStatus in aircraftStatusLabels ? aircraftStatusLabels[aircraftStatus as keyof typeof aircraftStatusLabels] : undefined,
   }

@@ -1,3 +1,4 @@
+import { plural } from '../../shared/src/plural.js'
 import { FormField, Badge, EmptyMessage, Icon, Meter, RollingValue, Select } from './ui/index.js'
 import type { Availability, RankExplanation, Restriction, Workload as Instructor, WorkloadView } from '../../shared/src/workload.js'
 import { availabilityValues } from '../../shared/src/workload.js'
@@ -57,10 +58,10 @@ export function InstructorRank({ detail }: { detail?: RankExplanation }) {
 
 export function InstructorStats({ person, asOf }: { person: Instructor; asOf: string }) {
   return <dl className="workload-stats">
-    <div><dt>Completed</dt><dd><RollingValue value={person.completedCount} /> {person.completedCount === 1 ? 'jump' : 'jumps'} · <RollingValue value={person.completedLb} /> lb</dd></div>
+    <div><dt>Completed</dt><dd><RollingValue value={person.completedCount} /> {plural(person.completedCount, 'jump')} · <RollingValue value={person.completedLb} /> lb</dd></div>
     <div><dt>Average</dt><dd><RollingValue value={Number(person.averageLb.toFixed(1))} /> lb</dd></div>
     <div><dt>Since last jump</dt><dd><RollingValue value={elapsed(person.lastCompletedAt, asOf)} /></dd></div>
-    <div className="workload-committed"><dt>Committed</dt><dd><RollingValue value={person.committedCount} /> {person.committedCount === 1 ? 'jump' : 'jumps'} · <RollingValue value={person.committedLb} /> lb</dd></div>
+    <div className="workload-committed"><dt>Committed</dt><dd><RollingValue value={person.committedCount} /> {plural(person.committedCount, 'jump')} · <RollingValue value={person.committedLb} /> lb</dd></div>
   </dl>
 }
 

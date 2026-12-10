@@ -1,3 +1,4 @@
+import { plural } from '../../../shared/src/plural.js'
 import type { ReadinessBlocker, ReadinessEstimate, ReadinessKind, ReadinessStatus } from '../../../shared/src/readiness.js'
 
 interface Schedule { id: string; sequence: number; state: string }
@@ -35,7 +36,7 @@ export function estimateStep(step: Step, minimumSamples: number, now: string): R
   const missing: string[] = []
   if (step.durations.length < minimumSamples) {
     const shortage = minimumSamples - step.durations.length
-    missing.push(`needs ${shortage} more completed ${shortage === 1 ? 'sample' : 'samples'} today`)
+    missing.push(`needs ${shortage} more completed ${plural(shortage, 'sample')} today`)
   }
   if (!step.startedAt) missing.push(step.startLabel)
   if (missing.length) return { state: 'unknown', at: null, missing }

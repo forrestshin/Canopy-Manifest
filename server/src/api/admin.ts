@@ -1,6 +1,7 @@
 import { mediaAttributes } from '../../../shared/src/media.js'
 import type { MediaAttributes } from '../../../shared/src/media.js'
 import { maximumPriceCents } from '../../../shared/src/money.js'
+import { plural } from '../../../shared/src/plural.js'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
@@ -84,7 +85,7 @@ export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: Re
           GROUP BY l.id HAVING count(*) > ? ORDER BY seats DESC, l.sequence LIMIT 1
         `).get(before.id, request.body.capacity)
         if (assigned) throw new ManifestError(409, 'CAPACITY_BELOW_ASSIGNED',
-          `Load ${assigned.sequence} already has ${assigned.seats} assigned seats. Choose at least ${assigned.seats} seats.`)
+          `Load ${assigned.sequence} already has ${assigned.seats} assigned ${plural(Number(assigned.seats), 'seat')}. Choose at least ${assigned.seats}.`)
         db.prepare('UPDATE aircraft SET seat_capacity = ?, version = version + 1, updated_at = ? WHERE id = ?')
           .run(request.body.capacity, now, before.id)
         return { action: 'aircraft_capacity_updated', topic: 'aircraft', entityId: before.id,

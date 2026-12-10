@@ -1,3 +1,4 @@
+import { plural } from '../../shared/src/plural.js'
 import { useState } from 'react'
 import { FormField, Button, Choice, EmptyMessage, Input, Select } from './ui/index.js'
 import type { TrayPerson } from '../../shared/src/customers.js'
@@ -56,7 +57,7 @@ export function RankedInstructors({ load, action, live, close, now }: {
           }}>{person.name}</Button>}
         </div>
         <p>Tier {person.tier}{person.tier === 3 ? ' · Opt-in' : ''} · Waiting {elapsed(person.waitingSince, now)}</p>
-        <p>Completed {person.completedCount} jumps / {person.completedLb} lb · Committed {person.committedCount} jumps / {person.committedLb} lb</p>
+        <p>Completed {person.completedCount} {plural(person.completedCount, 'jump')} / {person.completedLb} lb · Committed {person.committedCount} {plural(person.committedCount, 'jump')} / {person.committedLb} lb</p>
         <InstructorRank detail={person} />
       </li>)}
     </ol> : <EmptyMessage>No matching candidates.</EmptyMessage>)}
