@@ -260,3 +260,8 @@ docs/                  demo script, backup and restore, roadmap
 ## 17. Deferred work
 
 Earnings and payroll, expenses, media workflow, payment processing, waiver text and signatures, other role screens, customer kiosk, installable app with offline sync, public booking, cloud replication, and automated weather alerts. These are tracked in `docs/roadmap.md`.
+
+
+### Revision 1 scheduling
+
+New loads may omit planned time and stay in sequence order. SQLite already allows NULL in `loads.planned_at` from migration 001, so existing databases need no scheduling schema change. When both times exist, the overlap window applies, including completed loads. When either time is absent, there is a scheduling conflict only if both loads are boarding or airborne. The unique active-person rule still applies in every load state. Back-to-back restrictions use aircraft and sequence within the operating day. Unscheduled loads use creation time to determine the operating day.

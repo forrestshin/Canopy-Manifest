@@ -207,14 +207,14 @@ function LoadControls({ load, editableNeighbors, action, hasFlags, activeHold }:
   function plan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    void action.write(`${apiRoot}/loads/${load.id}/plan`, { plannedLocal: form.get('planned'), version: planVersion },
+    void action.write(`${apiRoot}/loads/${load.id}/plan`, { plannedLocal: form.get('planned') || null, version: planVersion },
       { method: 'PATCH', success: 'Planned time saved.', done: () => setPlanVersion(null) })
   }
   return (
     <div className="load-controls">
       <div className="block-actions">
         <Button type="button" className="secondary" disabled={!action.enabled || !planning}
-          onClick={() => setPlanVersion(planVersion === null ? load.version : null)}>{planVersion === null ? 'Edit time' : 'Close time editor'}</Button>
+          onClick={() => setPlanVersion(planVersion === null ? load.version : null)}>{planVersion === null ? load.plannedAt ? 'Edit time' : 'Add time' : 'Close time editor'}</Button>
         <Button type="button" className="secondary" disabled={!action.enabled || !planning || !previous}
           onClick={() => previous && reorder(previous)}>Move left</Button>
         <Button type="button" className="secondary" disabled={!action.enabled || !planning || !next}
@@ -225,7 +225,7 @@ function LoadControls({ load, editableNeighbors, action, hasFlags, activeHold }:
       {planning && planVersion !== null && <form onSubmit={plan} className="manifest-form">
         <fieldset disabled={!action.enabled}>
           <label className="manifest-field">Planned time (Denver)
-            <Input type="datetime-local" name="planned" required defaultValue={load.plannedAt ? denverLocal(load.plannedAt) : ''} />
+            <Input type="datetime-local" name="planned" defaultValue={load.plannedAt ? denverLocal(load.plannedAt) : ''} />
           </label>
           <Button type="submit">Save planned time</Button>
         </fieldset>
@@ -281,7 +281,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         </div>
         <div className="load-meta">
           <span>{aircraft}</span>
-          <span>{load.plannedAt ? <time dateTime={load.plannedAt}>{appointmentFormat.format(new Date(load.plannedAt))}</time> : 'No planned time'}</span>
+          <span>{load.plannedAt ? <time dateTime={load.plannedAt}>{appointmentFormat.format(new Date(load.plannedAt))}</time> : 'No time set'}</span>
           <strong className="seat-count"><Icon name="groups" /> <RollingValue value={load.assignments.length} /> / {load.capacity} seats{load.assignments.length >= load.capacity && <> <Icon name="warning" /> Full</>}</strong>
           <div className="seat-meter"><Meter label={`Load ${load.sequence} seats used`} value={load.assignments.length} max={load.capacity}
             critical={load.assignments.length >= load.capacity} /></div>
@@ -321,11 +321,11 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
   )
 }
 
-function Setup({ data, action, now }: { data: ManifestView; action: ManifestInteraction; now: string }) {
+function Setup({ data, action }: { data: ManifestView; action: ManifestInteraction }) {
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    void action.write(`${apiRoot}/loads`, { aircraftId: form.get('aircraft'), plannedLocal: form.get('planned') },
+    void action.write(`${apiRoot}/loads`, { aircraftId: form.get('aircraft'), plannedLocal: form.get('planned') || null },
       { success: 'Load created.' })
   }
   function changeDuration(event: FormEvent<HTMLFormElement>) {
@@ -343,7 +343,7 @@ function Setup({ data, action, now }: { data: ManifestView; action: ManifestInte
             <Select name="aircraft" required>{data.aircraft.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select>
           </label>
           <label className="manifest-field">Planned time (Denver)
-            <Input type="datetime-local" name="planned" defaultValue={denverLocal(now)} required />
+            <Input type="datetime-local" name="planned" />
           </label>
           <Button icon="add" type="submit">Create load</Button>
         </fieldset>
@@ -385,7 +385,7 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
     <div className="page-heading"><h1>Manifest</h1></div>
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     {data && <>
-      <Setup data={data} action={action} now={now} />
+      <Setup data={data} action={action} />
       <ReadinessPanel {...readiness} live={live} mutation={readinessAction} />
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement.sequence > 0 && <span key={announcement.sequence}>Manifest updated.</span>}

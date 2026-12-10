@@ -223,3 +223,8 @@ These defaults apply where the requirements leave a choice open. Change any of t
 - Fixed three-tier priority, with the tier count fixed in code.
 - A minimum of three samples before showing a turnaround estimate.
 - Instructors take at most one tandem passenger per load.
+
+
+### Revision 1 scheduling
+
+New loads may omit planned time and stay in sequence order. SQLite already allows NULL in `loads.planned_at` from migration 001, so existing databases need no scheduling schema change. When both times exist, the overlap window applies, including completed loads. When either time is absent, there is a scheduling conflict only if both loads are boarding or airborne. The unique active-person rule still applies in every load state. Back-to-back restrictions use aircraft and sequence within the operating day. Unscheduled loads use creation time to determine the operating day.

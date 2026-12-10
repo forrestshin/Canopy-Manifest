@@ -7,7 +7,7 @@ import type { createChangeWriter } from '../db/changes.js'
 import { requireVersion } from '../db/changes.js'
 import { manifestStore } from '../db/manifest.js'
 import type { AssignmentInput } from '../db/manifest.js'
-import { ManifestError, overlaps } from '../domain/manifest.js'
+import { ManifestError, schedulingConflict } from '../domain/manifest.js'
 import { readinessStore } from '../db/readiness.js'
 import { flagStore } from '../db/flags.js'
 import { workloadStore } from '../db/workload.js'
@@ -56,12 +56,10 @@ export function registerManifest(
     return store.duration()?.minutes ?? 30
   }
   function checkOverlap(personId: string, target: Load, minutes: number, movingFrom: string | null = null) {
-    if (!target.plannedAt) throw new ManifestError(409, 'PLANNED_TIME_REQUIRED', 'Set the planned time before assigning an instructor.')
-    const instant = target.plannedAt
-    const conflict = store.instructorSchedules(personId, target.id, movingFrom).find(other =>
-      other.plannedAt && overlaps(instant, other.plannedAt, minutes),
-    )
-    if (conflict) throw new ManifestError(409, 'INSTRUCTOR_OVERLAP', `This instructor overlaps Load ${conflict.sequence} within the ${minutes}-minute window.`)
+    const conflict = store.instructorSchedules(personId, target.id, movingFrom).find(other => schedulingConflict(target, other, minutes))
+    if (conflict) throw new ManifestError(409, 'INSTRUCTOR_OVERLAP', target.plannedAt && conflict.plannedAt
+      ? `This staff member overlaps Load ${conflict.sequence} within the ${minutes}-minute window.`
+      : `This staff member is already boarding or airborne on Load ${conflict.sequence}.`)
   }
   function checkPlan(load: Load, minutes: number) {
     for (const block of store.assignments(load.id)) {
@@ -146,25 +144,28 @@ export function registerManifest(
     schema: { params, body: object({ version }) },
   }, request => commit(request.session!.staffId, now => flags.clear(request.params.id, request.body.version, request.session!.staffId, now)))
 
-  app.post<{ Body: { aircraftId: string; plannedLocal: string } }>('/api/manifest/loads', {
-    schema: { body: object({ aircraftId: id, plannedLocal: local }) },
+  app.post<{ Body: { aircraftId?: string; plannedLocal?: string | null } }>('/api/manifest/loads', {
+    schema: { body: object({ aircraftId: id, plannedLocal: { ...local, type: ['string', 'null'] } }, []) },
   }, (request, reply) => {
     const load = commit(request.session!.staffId, now => {
-      if (!store.aircraft().some(aircraft => aircraft.id === request.body.aircraftId)) {
+      const aircraft = store.aircraft()
+      const aircraftId = request.body?.aircraftId ?? aircraft[0]?.id
+      if (!aircraftId || !aircraft.some(item => item.id === aircraftId)) {
         throw new ManifestError(400, 'UNKNOWN_AIRCRAFT', 'Choose an aircraft from the hub.')
       }
-      const result = store.create(request.body.aircraftId, planned(request.body.plannedLocal), now)
+      const time = request.body?.plannedLocal
+      const result = store.create(aircraftId, time == null ? null : planned(time), now)
       return { ...auditLoad('load_created', null, result), related: flags.reconcile(now), result }
     })
     return reply.code(201).send(load)
   })
 
-  app.patch<{ Params: Params; Body: { plannedLocal: string; version: number } }>('/api/manifest/loads/:id/plan', {
-    schema: { params, body: object({ plannedLocal: local, version }) },
+  app.patch<{ Params: Params; Body: { plannedLocal: string | null; version: number } }>('/api/manifest/loads/:id/plan', {
+    schema: { params, body: object({ plannedLocal: { ...local, type: ['string', 'null'] }, version }) },
   }, request => commit(request.session!.staffId, now => {
     const before = findLoad(request.params.id)
     requireEditable(before, request.body.version)
-    const plannedAt = planned(request.body.plannedLocal, before.plannedAt)
+    const plannedAt = request.body.plannedLocal === null ? null : planned(request.body.plannedLocal, before.plannedAt)
     checkPlan({ ...before, plannedAt }, duration())
     store.plan(before.id, plannedAt, now)
     const result = findLoad(before.id)
@@ -216,6 +217,7 @@ export function registerManifest(
       const delayReason = state === 'delayed' ? reason?.trim() || null : null
       if (state === 'delayed' && !delayReason) throw new ManifestError(400, 'DELAY_REASON_REQUIRED', 'Enter a reason for the delay.')
       for (const guard of guards) guard(before, state)
+      if (state === 'boarding' || state === 'airborne') checkPlan({ ...before, state }, duration())
       const related = []
       if (state === 'completed') {
         for (const block of store.complete(before.id, now)) related.push(auditAssignment('assignment_completed', block.id, before.id, before.id))

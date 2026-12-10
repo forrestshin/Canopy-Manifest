@@ -2,7 +2,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { AdminSettings, Restriction, RosterMember } from '../../../shared/src/workload.js'
 import { calculateWorkloads, rankInstructors } from '../domain/workload.js'
 import type { Commitment, Completion } from '../domain/workload.js'
-import { overlaps } from '../domain/manifest.js'
+import type { ManifestLoad } from '../../../shared/src/manifest.js'
+import { schedulingConflict } from '../domain/manifest.js'
 
 const settingsSql = `
   SELECT version, overweight_limit_lb AS overweightLimitLb, load_duration_minutes AS durationMinutes,
@@ -46,14 +47,15 @@ export function workloadStore(db: DatabaseSync) {
     })
   }
 
-  function overlapping(plannedAt: string, loadId: string, minutes: number) {
+  type Schedule = Pick<ManifestLoad, 'id' | 'plannedAt' | 'state'>
+  function overlapping(load: Schedule, minutes: number) {
     const schedules = db.prepare(`
-      SELECT a.staff_id AS staffId, l.planned_at AS plannedAt, l.sequence
+      SELECT a.staff_id AS staffId, l.planned_at AS plannedAt, l.state, l.sequence
       FROM assignments a JOIN loads l ON l.id = a.load_id
       WHERE a.block_type = 'instructor' AND a.state <> 'canceled'
-        AND l.state <> 'canceled' AND l.planned_at IS NOT NULL AND l.id <> ?
-    `).all(loadId) as unknown as { staffId: string; plannedAt: string; sequence: number }[]
-    return schedules.filter(other => overlaps(plannedAt, other.plannedAt, minutes))
+        AND l.state <> 'canceled' AND l.id <> ?
+    `).all(load.id) as unknown as (Pick<Schedule, 'plannedAt' | 'state'> & { staffId: string; sequence: number })[]
+    return schedules.filter(other => schedulingConflict(load, other, minutes))
   }
 
   return {
@@ -62,9 +64,8 @@ export function workloadStore(db: DatabaseSync) {
       const row = db.prepare(`${staffSql} WHERE s.id = ?`).get(id)
       return row && staffRow(row)
     },
-    rank(load: { id: string; plannedAt: string | null }, now: string, includeOptIn: boolean) {
-      if (!load.plannedAt) return []
-      const conflicts = overlapping(load.plannedAt, load.id, settings()?.durationMinutes ?? 30)
+    rank(load: Schedule, now: string, includeOptIn: boolean) {
+      const conflicts = overlapping(load, settings()?.durationMinutes ?? 30)
       const restricted = new Set(db.prepare(`
         SELECT a.staff_id FROM flags f JOIN assignments a ON a.id = f.assignment_id
         WHERE f.kind = 'restriction' AND f.status = 'open' AND f.retired_at IS NULL AND a.state = 'active'
@@ -73,13 +74,12 @@ export function workloadStore(db: DatabaseSync) {
     },
     assertDuration(minutes: number) {
       const active = db.prepare(`
-        SELECT a.staff_id AS staffId, l.id, l.planned_at AS plannedAt
+        SELECT a.staff_id AS staffId, l.id, l.state, l.planned_at AS plannedAt
         FROM assignments a JOIN loads l ON l.id = a.load_id
         WHERE a.block_type = 'instructor' AND a.state = 'active'
-      `).all() as unknown as { staffId: string; id: string; plannedAt: string | null }[]
+      `).all() as unknown as (Schedule & { staffId: string })[]
       for (const load of active) {
-        if (!load.plannedAt) continue
-        const other = overlapping(load.plannedAt, load.id, minutes).find(item => item.staffId === load.staffId)
+        const other = overlapping(load, minutes).find(item => item.staffId === load.staffId)
         if (other) return other.sequence
       }
       return null

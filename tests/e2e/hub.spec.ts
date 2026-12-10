@@ -985,3 +985,14 @@ if (process.env.CANOPY_RECORD_MOTION === '1') {
     })
   })
 }
+
+test('creates a load without a planned time and sets it later', async ({ page, hub }) => {
+  await openManifest(page, hub.origin)
+  await page.getByRole('button', { name: 'Create load', exact: true }).click()
+  const load = page.getByRole('region', { name: 'Load 5', exact: true })
+  await expect(load.getByText('No time set')).toBeVisible()
+  await load.getByRole('button', { name: 'Add time' }).press('Enter')
+  await load.getByLabel('Planned time (Denver)').fill('2026-12-05T15:00')
+  await load.getByRole('button', { name: 'Save planned time' }).press('Enter')
+  await expect(load.getByText('No time set')).toHaveCount(0)
+})

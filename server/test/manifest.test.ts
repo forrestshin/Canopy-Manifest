@@ -5,7 +5,7 @@ import type { BlockType, LoadState, ManifestLoad, ManifestView } from '../../sha
 import { createHub } from '../src/api/app.js'
 import { openDatabase } from '../src/db/connection.js'
 import { migrate } from '../src/db/migrations.js'
-import { ManifestError } from '../src/domain/manifest.js'
+import { ManifestError, schedulingConflict } from '../src/domain/manifest.js'
 import { demoCredentials } from '../src/seed/demo.js'
 import { seed } from '../src/seed/seed.js'
 
@@ -286,4 +286,27 @@ it('seeds exactly four loads with historical completions without duplicating the
   expect(db.prepare('SELECT count(*) AS n FROM jump_completions').get()?.n).toBe(5)
   await seed(db)
   expect(await board()).toEqual(first)
+})
+
+it('creates an untimed load, keeps sequence order, and plans it later', async () => {
+  const first = await create('12:00')
+  const response = await request('POST', '/loads', {})
+  expect(response.statusCode).toBe(201)
+  const load = response.json<ManifestLoad>()
+  expect(load.plannedAt).toBeNull()
+  await add(load, 'demo-instructor-1', 'instructor')
+  const timed = await request('PATCH', `/loads/${load.id}/plan`, {
+    version: (await view(load.id)).version, plannedLocal: '2026-12-05T09:00',
+  })
+  expect(timed.statusCode).toBe(200)
+  expect((await board()).loads.map(item => item.id)).toEqual([first.id, load.id])
+})
+
+it('uses time windows for timed loads and underway states for untimed loads', () => {
+  const boarding = { plannedAt: null, state: 'boarding' } as const
+  const airborne = { plannedAt: '2026-12-05T17:00:00Z', state: 'airborne' } as const
+  expect(schedulingConflict(boarding, airborne, 30)).toBe(true)
+  expect(schedulingConflict(boarding, { ...airborne, state: 'landed' }, 30)).toBe(false)
+  expect(schedulingConflict({ ...boarding, plannedAt: '2026-12-05T18:00:00Z' }, airborne, 30)).toBe(false)
+  expect(schedulingConflict({ ...boarding, plannedAt: '2026-12-05T17:10:00Z' }, airborne, 30)).toBe(true)
 })

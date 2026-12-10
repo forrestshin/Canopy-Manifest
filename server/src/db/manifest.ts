@@ -97,7 +97,7 @@ export function manifestStore(db: DatabaseSync) {
         }),
       }))
     },
-    create(aircraftId: string, plannedAt: string, now: string) {
+    create(aircraftId: string, plannedAt: string | null, now: string) {
       const id = randomUUID()
       db.prepare(`
         INSERT INTO loads (id, aircraft_id, sequence, planned_at, created_at, updated_at)
@@ -105,7 +105,7 @@ export function manifestStore(db: DatabaseSync) {
       `).run(id, aircraftId, plannedAt, now, now, aircraftId)
       return load(id)!
     },
-    plan(id: string, plannedAt: string, now: string) {
+    plan(id: string, plannedAt: string | null, now: string) {
       db.prepare('UPDATE loads SET planned_at = ?, version = version + 1, updated_at = ? WHERE id = ?').run(plannedAt, now, id)
     },
     sequence(id: string, sequence: number, now: string) {
@@ -136,10 +136,10 @@ export function manifestStore(db: DatabaseSync) {
     },
     instructorSchedules(id: string, exceptLoad: string, movingFrom: string | null) {
       return db.prepare(`
-        SELECT l.sequence, l.planned_at AS plannedAt FROM assignments b JOIN loads l ON l.id = b.load_id
+        SELECT l.sequence, l.state, l.planned_at AS plannedAt FROM assignments b JOIN loads l ON l.id = b.load_id
         WHERE b.person_id = ? AND b.block_type = 'instructor' AND b.state <> 'canceled'
-          AND l.id <> ? AND l.id IS NOT ? AND l.state <> 'canceled' AND l.planned_at IS NOT NULL
-      `).all(id, exceptLoad, movingFrom) as unknown as Pick<LoadRow, 'sequence' | 'plannedAt'>[]
+          AND l.id <> ? AND l.id IS NOT ? AND l.state <> 'canceled'
+      `).all(id, exceptLoad, movingFrom) as unknown as Pick<LoadRow, 'sequence' | 'plannedAt' | 'state'>[]
     },
     add(loadId: string, input: AssignmentInput, now: string) {
       const id = randomUUID()

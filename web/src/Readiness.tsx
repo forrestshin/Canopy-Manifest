@@ -200,7 +200,7 @@ export function TodayReadiness({ live, now, activeHold }: { live: LiveData; now:
       </div>
       {!!readiness.data?.loads.length ? <ul className="today-loads">{readiness.data.loads.map(load => <li key={load.id}>
         <a href="#manifest" className="text-link">Load {load.sequence}</a>
-        {load.plannedAt && <time dateTime={load.plannedAt}>{stamp.format(new Date(load.plannedAt))}</time>}
+        {load.plannedAt ? <time dateTime={load.plannedAt}>{stamp.format(new Date(load.plannedAt))}</time> : <span> · No time set</span>}
         <Estimate estimate={load.estimate} compact />
       </li>)}</ul> : <EmptyMessage>{readiness.data ? 'No upcoming loads.' : 'Waiting for load data from the hub.'}</EmptyMessage>}
     </Card>

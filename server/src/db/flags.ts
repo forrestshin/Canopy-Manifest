@@ -26,14 +26,14 @@ export function flagStore(db: DatabaseSync) {
     const threshold = settings?.overweightLimitLb ?? 220
     const restrictions = workload.restrictions().filter(rule => rule.active)
     const schedules = db.prepare(`
-      SELECT id, aircraft_id AS aircraftId, planned_at AS plannedAt, sequence FROM loads
-      WHERE state <> 'canceled' AND planned_at IS NOT NULL ORDER BY sequence, id
-    `).all() as unknown as ScheduledLoad[]
+      SELECT id, aircraft_id AS aircraftId, planned_at AS plannedAt, created_at AS createdAt, sequence FROM loads
+      WHERE state <> 'canceled' ORDER BY sequence, id
+    `).all() as unknown as (ScheduledLoad & { createdAt: string })[]
     const instructors = db.prepare(`
       SELECT staff_id AS staffId, load_id AS loadId FROM assignments
       WHERE block_type = 'instructor' AND state <> 'canceled'
     `).all() as unknown as { staffId: string; loadId: string }[]
-    const scheduledDays = new Map(schedules.map(load => [load.id, operatingDay(load.plannedAt!, boundary).day]))
+    const scheduledDays = new Map(schedules.map(load => [load.id, operatingDay(load.plannedAt ?? load.createdAt, boundary).day]))
 
     function adjacent(load: ScheduledLoad, staffId: string) {
       const day = scheduledDays.get(load.id)
