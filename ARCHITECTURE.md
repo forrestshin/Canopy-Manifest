@@ -317,3 +317,7 @@ On a marked demo hub running in development, open **Admin → Demo tools** to ad
 ### Customer filter menus
 
 Customer filters use hash-route query parameters and validated hub queries. The browser back and forward controls restore the prior selections. Load states and filters share the top-layer anchored menu surface, including its keyboard handling and reduced-motion entrance.
+
+### Media changes after booking
+
+The hub shares package restriction text and predicates with the browser and enforces them again inside the versioned booking transaction. A dedicated package update may mark an assigned customer Owes to record the add-on charge while preserving the existing assignment. The current check-in rules still govern new assignments and crew restoration. Historical flyer attachments keep their package requirement so correcting a completed load cannot recreate an invalid group. Package audit summaries store package IDs and paid status alongside the existing checklist summary. The Customers change topic refreshes the Manifest and open booking views.

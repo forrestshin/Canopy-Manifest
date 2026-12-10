@@ -846,3 +846,7 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 .anchored-menu-items .button { inline-size: 100%; text-align: start; }
 .menu-check { flex: none; inline-size: 1em; display: inline-grid; place-items: center; }
 .filter-count { min-block-size: 1.5em; padding-inline: var(--space-16px); }
+
+.load-state-popover.package-confirmation { inline-size: min(23rem, calc(100vw - var(--space-16px))); padding: var(--space-16px); }
+.package-confirmation form { display: grid; gap: var(--space-8px); }
+.package-confirmation h2 { margin-block: 0; }

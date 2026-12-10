@@ -4,7 +4,9 @@ import { defaultOverweightLimit } from '../../../shared/src/customers.js'
 import type { BookingInput, Customer, CustomerDetail, Package, ScheduleSummary, TrayPerson } from '../../../shared/src/customers.js'
 import { assessCheckIn } from '../domain/check-in.js'
 
-type CustomerRow = Omit<Customer, 'media' | 'waiverSigned' | 'hasActiveAssignment' | 'eligible' | 'missingPrerequisites' | 'overweight' | 'overweightLimitLb'> & {
+type CustomerRow = Omit<Customer, 'media' | 'packagePolicy' | 'waiverSigned' | 'hasActiveAssignment' | 'eligible' | 'missingPrerequisites' | 'overweight' | 'overweightLimitLb'> & {
+  flyerAttached: number
+  hasDeparted: number
   photos: number | null
   video: number | null
   flyer: number | null
@@ -17,13 +19,21 @@ const selectCustomer = `
     c.scheduled_at AS scheduledAt, c.package_id AS packageId, p.name AS packageName, p.price_cents AS priceCents,
     c.arrival_status AS arrivalStatus, c.weight_lb AS weightLb, c.weighed_at AS weighedAt,
     p.photos, p.video, p.flyer, c.waiver_signed AS waiverSigned, c.payment_status AS paymentStatus, c.version,
-    EXISTS (SELECT 1 FROM assignments a WHERE a.person_id = c.id AND a.state = 'active') AS hasActiveAssignment
+    EXISTS (SELECT 1 FROM assignments a WHERE a.person_id = c.id AND a.state = 'active') AS hasActiveAssignment,
+    EXISTS (SELECT 1 FROM assignments a JOIN assignments f ON f.media_parent_id = a.id
+      WHERE a.customer_id = c.id AND a.state <> 'canceled' AND f.state <> 'canceled') AS flyerAttached,
+    EXISTS (SELECT 1 FROM assignments a JOIN loads l ON l.id = a.load_id
+      WHERE a.customer_id = c.id AND a.state <> 'canceled'
+        AND (l.state IN ('airborne', 'landed', 'completed') OR a.state = 'completed' OR EXISTS (
+          SELECT 1 FROM jump_completions j WHERE j.assignment_id = a.id AND j.voided_at IS NULL
+        ))) AS hasDeparted
   FROM customers c LEFT JOIN packages p ON p.id = c.package_id
 `
 
-function describe({ photos, video, flyer, ...row }: CustomerRow, overweightLimitLb: number): Customer {
+function describe({ photos, video, flyer, flyerAttached, hasDeparted, ...row }: CustomerRow, overweightLimitLb: number): Customer {
   const checklist = { ...row, waiverSigned: row.waiverSigned === 1, hasActiveAssignment: row.hasActiveAssignment === 1 }
-  return { ...checklist, media: mediaAttributes({ photos, video, flyer }), ...assessCheckIn(checklist, overweightLimitLb), overweightLimitLb }
+  return { ...checklist, media: mediaAttributes({ photos, video, flyer }), ...assessCheckIn(checklist, overweightLimitLb), overweightLimitLb,
+    packagePolicy: { flyerAttached: Boolean(flyerAttached), hasDeparted: Boolean(hasDeparted) } }
 }
 
 export function customerSummary(customer: Customer): ScheduleSummary {
@@ -33,6 +43,7 @@ export function customerSummary(customer: Customer): ScheduleSummary {
     weightRecorded: customer.weightLb !== null,
     waiverSigned: customer.waiverSigned,
     paymentStatus: customer.paymentStatus,
+    packageId: customer.packageId,
   }
 }
 

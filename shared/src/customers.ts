@@ -49,6 +49,7 @@ export interface ScheduleSummary {
   weightRecorded: boolean
   waiverSigned: boolean
   paymentStatus: PaymentStatus
+  packageId?: string | null
 }
 
 export interface Customer {
@@ -71,6 +72,7 @@ export interface Customer {
   missingPrerequisites: string[]
   overweight: boolean
   overweightLimitLb: number
+  packagePolicy: { flyerAttached: boolean; hasDeparted: boolean }
   hasActiveAssignment: boolean
   version: number
 }
@@ -81,7 +83,15 @@ export interface Package extends MediaAttributes {
   priceCents: number
 }
 
-export type CustomerAction = 'created' | 'booking_updated' | 'rescheduled' | 'check_in_updated' | 'canceled'
+export type PackageChangeCustomer = Pick<Customer, 'id' | 'version' | 'packageId' | 'packageName' | 'priceCents' |
+  'paymentStatus' | 'packagePolicy' | 'media'>
+
+export function mediaChangeRestriction(policy: Customer['packagePolicy'], includesFlyer: boolean) {
+  if (!includesFlyer && policy.flyerAttached) return 'Remove the assigned media flyer before changing to this package.'
+  if (includesFlyer && policy.hasDeparted) return 'A package with a media flyer must be selected before the load is airborne.'
+}
+
+export type CustomerAction = 'media_package_updated' | 'created' | 'booking_updated' | 'rescheduled' | 'check_in_updated' | 'canceled'
 
 export interface CustomerDetail {
   customer: Customer

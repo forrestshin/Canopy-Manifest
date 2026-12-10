@@ -91,6 +91,7 @@ describe('customer API', () => {
       ['GET', '/api/customers'], ['GET', '/api/customers/demo-customer-1'], ['GET', '/api/packages'],
       ['GET', '/api/today'], ['GET', '/api/tray'], ['POST', '/api/customers'],
       ['PUT', '/api/customers/demo-customer-1'], ['PATCH', '/api/customers/demo-customer-1/check-in'],
+      ['PATCH', '/api/customers/demo-customer-1/media-package'],
       ['POST', '/api/customers/demo-customer-1/cancel'],
     ]
     for (const [method, url] of routes) expect((await app.inject({ method, url })).statusCode).toBe(401)
@@ -99,6 +100,39 @@ describe('customer API', () => {
       UPDATE accounts SET role = 'front_desk' WHERE id = 'demo-account';
     `)
     for (const [method, url] of routes) expect((await app.inject({ method, url, cookies })).statusCode).toBe(403)
+  })
+
+  it('applies customer filters in combination and rejects invalid filter values', async () => {
+    const person = await create('walk_in', { ...booked, packageId: 'demo-photos' })
+    const query = '/api/customers?name=Rivera&date=2026-08-19&status=missing&jump=tandem&media=P&paid=owes'
+    const matches = await app.inject({ url: query, cookies })
+    expect(matches.json().customers.map((row: Customer) => row.id)).toEqual([person.id])
+    expect((await app.inject({ url: query.replace('status=missing', 'status=ready'), cookies })).json().customers).toEqual([])
+    expect((await app.inject({ url: query.replace('media=P', 'media=X'), cookies })).statusCode).toBe(400)
+  })
+
+  it('versions and audits media changes while preserving assignments and enforcing flyer rules', async () => {
+    await seed(db, 'history')
+    const change = (id: number, packageId: string, version: number, paymentStatus = 'paid') => app.inject({
+      method: 'PATCH', url: `/api/customers/demo-customer-${id}/media-package`, cookies,
+      payload: { packageId, version, paymentStatus },
+    })
+    const versionOf = (id: number) => Number(db.prepare('SELECT version FROM customers WHERE id=?').get(`demo-customer-${id}`)?.version)
+    const assignedVersion = versionOf(13)
+    const downgrade = await change(13, 'demo-video', assignedVersion)
+    expect(downgrade.json()).toMatchObject({ version: assignedVersion + 1, media: { flyer: false }, hasActiveAssignment: true })
+    const upgrade = await change(13, 'demo-ultimate', assignedVersion + 1, 'owes')
+    expect(upgrade.json()).toMatchObject({ version: assignedVersion + 2, media: { flyer: true }, hasActiveAssignment: true,
+      eligible: false, paymentStatus: 'owes' })
+    expect((await change(13, 'demo-photos', assignedVersion)).json().code).toBe('VERSION_CONFLICT')
+    const history = (await app.inject({ url: '/api/customers/demo-customer-13', cookies })).json<CustomerDetail>().history
+    expect(history[0]).toMatchObject({ action: 'media_package_updated', before: { packageId: 'demo-video' },
+      after: { packageId: 'demo-ultimate', paymentStatus: 'owes' } })
+    expect((await change(3, 'demo-video', versionOf(3))).json().code).toBe('MEDIA_FLYER_ATTACHED')
+    expect((await change(2, 'demo-video', versionOf(2))).statusCode).toBe(200)
+    expect((await change(2, 'demo-ultimate', versionOf(2))).json().code).toBe('LOAD_ALREADY_AIRBORNE')
+    db.exec("UPDATE loads SET state='created' WHERE id='demo-load-1'; UPDATE assignments SET state='active' WHERE load_id='demo-load-1'")
+    expect((await change(2, 'demo-ultimate', versionOf(2))).json().code).toBe('LOAD_ALREADY_AIRBORNE')
   })
 
   it('creates a phone reservation and an arrived walk-in and serves the package prices', async () => {

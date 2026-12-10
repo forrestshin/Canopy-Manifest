@@ -1,6 +1,7 @@
 import { mediaLabels } from '../../shared/src/media.js'
 import { plural } from '../../shared/src/plural.js'
 import { AnchorMenu } from './ui/Anchored.js'
+import { MediaPackageMenu } from './MediaPackage.js'
 import { MediaBadge, MediaKey } from './Media.js'
 import { AnimatedNotice, Button, ButtonLink, Card, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Notice, PageHeader, SectionCard, Select, TextField, Toolbar } from './ui/index.js'
 import { useState } from 'react'
@@ -17,6 +18,7 @@ import { ResourceMessage } from './Operations.js'
 
 const bookingLabels = { reservation: 'Phone reservation', walk_in: 'Walk-in' } as const
 const historyLabels: Record<CustomerAction, string> = {
+  media_package_updated: 'Media package changed',
   created: 'Booking created', booking_updated: 'Booking edited', rescheduled: 'Booking rescheduled',
   check_in_updated: 'Check-in updated', canceled: 'Booking canceled',
 }
@@ -47,6 +49,7 @@ export function Customers({ live, query }: { live: LiveData; query: string }) {
     event.preventDefault()
     setFilter('name', String(new FormData(event.currentTarget).get('name') ?? '').trim())
   }
+  const packages = useResource<{ packages: Package[] }>('/api/packages', live)
   const date = params.get('date') ?? ''
   const customDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''
   const customers = data?.customers
@@ -93,7 +96,9 @@ export function Customers({ live, query }: { live: LiveData; query: string }) {
           </form>
         </Dialog>}
         {(error || !data) && <div className="panel-message"><ResourceMessage error={error} retry={retry} connected={live.connected} /></div>}
-        {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate />
+        {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate packageAction={customer =>
+          customer.jumpType === 'tandem' && customer.arrivalStatus !== 'canceled' &&
+          <MediaPackageMenu customer={customer} packages={packages.data?.packages ?? []} live={live} />} />
           : <div className="panel-message"><EmptyMessage>No customers match this search.</EmptyMessage></div>)}
       </Card>
     </>
@@ -250,6 +255,7 @@ function AuditItems({ before, after }: { before: ScheduleSummary | null; after: 
   if (before.weightRecorded !== after.weightRecorded) updates.push(after.weightRecorded ? 'Weight recorded' : 'Weight cleared')
   if (before.waiverSigned !== after.waiverSigned) updates.push(after.waiverSigned ? 'Waiver marked signed' : 'Waiver marked unsigned')
   if (before.paymentStatus !== after.paymentStatus) updates.push(`Paid status: ${paymentLabels[before.paymentStatus]} → ${paymentLabels[after.paymentStatus]}`)
+  if (Object.hasOwn(before, 'packageId') && before.packageId !== after.packageId) updates.push('Package selection changed')
   if (!updates.length) return null
   return <span>{updates.join(' · ')}</span>
 }
@@ -327,6 +333,8 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
         <SectionCard>
           <h2>Booking details</h2>
           <MediaBadge media={customer.media} /> <CustomerState customer={customer} />
+          {customer.jumpType === 'tandem' && customer.arrivalStatus !== 'canceled' &&
+            <MediaPackageMenu customer={customer} packages={packages.data?.packages ?? []} live={live} />}
           <dl className="booking-details">
             <div><dt>Type</dt><dd>{bookingLabels[customer.bookingType]} · {jumpLabels[customer.jumpType]}</dd></div>
             <div><dt>Scheduled arrival</dt><dd><time dateTime={customer.scheduledAt}>{appointmentFormat.format(new Date(customer.scheduledAt))}</time></dd></div>

@@ -103,7 +103,13 @@ export function manifestStore(db: DatabaseSync) {
             overweight: block.state === 'completed' && customer
               ? block.recordedWeight !== null && block.recordedWeight > customer.overweightLimitLb
               : customer?.overweight ?? false,
-            media: customer?.media, completionCounted: Boolean(block.completionCounted),
+            media: customer?.media,
+            packageChange: customer?.jumpType === 'tandem' ? {
+              id: customer.id, version: customer.version, packageId: customer.packageId, packageName: customer.packageName,
+              priceCents: customer.priceCents, paymentStatus: customer.paymentStatus, packagePolicy: customer.packagePolicy,
+              media: customer.media,
+            } : undefined,
+            completionCounted: Boolean(block.completionCounted),
             missingPrerequisites: block.state === 'active' ? customer?.missingPrerequisites ?? [] : [],
           }
         }),

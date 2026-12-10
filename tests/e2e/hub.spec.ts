@@ -1408,3 +1408,31 @@ test('combines customer filters with the keyboard and restores them from the URL
   await page.getByRole('button', { name: 'Clear filters', exact: true }).press('Enter')
   await expect(page).toHaveURL(/#customers$/)
 })
+
+test('changes a tandem media package by keyboard and adds the flyer slot in a second session', async ({ page, browser, hub }) => {
+  const other = await browser.newContext()
+  try {
+    const observer = await other.newPage()
+    await Promise.all([openManifest(page, hub.origin), openManifest(observer, hub.origin)])
+    const load = page.getByRole('region', { name: 'Load 4', exact: true })
+    const observed = observer.getByRole('region', { name: 'Load 4', exact: true })
+    const trigger = load.getByRole('button', { name: 'Media package', exact: true })
+    const choose = async (keys: string, difference: string, payment: string) => {
+      await trigger.press('Enter')
+      await page.keyboard.type(keys)
+      await page.keyboard.press('Enter')
+      const popover = page.getByRole('dialog', { name: 'Confirm media package' })
+      await expect(popover.getByText(difference, { exact: true })).toBeVisible()
+      await expect(popover.getByLabel('Paid status')).toHaveValue(payment)
+      await expect(popover.getByLabel('Paid status')).toBeFocused()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      await expect(popover).toHaveCount(0)
+    }
+    await choose('video', '−$90.00', 'paid')
+    await expect(observed.getByRole('button', { name: 'Media flyer slot' })).toHaveCount(0)
+    await choose('ultimate', '+$90.00', 'owes')
+    await expect(observed.getByRole('button', { name: 'Media flyer slot' })).toBeVisible()
+    await expect(observed.getByText('Missing: Paid status')).toBeVisible()
+  } finally { await other.close() }
+})

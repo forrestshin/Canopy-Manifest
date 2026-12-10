@@ -155,7 +155,10 @@ export function registerManifest(
     return assignment
   }
 
-  app.get('/api/manifest', () => ({ loads: store.view(), aircraft: store.aircraft(), duration: store.duration() ?? null, flags: flags.open() }))
+  app.get('/api/manifest', () => ({
+    loads: store.view(), aircraft: store.aircraft(), duration: store.duration() ?? null,
+    flags: flags.open(), packages: store.customers.packages(),
+  }))
   app.get('/api/workload', (): WorkloadView => {
     const asOf = new Date().toISOString()
     const instructors = workload.workload(asOf)

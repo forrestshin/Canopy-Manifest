@@ -1,13 +1,14 @@
 import { plural } from '../../shared/src/plural.js'
 import { TurnaroundChecklist } from './Turnaround.js'
-import { MediaBadge, MediaKey } from './Media.js'
+import { MediaKey } from './Media.js'
+import { MediaPackageMenu } from './MediaPackage.js'
 import { AnchorMenu } from './ui/Anchored.js'
 import { blockIcons } from './block-design.js'
 import { AnimatedNotice, Badge, Button, Choice, Dialog, EmptyMessage, FormField, FormRow, FormRowActions, Icon, Input, Notice, PageHeader, Meter, Progress, RollingValue, SectionCard, Select } from './ui/index.js'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
-import type { TrayPerson } from '../../shared/src/customers.js'
+import type { Package, TrayPerson } from '../../shared/src/customers.js'
 import { denverLocal } from '../../shared/src/denver-time.js'
 import { backwardTransition, durationBounds, editableLoad, followingLoads, loadStates, stateLabels, transitionUnavailable } from '../../shared/src/manifest.js'
 import type { BlockType, LoadState, ManifestAssignment, ManifestLoad, ManifestView } from '../../shared/src/manifest.js'
@@ -94,8 +95,8 @@ function CandidateSearch({ load, slot, action, live, close }: {
   )
 }
 
-function AssignmentBlock({ block, load, action, live, highlights, flags }: {
-  block: ManifestAssignment; load: ManifestLoad; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]
+function AssignmentBlock({ block, load, action, live, highlights, flags, packages }: {
+  block: ManifestAssignment; load: ManifestLoad; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]; packages: Package[]
 }) {
   const [showSlot, setShowSlot] = useState(false)
   const [selectedId, setSelected] = useState<string | null>(null)
@@ -140,7 +141,7 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
       onDragStart={event => action.start(event, item)}
       onDragEnd={action.end}>
       <div className="manifest-block-header">
-        <strong className="block-title">{block.name}</strong><MediaBadge media={block.media} />
+        <strong className="block-title">{block.name}</strong>{block.packageChange && <MediaPackageMenu customer={block.packageChange} packages={packages} live={live} compact />}
         <span className="block-type"><Icon name={blockIcons[block.blockType]} /> {blockLabels[block.blockType]} · {block.weightLb === null ? 'Weight unavailable' : `${block.weightLb} lb`}</span>
         <span className="block-state">
           {pending ? <Progress circular label="Saving assignment" />
@@ -186,7 +187,7 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
         onDragLeave={event => leaveDropTarget(event.currentTarget, event.relatedTarget)}
         onDrop={editable ? event => onDrop(event, action, load, nestedSlot) : undefined}>
         <span data-drop-aperture aria-hidden="true" />
-        {child ? <AssignmentBlock block={child} load={load} action={action} live={live} highlights={highlights} flags={flags} />
+        {child ? <AssignmentBlock block={child} load={load} action={action} live={live} highlights={highlights} flags={flags} packages={packages} />
           : editable ? <>
             <Button type="button" className="secondary slot-button" disabled={!action.enabled}
               onClick={() => action.picked ? action.place(action.picked, load, nestedSlot.type, block.id) : setShowSlot(!showSlot)}>
@@ -313,9 +314,9 @@ function LoadStateMenu({ load, loads, action, activeHold, hasFlags }: {
   </>
 }
 
-function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now, activeHold, readiness, mutation, isNext }: {
+function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now, activeHold, readiness, mutation, isNext, packages }: {
   load: ManifestLoad; loads: ManifestLoad[]; aircraft: string; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]; now: string
-  activeHold: boolean; readiness?: ReadinessView['loads'][number]; mutation: OperationalMutation; isNext: boolean
+  activeHold: boolean; readiness?: ReadinessView['loads'][number]; mutation: OperationalMutation; isNext: boolean; packages: Package[]
 }) {
   const [slot, setSlot] = useState<BlockType | null>(null)
   const [planVersion, setPlanVersion] = useState<number | null>(null)
@@ -364,7 +365,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
       </header>
       <div ref={assignments} className="load-assignment-list">
         {load.assignments.filter(block => !block.parentId).map(block => <AssignmentBlock key={block.id}
-          block={block} load={load} action={action} live={live} highlights={highlights} flags={flags} />)}
+          block={block} load={load} action={action} live={live} highlights={highlights} flags={flags} packages={packages} />)}
         {editable && <div className="load-slots" aria-label="Assignment slots">
           {slotTypes.map(type => <Button className={`secondary slot-button ${action.dragging && action.picked?.blockType === type ? 'drop-highlight' : ''}`}
             key={type} type="button" disabled={!action.enabled}
@@ -454,7 +455,7 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
   const snapshot = useMemo(() => new Map((data?.loads ?? []).flatMap(load => [
     [load.id, load.state + '|' + load.plannedAt] as const,
     ...load.assignments.map(block => [block.id, [
-      block.version, block.weightLb, block.overweight, block.name,
+      block.version, block.weightLb, block.overweight, block.name, block.packageChange?.version,
       data?.flags.filter(flag => flag.assignmentId === block.id).map(flag => `${flag.id}:${flag.version}`).join(','),
     ].join('|')] as const),
   ])), [data])
@@ -480,7 +481,7 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
       {!data.loads.length && <EmptyMessage>Create a load to start the manifest.</EmptyMessage>}
       <div ref={columns} className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}>
         {data.loads.map(load => <LoadColumn key={load.id} load={load} loads={data.loads}
-          aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now}
+          aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now} packages={data.packages}
           activeHold={activeHold} readiness={readiness.data?.loads.find(item => item.id === load.id)}
           mutation={readinessAction} isNext={readiness.data?.nextLoadId === load.id} />)}
         <Button variant="outlined" className="new-load-tile" type="button" icon="add" disabled={!action.enabled || !data.aircraft.length}

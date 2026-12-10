@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
-import { bookingTypes, customerStatuses, jumpTypes, paymentStatuses, weightBounds } from '../../../shared/src/customers.js'
-import type { BookingInput, BookingType, CheckInInput, Customer, CustomerAction, CustomerFilters } from '../../../shared/src/customers.js'
+import { bookingTypes, customerStatuses, jumpTypes, mediaChangeRestriction, paymentStatuses, weightBounds } from '../../../shared/src/customers.js'
+import type { BookingInput, BookingType, CheckInInput, Customer, CustomerAction, CustomerFilters, PaymentStatus } from '../../../shared/src/customers.js'
 import { denverDay, denverDayRange, denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
 import { mediaLetter } from '../../../shared/src/media.js'
 import { requireVersion } from '../db/changes.js'
@@ -143,16 +143,36 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     if (current.hasActiveAssignment && (rescheduled || request.body.jumpType !== current.jumpType || request.body.paymentStatus === 'owes')) {
       rejectAssigned()
     }
-    if (request.body.packageId !== current.packageId && !db.prepare('SELECT flyer FROM packages WHERE id = ?')
-      .get(request.body.packageId)?.flyer && db.prepare(`
-        SELECT 1 FROM assignments p JOIN assignments f ON f.media_parent_id = p.id
-        WHERE p.customer_id = ? AND p.state = 'active' AND f.state = 'active'
-      `).get(current.id)) {
-      throw new CustomerRequestError(409, 'MEDIA_FLYER_ATTACHED', 'Remove the assigned media flyer before changing to this package.')
-    }
+    if (request.body.packageId !== current.packageId) validatePackageChange(current, request.body.packageId)
     store.updateBooking(current.id, request.body, scheduledAt, now)
     return audit(rescheduled ? 'rescheduled' : 'booking_updated', current, find(current.id))
   }))
+
+  function validatePackageChange(current: Customer, packageId: string) {
+    const target = db.prepare('SELECT flyer FROM packages WHERE id = ?').get(packageId)
+    if (!target) throw new CustomerRequestError(400, 'INVALID_PACKAGE', 'Choose a package from the price list.')
+    const includesFlyer = Boolean(target.flyer)
+    const reason = mediaChangeRestriction(current.packagePolicy, includesFlyer)
+    if (reason) throw new CustomerRequestError(409, includesFlyer ? 'LOAD_ALREADY_AIRBORNE' : 'MEDIA_FLYER_ATTACHED', reason)
+  }
+
+  app.patch<{ Params: { id: string }; Body: { packageId: string; paymentStatus: PaymentStatus; version: number } }>(
+    '/api/customers/:id/media-package', {
+      schema: { params, body: object({ packageId: id, paymentStatus: { enum: paymentStatuses }, version }) },
+    }, request => commit(request.session!.staffId, now => {
+      const current = editable(request.params.id, request.body.version)
+      const { packageId, paymentStatus } = request.body
+      if (current.jumpType !== 'tandem') {
+        throw new CustomerRequestError(400, 'MEDIA_PACKAGE_TANDEM_ONLY', 'Only tandem bookings can change media packages here.')
+      }
+      if (packageId === current.packageId) {
+        throw new CustomerRequestError(409, 'PACKAGE_UNCHANGED', 'Choose a different package.')
+      }
+      validatePackageChange(current, packageId)
+      db.prepare(`UPDATE customers SET package_id = ?, payment_status = ?, updated_at = ?, version = version + 1
+        WHERE id = ?`).run(packageId, paymentStatus, now, current.id)
+      return audit('media_package_updated', current, find(current.id))
+    }))
 
   app.patch<{ Params: { id: string }; Body: CheckInInput & { version: number } }>('/api/customers/:id/check-in', {
     schema: { params, body: object({

@@ -282,3 +282,7 @@ On a marked demo hub running in development, open **Admin → Demo tools** to ad
 ### Customer filters
 
 The Customers list combines name search with Denver date, check-in status, jump type, media letter, and payment filters. The hub applies the intersection. Missing steps means an arrived customer with incomplete check-in. Ready means an eligible customer without an active assignment. An active assignment satisfies On a load. Relative dates resolve on the hub. The URL retains the filter selection and the list announces its result count.
+
+### Changes to tandem media packages
+
+The booking list, booking detail, and passenger block offer a package change menu. The confirmation shows the package names, dollar difference, and paid or owes choice. A price increase resets the suggested choice to Owes for a previously Paid booking. Package and payment update together with a version check and audit. An attached flyer, including a retained historical attachment, prevents replacing the flyer package with one that excludes flyers. Adding a flyer package requires a load that has yet to depart. Non-flyer add-ons are available after the jump when no flyer is attached. A pending payment affects eligibility for future assignment and leaves existing assignments in place.

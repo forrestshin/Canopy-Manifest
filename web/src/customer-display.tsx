@@ -1,6 +1,7 @@
 import { MediaBadge } from './Media.js'
 import { Badge, DataTable, Icon, TableRow } from './ui/index.js'
 import { jumpLabels } from '../../shared/src/customers.js'
+import type { ReactNode } from 'react'
 import type { Customer } from '../../shared/src/customers.js'
 import { hubTimeZone } from '../../shared/src/hub.js'
 
@@ -20,7 +21,7 @@ export function CustomerState({ customer }: { customer: Customer }) {
     <div className="customer-state">
       <Badge icon={eligible ? 'check_circle' : arrivalStatus === 'canceled' ? 'close' : 'warning'}
         tone={arrivalStatus === 'canceled' ? 'neutral' : eligible ? 'good' : 'warning'}>
-        {arrivalStatus === 'canceled' ? 'Canceled' : eligible ? hasActiveAssignment ? 'On a load' : 'Ready for assignment' : 'Check-in incomplete'}
+        {arrivalStatus === 'canceled' ? 'Canceled' : hasActiveAssignment ? 'On a load' : eligible ? 'Ready for assignment' : 'Check-in incomplete'}
       </Badge>
       {missingPrerequisites.length > 0 && <span className="state-detail">Missing: {missingPrerequisites.join(', ')}</span>}
       {overweight && <span className="state-detail"><Icon name="warning" /> Overweight · above {overweightLimitLb} lb</span>}
@@ -28,7 +29,7 @@ export function CustomerState({ customer }: { customer: Customer }) {
   )
 }
 
-export function CustomerTable({ customers, showDate = false }: { customers: Customer[]; showDate?: boolean }) {
+export function CustomerTable({ customers, showDate = false, packageAction }: { customers: Customer[]; showDate?: boolean; packageAction?: (customer: Customer) => ReactNode }) {
   return (
     <DataTable>
         <thead><tr><th scope="col">Customer</th><th scope="col">Scheduled arrival</th><th scope="col">Check-in</th></tr></thead>
@@ -37,6 +38,7 @@ export function CustomerTable({ customers, showDate = false }: { customers: Cust
             <th scope="row">
               <a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a> <MediaBadge media={customer.media} />
               <span className="state-detail">{jumpLabels[customer.jumpType]} · {customer.bookingType === 'walk_in' ? 'Walk-in' : 'Reservation'}</span>
+              {packageAction?.(customer)}
             </th>
             <td><time dateTime={customer.scheduledAt}>{(showDate ? appointmentFormat : arrivalTimeFormat).format(new Date(customer.scheduledAt))}</time></td>
             <td><CustomerState customer={customer} /></td>

@@ -59,21 +59,26 @@ interface MenuOption {
   icon?: string
   reason?: string
 }
-export function AnchorMenu({ label, accessibleLabel, description, options, selected, active, onChoose, disabled, icon }:
+export function AnchorMenu({ label, accessibleLabel, description, options, selected, active, onChoose, disabled, icon, buttonRef }:
   { label: ReactNode; accessibleLabel: string; description?: string; options: MenuOption[]; selected?: string;
-    active?: boolean; onChoose: (id: string) => void; disabled?: boolean; icon?: string }) {
+    active?: boolean; onChoose: (id: string) => void; disabled?: boolean; icon?: string; buttonRef?: RefObject<HTMLButtonElement | null> }) {
   const id = useId()
-  const anchor = useRef<HTMLButtonElement>(null)
+  const internalAnchor = useRef<HTMLButtonElement>(null)
+  const anchor = buttonRef ?? internalAnchor
   const [open, setOpen] = useState(false)
   const typed = useRef({ value: '', at: 0 })
   const selectedMenu = selected !== undefined
   const first = options.find(option => !option.reason)?.id
+  function show() {
+    typed.current = { value: '', at: 0 }
+    setOpen(true)
+  }
   return <>
     <Button ref={anchor} type="button" variant={active ? 'tonal' : 'outlined'} icon={icon} disabled={disabled}
       aria-label={accessibleLabel} aria-description={description} aria-expanded={open} aria-controls={open ? id : undefined}
-      aria-haspopup={selectedMenu ? 'menu' : undefined} onClick={() => setOpen(!open)}
+      aria-haspopup={selectedMenu ? 'menu' : undefined} onClick={() => open ? setOpen(false) : show()}
       onKeyDown={event => {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true) }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); show() }
       }}>{label}<span className="state-chevron" aria-hidden="true" /></Button>
     <AnchoredSurface anchor={anchor} id={id} open={open} onClose={() => setOpen(false)} label={accessibleLabel}
       role={selectedMenu ? 'menu' : 'group'} className="load-state-menu">

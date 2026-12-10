@@ -1,5 +1,5 @@
 import type { AssignmentFlag } from './workload.js'
-import type { TrayPerson } from './customers.js'
+import type { Package, PackageChangeCustomer, TrayPerson } from './customers.js'
 
 export const loadStates = ['created', 'boarding', 'airborne', 'landed', 'completed', 'delayed', 'canceled'] as const
 export type LoadState = typeof loadStates[number]
@@ -33,6 +33,7 @@ export interface ManifestAssignment extends Omit<TrayPerson, 'id'> {
   version: number
   missingPrerequisites: string[]
   completionCounted?: boolean
+  packageChange?: PackageChangeCustomer
 }
 
 export interface ManifestLoad {
@@ -48,6 +49,7 @@ export interface ManifestLoad {
 }
 
 export interface ManifestView {
+  packages: Package[]
   aircraft: { id: string; name: string }[]
   loads: ManifestLoad[]
   flags: AssignmentFlag[]
