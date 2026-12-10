@@ -13,16 +13,14 @@
   100% { opacity: 0; }
 }
 
-@keyframes canopy-pending {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .46; }
-}
+@keyframes canopy-pending { to { rotate: 1turn; } }
 
 .route-enter, .panel-enter { animation: canopy-fade var(--motion-short) var(--ease-enter) both; }
 .seat-count, .load-state-label { animation: canopy-enter var(--motion-medium) var(--ease-enter) both; }
-.pending-icon { animation: canopy-pending 1.1s var(--ease-standard) infinite; }
+.live-marker[data-confirmed='true']::after { animation-duration: var(--duration-medium4); }
+.block-state .ui-progress.circular { inline-size: 1rem; block-size: 1rem; flex: none; animation: canopy-pending var(--motion-spinner) linear infinite; }
 .live-marker { position: relative; }
-.live-marker[data-live-highlight='true']::after {
+.live-marker:is([data-live-highlight='true'],[data-confirmed='true'])::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -31,6 +29,7 @@
   outline: 2px solid var(--amber-outline);
   outline-offset: -2px;
   box-shadow: inset 4px 0 0 var(--amber);
+  background: var(--tertiary-container);
   animation: canopy-highlight var(--motion-highlight) var(--ease-standard) both;
 }
 
@@ -61,12 +60,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root { --motion-offset: 0px; --motion-lift: 1; --motion-short: 0ms; --motion-medium: 120ms; --motion-long: 0ms; }
-  .pending-icon { animation: none; }
+  .block-state .ui-progress.circular { animation: none; }
 }
 :root[data-reduced-motion='true'] {
   --motion-offset: 0px; --motion-lift: 1; --motion-short: 0ms; --motion-medium: 120ms; --motion-long: 0ms;
 }
-:root[data-reduced-motion='true'] .pending-icon { animation: none; }
+:root[data-reduced-motion='true'] .block-state .ui-progress.circular { animation: none; }
 
 /* Reserve the origin and target hit boxes during native drag. */
 .person-block[data-dragging="true"] { border-style: dashed; background: var(--surface-container); color: var(--on-surface); }

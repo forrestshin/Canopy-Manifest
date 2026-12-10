@@ -13,7 +13,7 @@ import type { LiveData } from './data.js'
 import { fromLoad, fromTray } from './manifest-interaction.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
 import { ResourceMessage } from './Operations.js'
-import { leaveDropTarget, markDropTarget, settleBlock, stopMotion, useLayoutSpring, useLiveHighlights } from './motion.js'
+import { leaveDropTarget, markDropTarget, motionMs, settleBlock, stopMotion, useLayoutSpring, useLiveHighlights } from './motion.js'
 import type { AssignmentFlag } from '../../shared/src/workload.js'
 import { RankedInstructors } from './RankedInstructors.js'
 import { Estimate, InstructorReadiness, ReadinessPanel, useReadiness } from './Readiness.js'
@@ -102,7 +102,15 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
   const settled = action.settled?.id === block.id ? action.settled : null
   const element = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (settled && element.current) settleBlock(element.current, settled.nested, settled.point)
+    const node = element.current
+    if (!settled || !node) return
+    settleBlock(node, settled.nested, settled.point)
+    node.dataset.confirmed = 'true'
+    const expiry = window.setTimeout(() => delete node.dataset.confirmed, motionMs('medium4'))
+    return () => {
+      window.clearTimeout(expiry)
+      delete node.dataset.confirmed
+    }
   }, [settled])
   return (
     <div ref={element} onPointerDown={event => {
@@ -118,7 +126,8 @@ function AssignmentBlock({ block, load, action, live, highlights, flags }: {
         <strong className="block-title">{block.name}</strong>
         <span className="block-type"><Icon name={blockIcons[block.blockType]} /> {blockLabels[block.blockType]} · {block.weightLb === null ? 'Weight unavailable' : `${block.weightLb} lb`}</span>
         <span className="block-state">
-          <span className={pending ? 'pending-icon' : undefined}><Icon name={pending ? 'schedule' : block.overweight || block.missingPrerequisites.length ? 'warning' : 'check'} /></span>
+          {pending ? <Progress circular label="Saving assignment" />
+            : <Icon name={block.overweight || block.missingPrerequisites.length ? 'warning' : 'check'} />}
           {' '}{pending ? 'Saving assignment' : block.missingPrerequisites.length
             ? `Missing: ${block.missingPrerequisites.join(', ')}`
             : block.overweight ? 'Overweight' : block.state === 'completed' ? 'Completed' : 'Assigned'}
@@ -359,13 +368,16 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
       data?.flags.filter(flag => flag.assignmentId === block.id).map(flag => `${flag.id}:${flag.version}`).join(','),
     ].join('|')] as const),
   ])), [data])
-  const highlights = useLiveHighlights(snapshot, action.settled?.id)
+  const { highlights, announcement } = useLiveHighlights(snapshot, action.settled?.id)
   return <div className="manifest-layout"><div className="manifest-board">
     <div className="page-heading"><h1>Manifest</h1></div>
     {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     {data && <>
       <Setup data={data} action={action} now={now} />
       <ReadinessPanel {...readiness} live={live} mutation={readinessAction} />
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement.sequence > 0 && <span key={announcement.sequence}>Manifest updated.</span>}
+      </div>
       <div className="manifest-messages" aria-live="polite">
         <AnimatedNotice show={Boolean(action.error)} tone="error" icon="error" role="alert">{action.error}</AnimatedNotice>
         <AnimatedNotice show={Boolean(action.pending)} tone="neutral" icon="schedule" role="status">Saving to the hub…</AnimatedNotice>

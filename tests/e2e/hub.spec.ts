@@ -339,18 +339,26 @@ test('drags an instructor and a nested passenger onto a load and returns both to
 
   let release = () => {}
   const waitForHub = new Promise<void>(resolve => { release = resolve })
+  let committed = () => {}
+  const atHub = new Promise<void>(resolve => { committed = resolve })
   await page.route('**/api/manifest/loads/*/assignments', async route => {
+    const response = await route.fetch()
+    committed()
     await waitForHub
-    await route.continue()
+    await route.fulfill({ response })
   }, { times: 1 })
   try {
     await dragBlock(page, instructor, load.getByRole('button', { name: 'Instructor slot' }))
+    await atHub
     await expect(instructor).toHaveClass(/block-pending/)
+    await expect(instructor.getByRole('progressbar', { name: 'Saving assignment' })).toBeVisible()
+    await expect(page.getByText('Assignment added.', { exact: true })).toHaveCount(0)
     await expect(load.getByText('0 / 18 seats')).toBeVisible()
   } finally {
     release()
   }
   await expect(load.locator('.block-title').getByText('Ellis Hart', { exact: true })).toBeVisible()
+  await expect(load.locator('[data-confirmed]')).toHaveCount(1)
   await dragBlock(page, passenger, load.getByRole('button', { name: 'Tandem passenger slot' }))
   const nested = load.locator('.instructor-mouth .manifest-block')
   await expect(nested.getByText('Theo Park', { exact: true })).toBeVisible()
@@ -485,6 +493,7 @@ test('highlights an assignment received by a second session, then clears the hig
     await load.getByRole('button', { name: 'Instructor slot' }).click()
     const block = observerLoad.locator('.manifest-block').filter({ hasText: 'Rowan Finch' })
     await expect(block).toHaveAttribute('data-live-highlight', 'true')
+    await expect(observer.getByText('Manifest updated.', { exact: true })).toHaveCount(1)
     expect(await block.evaluate(element => getComputedStyle(element, '::after').animationName)).toBe('canopy-highlight')
     await expect(block).not.toHaveAttribute('data-live-highlight', 'true')
   } finally {

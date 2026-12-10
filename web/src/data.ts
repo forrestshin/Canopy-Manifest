@@ -29,14 +29,15 @@ export interface LiveData {
   connected: boolean
   revision: string
   refresh: () => void
+  awaitingAcknowledgment?: boolean
 }
 
-export function useResource<T>(path: string, { connected, revision }: LiveData) {
+export function useResource<T>(path: string, { connected, revision, awaitingAcknowledgment }: LiveData) {
   const [state, setState] = useState<ResourceState<T>>({ path })
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (!connected) return
+    if (!connected || awaitingAcknowledgment) return
     const controller = new AbortController()
     const timeout = window.setTimeout(() => {
       controller.abort()
@@ -60,7 +61,7 @@ export function useResource<T>(path: string, { connected, revision }: LiveData) 
       window.clearTimeout(timeout)
       controller.abort()
     }
-  }, [path, connected, revision, attempt])
+  }, [path, connected, revision, attempt, awaitingAcknowledgment])
 
   return {
     data: state.path === path ? state.data : undefined,

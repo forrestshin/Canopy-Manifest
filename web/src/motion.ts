@@ -235,12 +235,14 @@ export function useTrayMotion(list: RefObject<HTMLUListElement | null>, people: 
 export function useLiveHighlights(snapshot: Map<string, string>, localId?: string) {
   const previous = useRef(snapshot)
   const expirations = useRef(new Map<string, number>())
+  const [announcement, setAnnouncement] = useState({ sequence: 0, count: 0 })
   const [highlights, setHighlights] = useState<ReadonlySet<string>>(new Set())
   useLayoutEffect(() => {
     const before = previous.current
     previous.current = snapshot
     const changed = before.size ? [...snapshot].filter(([id, value]) => id !== localId && before.get(id) !== value) : []
     if (!changed.length) return
+    setAnnouncement(current => ({ sequence: current.sequence + 1, count: changed.length }))
     setHighlights(current => new Set([...current, ...changed.map(([id]) => id)]))
     for (const [id] of changed) {
       window.clearTimeout(expirations.current.get(id))
@@ -253,5 +255,5 @@ export function useLiveHighlights(snapshot: Map<string, string>, localId?: strin
   useLayoutEffect(() => () => {
     for (const timer of expirations.current.values()) window.clearTimeout(timer)
   }, [])
-  return highlights
+  return { highlights, announcement }
 }

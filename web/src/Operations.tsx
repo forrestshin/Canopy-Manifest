@@ -1,6 +1,6 @@
 import { blockIcons } from './block-design.js'
 import { useLayoutEffect, useRef } from 'react'
-import { Button, ButtonLink, Card, EmptyMessage, Icon, Notice } from './ui/index.js'
+import { Button, ButtonLink, Card, EmptyMessage, Icon, Notice, Progress } from './ui/index.js'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { Customer, TodayView, TrayPerson } from '../../shared/src/customers.js'
 import { arrivalTimeFormat, CustomerState } from './customer-display.js'
@@ -62,9 +62,10 @@ export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: 
                   onDragEnd={manifest?.end}>
                   <span className="block-title">{person.name}</span>
                   <span className="block-type"><Icon name={blockIcons[person.blockType]} /> {blockLabels[person.blockType]}{person.weightLb !== null && ` · ${person.weightLb} lb`}</span>
-                  <span className="block-state"><span className={manifest?.pending === person.id ? 'pending-icon' : undefined}>
-                    <Icon name={manifest?.pending === person.id ? 'schedule' : person.overweight ? 'warning' : 'check'} /></span>
-                    {' '}{person.overweight ? 'Ready · Overweight' : person.source === 'customer' ? 'Ready' : 'Available'}
+                  <span className="block-state">
+                    {manifest?.pending === person.id ? <><Progress circular label="Saving assignment" /> Saving assignment</>
+                      : <><Icon name={person.overweight ? 'warning' : 'check'} />
+                        {person.overweight ? 'Ready · Overweight' : person.source === 'customer' ? 'Ready' : 'Available'}</>}
                   </span>
                   {manifest && <Button type="button" icon="drag_indicator" className="subtle tray-pick" disabled={!manifest.enabled}
                     aria-pressed={manifest.picked?.id === person.id} aria-label={`Pick ${person.name}`}

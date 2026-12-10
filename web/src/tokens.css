@@ -214,7 +214,8 @@
   --scrim-opacity: 32%;
   --focus-width: 2px;
   --focus-offset: 2px;
-  --motion-highlight: 650ms;
+  --motion-highlight: 600ms;
+  --motion-spinner: 1000ms;
   --motion-lift: 1.045;
   --motion-offset: 0.5rem;
   --ease-spring: linear(0, .56 25%, .99 48%, 1.06 65%, 1 88%, 1);

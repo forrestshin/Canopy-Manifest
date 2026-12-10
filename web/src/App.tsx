@@ -48,6 +48,8 @@ export function App() {
   const live = { connected, revision: `${revision}:${snapshot ? denverDay(snapshot.asOf) : ''}`, refresh: invalidate }
   const motion = useMotionPreference()
   const manifest = useManifestInteraction(live, isManifest)
+  // Other sessions may observe the commit while this browser is still awaiting its HTTP receipt.
+  const manifestLive = { ...live, awaitingAcknowledgment: manifest.pending !== null }
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
   const hold = snapshot?.weatherHold
@@ -113,10 +115,10 @@ export function App() {
             </AnimatedNotice>
             <AnimatedNotice show={signOutError} tone="error" icon="error" role="alert">Could not sign out. Try again when the hub is connected.</AnimatedNotice>
           </div>
-      {!isGallery && <UnassignedTray live={live} manifest={isManifest ? manifest : undefined} />}
+      {!isGallery && <UnassignedTray live={isManifest ? manifestLive : live} manifest={isManifest ? manifest : undefined} />}
       <main key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
         {isGallery && Gallery ? <Suspense fallback={<p>Loading gallery…</p>}><Gallery /></Suspense>
-          : isManifest ? <Manifest live={live} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
+          : isManifest ? <Manifest live={manifestLive} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
           : isAdmin ? <Admin live={live} />
           : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
           : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />
