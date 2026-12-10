@@ -30,10 +30,17 @@ const filterMenus = [
   { key: 'status', label: 'Status', choices: customerStatuses },
   { key: 'jump', label: 'Jump type', choices: jumpLabels },
   { key: 'media', label: 'Media package', choices: {
-    none: 'None', ...Object.fromEntries(Object.entries(mediaLabels).map(([letter, name]) => [letter, `${letter} · ${name}`])),
+    ...Object.fromEntries(Object.entries(mediaLabels).map(([letter, name]) => [letter, letter === 'N' ? 'None (N)' : `${letter} · ${name}`])),
   } },
   { key: 'paid', label: 'Paid', choices: paymentLabels },
 ]
+
+function BookingMedia({ customer, packages, live }: { customer: Customer; packages: Package[]; live: LiveData }) {
+  if (customer.jumpType !== 'tandem') return null
+  return customer.arrivalStatus === 'canceled'
+    ? <MediaBadge type={customer.jumpType} media={customer.media} />
+    : <MediaPackageMenu customer={customer} packages={packages} live={live} />
+}
 
 export function Customers({ live, query }: { live: LiveData; query: string }) {
   const [pickDate, setPickDate] = useState(false)
@@ -71,7 +78,8 @@ export function Customers({ live, query }: { live: LiveData; query: string }) {
         </form>
         <Toolbar className="filter-fields" aria-label="Customer filters">
           {filterMenus.map(({ key, label, choices }) => {
-            const value = params.get(key) ?? ''
+            const raw = params.get(key) ?? ''
+            const value = key === 'media' && raw === 'none' ? 'N' : raw
             const options = [{ id: '', label: 'All' }, ...Object.entries(choices).map(([id, label]) => ({ id, label }))]
             const current = key === 'date' && customDate ? customDate : options.find(option => option.id === value)?.label ?? 'All'
             return <AnchorMenu key={key} label={`${label}: ${current}`} accessibleLabel={`${label}: ${current}`}
@@ -96,9 +104,8 @@ export function Customers({ live, query }: { live: LiveData; query: string }) {
           </form>
         </Dialog>}
         {(error || !data) && <div className="panel-message"><ResourceMessage error={error} retry={retry} connected={live.connected} /></div>}
-        {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate packageAction={customer =>
-          customer.jumpType === 'tandem' && customer.arrivalStatus !== 'canceled' &&
-          <MediaPackageMenu customer={customer} packages={packages.data?.packages ?? []} live={live} />} />
+        {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate mediaIndicator={customer =>
+          <BookingMedia customer={customer} packages={packages.data?.packages ?? []} live={live} />} />
           : <div className="panel-message"><EmptyMessage>No customers match this search.</EmptyMessage></div>)}
       </Card>
     </>
@@ -332,14 +339,15 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
       <div className="detail-column">
         <SectionCard>
           <h2>Booking details</h2>
-          <MediaBadge media={customer.media} /> <CustomerState customer={customer} />
-          {customer.jumpType === 'tandem' && customer.arrivalStatus !== 'canceled' &&
-            <MediaPackageMenu customer={customer} packages={packages.data?.packages ?? []} live={live} />}
+          <CustomerState customer={customer} />
           <dl className="booking-details">
             <div><dt>Type</dt><dd>{bookingLabels[customer.bookingType]} · {jumpLabels[customer.jumpType]}</dd></div>
             <div><dt>Scheduled arrival</dt><dd><time dateTime={customer.scheduledAt}>{appointmentFormat.format(new Date(customer.scheduledAt))}</time></dd></div>
             <div><dt>Phone</dt><dd>{customer.phone}</dd></div>
-            <div><dt>Package</dt><dd>{customer.packageName ?? 'No package'}{customer.priceCents !== null && ` · ${price(customer.priceCents)}`}</dd></div>
+            <div><dt>Package</dt><dd className="booking-package">
+              <span>{customer.packageName ?? 'No package'}{customer.priceCents !== null && ` · ${price(customer.priceCents)}`}</span>
+              <BookingMedia customer={customer} packages={packages.data?.packages ?? []} live={live} />
+            </dd></div>
             <div><dt>Arrival</dt><dd>{arrivalLabels[customer.arrivalStatus]}</dd></div>
             <div><dt>Paid status</dt><dd>{paymentLabels[customer.paymentStatus]}</dd></div>
             {customer.arrivalStatus === 'canceled' && <>

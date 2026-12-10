@@ -1,4 +1,4 @@
-import type { MediaAttributes } from './media.js'
+import type { MediaAttributes, MediaLetter } from './media.js'
 
 export const jumpTypes = ['tandem', 'fun_jumper', 'aff'] as const
 export type JumpType = typeof jumpTypes[number]
@@ -20,7 +20,7 @@ export interface CustomerFilters {
   date?: string
   status?: keyof typeof customerStatuses
   jump?: JumpType
-  media?: 'none' | 'P' | 'V' | 'B' | 'U'
+  media?: 'none' | MediaLetter
   paid?: PaymentStatus
 }
 

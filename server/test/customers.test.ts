@@ -109,6 +109,10 @@ describe('customer API', () => {
     expect(matches.json().customers.map((row: Customer) => row.id)).toEqual([person.id])
     expect((await app.inject({ url: query.replace('status=missing', 'status=ready'), cookies })).json().customers).toEqual([])
     expect((await app.inject({ url: query.replace('media=P', 'media=X'), cookies })).statusCode).toBe(400)
+    for (const filter of ['N', 'none']) {
+      const { customers } = (await app.inject({ url: `/api/customers?media=${filter}`, cookies })).json()
+      expect(customers.map((item: { id: string }) => item.id)).toEqual(['demo-customer-9', 'demo-customer-12'])
+    }
   })
 
   it('versions and audits media changes while preserving assignments and enforcing flyer rules', async () => {

@@ -1,6 +1,6 @@
 import { plural } from '../../shared/src/plural.js'
 import { TurnaroundChecklist } from './Turnaround.js'
-import { MediaKey } from './Media.js'
+import { MediaGlyph, MediaKey } from './Media.js'
 import { MediaPackageMenu } from './MediaPackage.js'
 import { AnchorMenu, AnchoredSurface } from './ui/Anchored.js'
 import { blockIcons } from './block-design.js'
@@ -9,7 +9,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, FormEvent, RefObject } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { Package, TrayPerson } from '../../shared/src/customers.js'
-import { mediaLabels, mediaLetter } from '../../shared/src/media.js'
+import { mediaLetter, mediaNames } from '../../shared/src/media.js'
 import { denverLocal } from '../../shared/src/denver-time.js'
 import { backwardTransition, durationBounds, editableLoad, followingLoads, loadStates, stateLabels, transitionUnavailable } from '../../shared/src/manifest.js'
 import type { BlockType, LoadState, ManifestAssignment, ManifestLoad, ManifestView } from '../../shared/src/manifest.js'
@@ -147,7 +147,7 @@ function TandemPicker({ load, slot, action, live, anchor, surfaceId, close, plac
           onMouseDown={event => event.preventDefault()} onClick={() => choose(person)}>
           <span className="tandem-candidate-heading">
             <strong>{person.name}</strong><span>{person.weightLb} lb</span>
-            {letter && <span className="media-badge" role="img" aria-label={mediaLabels[letter]}>{letter}</span>}
+            <span role="img" aria-label={`Media package: ${mediaNames[letter]}`}><MediaGlyph letter={letter} /></span>
             {person.bestFit && <Badge icon="check">Best fit</Badge>}
           </span>
           {person.reason && <span>{person.reason}</span>}
@@ -208,7 +208,8 @@ function AssignmentBlock({ block, load, action, live, highlights, flags, package
       onDragStart={event => action.start(event, item)}
       onDragEnd={action.end}>
       <div className="manifest-block-header">
-        <strong className="block-title">{block.name}</strong>{block.packageChange && <MediaPackageMenu customer={block.packageChange} packages={packages} live={live} compact />}
+        <strong className="block-title">{block.name}</strong>{block.blockType === 'tandem_passenger' && block.packageChange &&
+          <MediaPackageMenu customer={block.packageChange} packages={packages} live={live} />}
         <span className="block-type"><Icon name={blockIcons[block.blockType]} /> {blockLabels[block.blockType]}{block.weightLb !== null && ` · ${block.weightLb} lb`}</span>
         <span className="block-state">
           {pending ? <Progress circular label="Saving assignment" />

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { ComponentProps, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Icon } from './index.js'
 
@@ -11,7 +11,7 @@ export function AnchoredSurface({ anchor, id, open, onClose, children, className
     const panel = surface.current
     const button = anchor.current
     if (!open || !panel || !button) return
-    if (!native) panel.showPopover()
+    if (!native && !panel.matches(':popover-open')) panel.showPopover()
     const position = () => {
       const rect = button.getBoundingClientRect()
       const gap = 8
@@ -64,11 +64,13 @@ interface MenuOption {
   id: string
   label: string
   icon?: string
+  content?: ReactNode
   reason?: string
 }
-export function AnchorMenu({ label, accessibleLabel, description, options, selected, active, onChoose, disabled, icon, buttonRef }:
+export function AnchorMenu({ label, accessibleLabel, description, options, selected, active, onChoose, disabled, icon, buttonRef, triggerProps, menuClassName }:
   { label: ReactNode; accessibleLabel: string; description?: string; options: MenuOption[]; selected?: string;
-    active?: boolean; onChoose: (id: string) => void; disabled?: boolean; icon?: string; buttonRef?: RefObject<HTMLButtonElement | null> }) {
+    active?: boolean; onChoose: (id: string) => void; disabled?: boolean; icon?: string; buttonRef?: RefObject<HTMLButtonElement | null>; menuClassName?: string
+    triggerProps?: Pick<ComponentProps<typeof Button>, 'className' | 'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur' | 'onClick' | 'onKeyDown'> }) {
   const id = useId()
   const internalAnchor = useRef<HTMLButtonElement>(null)
   const anchor = buttonRef ?? internalAnchor
@@ -79,6 +81,12 @@ export function AnchorMenu({ label, accessibleLabel, description, options, selec
   function menu() { return document.getElementById(id) }
   function showSelection() {
     typed.current = { value: '', at: 0 }
+    const panel = menu()
+    // A light-dismiss can close the browser popover before React receives its toggle event.
+    if (selectedMenu && panel && !panel.matches(':popover-open')) {
+      panel.showPopover()
+      panel.querySelector<HTMLElement>('[data-anchor-focus]')?.focus({ preventScroll: true })
+    }
     setOpen(true)
   }
   function close() {
@@ -87,11 +95,15 @@ export function AnchorMenu({ label, accessibleLabel, description, options, selec
     setOpen(false)
   }
   return <>
-    <Button ref={anchor} type="button" variant={active ? 'tonal' : 'outlined'} icon={icon} disabled={disabled}
+    <Button {...triggerProps} ref={anchor} type="button" variant={active ? 'tonal' : 'outlined'} icon={icon} disabled={disabled}
       aria-label={accessibleLabel} aria-description={description} aria-expanded={open} aria-controls={id}
       aria-haspopup={selectedMenu ? 'menu' : undefined} popoverTarget={selectedMenu ? undefined : id}
-      onClick={selectedMenu ? () => open ? close() : showSelection() : undefined}
+      onClick={event => {
+        triggerProps?.onClick?.(event)
+        if (selectedMenu) menu()?.matches(':popover-open') ? close() : showSelection()
+      }}
       onKeyDown={event => {
+        triggerProps?.onKeyDown?.(event)
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
         event.preventDefault()
         if (selectedMenu) {
@@ -104,7 +116,7 @@ export function AnchorMenu({ label, accessibleLabel, description, options, selec
     <AnchoredSurface native={!selectedMenu} anchor={anchor} id={id} open={open} onClose={() => setOpen(false)}
       onOpen={selectedMenu ? undefined : showSelection}
       label={selectedMenu ? accessibleLabel : 'Load state options'}
-      role={selectedMenu ? 'menu' : 'group'} className="load-state-menu">
+      role={selectedMenu ? 'menu' : 'group'} className={`load-state-menu ${menuClassName ?? ''}`}>
       <div role={selectedMenu ? 'none' : undefined} className="anchored-menu-items" onKeyDown={event => {
         if (selectedMenu && event.key === 'Tab') { close(); anchor.current?.focus(); return }
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
@@ -119,19 +131,19 @@ export function AnchorMenu({ label, accessibleLabel, description, options, selec
           const now = performance.now()
           const value = (now - typed.current.at < 500 ? typed.current.value : '') + event.key.toLocaleLowerCase()
           typed.current = { value, at: now }
-          next = buttons.find(button => button.textContent?.trim().toLocaleLowerCase().startsWith(value))
+          next = buttons.find(button => button.dataset.menuLabel?.toLocaleLowerCase().startsWith(value))
         }
         if (next) { event.preventDefault(); next.focus() }
       }}>
         {options.map(option => <div key={option.id} role={selectedMenu ? 'none' : undefined}>
           <Button type="button" variant="text" icon={option.icon} disabled={Boolean(option.reason)}
             role={selectedMenu ? 'menuitemradio' : undefined} aria-checked={selectedMenu ? selected === option.id : undefined}
-            data-anchor-focus={option.id === first ? '' : undefined} tabIndex={selectedMenu ? -1 : undefined}
+            data-menu-label={option.label} data-anchor-focus={option.id === first ? '' : undefined} tabIndex={selectedMenu ? -1 : undefined}
             aria-describedby={option.reason ? `${id}-${option.id}` : undefined} onClick={() => {
               close()
               anchor.current?.focus({ preventScroll: true })
               onChoose(option.id)
-            }}>{selectedMenu && <span className="menu-check">{selected === option.id && <Icon name="check" />}</span>}{option.label}</Button>
+            }}>{selectedMenu && <span className="menu-check">{selected === option.id && <Icon name="check" />}</span>}{option.content ?? option.label}</Button>
           {option.reason && <p id={`${id}-${option.id}`} className="muted">{option.reason}</p>}
         </div>)}
       </div>

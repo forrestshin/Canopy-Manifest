@@ -7,6 +7,8 @@ import { seed } from '../../server/src/seed/seed.js'
 import { demoCredentials } from '../../server/src/seed/demo.js'
 
 const capturePhase = process.env.POLISH_CAPTURE
+const mediaCapture = process.env.POLISH_MEDIA_CAPTURE
+if (mediaCapture && !['before', 'after'].includes(mediaCapture)) throw new Error('POLISH_MEDIA_CAPTURE must be before or after.')
 if (capturePhase && !['before', 'after'].includes(capturePhase)) throw new Error('POLISH_CAPTURE must be before or after.')
 
 async function capture(page: Page, width: number, screen: string, fullPage = false) {
@@ -110,6 +112,32 @@ async function audit(page: Page) {
       }
     }
 
+    const bookingTable = first('.booking-table')
+    if (bookingTable) {
+      const scroller = bookingTable.parentElement!
+      if (scroller.scrollWidth > scroller.clientWidth + 1) errors.push('Customer columns overflow horizontally')
+      const mediaColumn = bookingTable.querySelectorAll('th[scope="col"]')[1]
+      const mediaWidth = mediaColumn.getBoundingClientRect().width
+      if (mediaWidth < 95 || mediaWidth > 121) errors.push('Media column is outside its fixed-width range')
+      for (const row of bookingTable.querySelectorAll('tbody tr')) {
+        const lines = [...row.querySelectorAll('.customer-first-line')]
+        const centers = lines.map(line => {
+          const first = line.firstElementChild ?? line
+          const box = first.getBoundingClientRect()
+          return first.matches('a, time')
+            ? box.top + Number.parseFloat(getComputedStyle(first).lineHeight) / 2
+            : midY(box)
+        })
+        if (lines.length !== 4 || Math.max(...centers) - Math.min(...centers) > 2) errors.push(`Customer first line centers differ: ${centers.map(value => Math.round(value)).join(', ')}`)
+        const chip = row.querySelector('.media-package-chip')
+        if (chip) {
+          const height = chip.getBoundingClientRect().height
+          const rem = Number.parseFloat(getComputedStyle(root).fontSize)
+          if (height > 2 * rem + 1 || chip.getBoundingClientRect().width > mediaWidth - 2) errors.push('Media chip is too large')
+        }
+      }
+    }
+
     const profiles = [...document.querySelectorAll('.instructor-profile')].filter(visible)
     for (const [index, card] of profiles.entries()) {
       const top = card.getBoundingClientRect().top
@@ -159,6 +187,7 @@ async function audit(page: Page) {
 for (const width of [1280, 1366, 1440, 1536, 1920]) {
   for (const dpr of [1, 2]) {
     for (const textSize of [100, 150]) {
+      if (mediaCapture && (dpr !== 2 || textSize !== 100)) continue
       if (capturePhase && (dpr !== 2 || textSize !== 100 || ![1440, 1920].includes(width))) continue
       test(`polish layout at ${width}px · DPR ${dpr} · ${textSize}% text`, async ({ browser }) => {
         const db = openDatabase(':memory:')
@@ -181,6 +210,17 @@ for (const width of [1280, 1366, 1440, 1536, 1920]) {
           await page.getByLabel('Username').fill(demoCredentials.username)
           await page.getByLabel('Password').fill(demoCredentials.password)
           await page.getByRole('button', { name: 'Sign in' }).click()
+          if (mediaCapture) {
+            await page.goto(origin + '/#customers')
+            await expect(page.getByRole('table').getByRole('row')).toHaveCount(14)
+            await expect(page.getByRole('table').getByRole('button', { name: /^Media package/ }).first()).toBeEnabled()
+            await page.evaluate(() => document.fonts.ready.then(() => undefined))
+            await page.screenshot({
+              path: `docs/design/polish-3/${mediaCapture}/${width}-customers.jpg`,
+              type: 'jpeg', quality: 85, animations: 'disabled',
+            })
+            return
+          }
           const screens = [
             ['today', () => page.getByRole('heading', { name: 'Expected arrivals' })],
             ['customers', () => page.getByRole('button', { name: 'Search', exact: true })],
@@ -206,8 +246,8 @@ for (const width of [1280, 1366, 1440, 1536, 1920]) {
               await page.evaluate(() => scrollTo(0, 0))
             }
             if (capturePhase && route === 'customers/demo-customer-1') {
-              await page.getByRole('button', { name: 'Media package', exact: true }).click()
-              await page.getByRole('menuitemradio', { name: 'Video', exact: true }).click()
+              await page.getByRole('button', { name: /^Media package: Photos\. Change\.$/ }).click()
+              await page.getByRole('menuitemradio', { name: /^Video\b/ }).click()
               await expect(page.getByRole('dialog', { name: 'Confirm media package' })).toBeVisible()
               await capture(page, width, 'customers-package-confirmation')
               await page.keyboard.press('Escape')

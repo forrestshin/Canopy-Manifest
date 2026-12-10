@@ -919,3 +919,35 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 .workload-recent > .workload-heading .button { justify-self: end; white-space: nowrap; }
 .workload-donut { margin-inline: auto; }
 .tabular { font-variant-numeric: tabular-nums; }
+
+.booking-table { table-layout: fixed; overflow-wrap: anywhere; }
+.booking-name-column { width: 26%; }
+.booking-media-column { width: clamp(96px, 7rem, 120px); }
+.booking-arrival-column { width: 28%; }
+.customer-first-line {
+  display: flex;
+  align-items: flex-start;
+  min-block-size: var(--space-32px);
+}
+.customer-first-line > :is(a, time) { line-height: var(--space-32px); }
+.customer-first-line > :is(.badge, .media-indicator) { margin-block-start: var(--space-4px); }
+.media-indicator { display: inline-grid; border-radius: var(--shape-full); }
+.button.media-package-chip {
+  inline-size: max-content;
+  min-block-size: var(--space-32px);
+  padding: 0 var(--space-8px);
+  gap: var(--space-4px);
+}
+.media-package-menu { inline-size: min(22rem, calc(100vw - var(--space-16px))); }
+.media-package-option {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8px);
+}
+.media-package-price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.booking-package { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8px); }
+@media (max-width: 46rem) {
+  .booking-table :is(th, td) { padding-inline: var(--space-4px); }
+}

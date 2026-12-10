@@ -174,8 +174,8 @@ export function TopAppBar({ title, children, raised }: { title: string; children
   </header>
 }
 
-export function DataTable(props: ComponentProps<'table'>) {
-  return <div className="table-scroll"><table className="customers-table" {...props} /></div>
+export function DataTable({ className, ...props }: ComponentProps<'table'>) {
+  return <div className="table-scroll"><table className={`customers-table ${className ?? ''}`} {...props} /></div>
 }
 
 export function EmptyMessage({ children }: { children: ReactNode }) {

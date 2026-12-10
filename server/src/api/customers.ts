@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { bookingTypes, customerStatuses, jumpTypes, mediaChangeRestriction, paymentStatuses, weightBounds } from '../../../shared/src/customers.js'
 import type { BookingInput, BookingType, CheckInInput, Customer, CustomerAction, CustomerFilters, PaymentStatus } from '../../../shared/src/customers.js'
 import { denverDay, denverDayRange, denverLocal, fromDenverLocal } from '../../../shared/src/denver-time.js'
-import { mediaLetter } from '../../../shared/src/media.js'
+import { customerMediaLetter, mediaLabels } from '../../../shared/src/media.js'
 import { requireVersion } from '../db/changes.js'
 import type { createChangeWriter } from '../db/changes.js'
 import { flagStore } from '../db/flags.js'
@@ -84,7 +84,7 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
       date: { type: 'string', pattern: '^(?:today|tomorrow|yesterday|[0-9]{4}-[0-9]{2}-[0-9]{2})$' },
       status: { enum: Object.keys(customerStatuses) },
       jump: { enum: jumpTypes },
-      media: { enum: ['none', 'P', 'V', 'B', 'U'] },
+      media: { enum: ['none', ...Object.keys(mediaLabels)] },
       paid: { enum: paymentStatuses },
     }, []) },
   }, request => {
@@ -105,7 +105,7 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
         canceled: customer.arrivalStatus === 'canceled',
       }
       return (!status || matches[status]) && (!jump || customer.jumpType === jump)
-        && (!media || (mediaLetter(customer.media) ?? 'none') === media)
+        && (!media || customerMediaLetter(customer.jumpType, customer.media) === (media === 'none' ? 'N' : media))
         && (!paid || customer.paymentStatus === paid)
     }) }
   })

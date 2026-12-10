@@ -108,3 +108,9 @@ The Chromium capture runs passed at 1440 and 1920 CSS px, DPR 2. The audit and s
 The final `npm run test:verify` passed 265 Vitest tests across 15 files, all 60 Chromium tests, and the development, production, and fresh-demo startup smoke checks. The fresh-demo smoke check created a missing database, restarted with a backed-up reset, enabled the four-minute timer, and turned it off in Admin. Command tests confirmed that production and unmarked files were refused, with their bytes and directory entries intact. A simulated clock verified generation and stopping. The smoke check used a temporary database path.
 
 Earlier browser runs hit a focus assertion in the keyboard walkthrough and an ambiguous selector during a tray refresh. The flyer test now targets the tray control explicitly. The final run passed both tests.
+
+## Polish 3 media indicator
+
+`npm run test:verify` passed 265 Vitest tests across 15 files, all 61 Chromium tests, and the development, production, and fresh-demo startup smoke checks. The browser tests covered mouse and keyboard menu operation, package confirmation and focus return, the N filter, the display-only draggable tray indicator, and live Manifest updates in a second session. The geometry matrix verified first-line centers within 2 CSS pixels, compact chips, and horizontal fit at five widths across DPR 1 and 2 and 100% and 150% text.
+
+Both screenshot runs passed five captures at DPR 2. The captures use the fictional history-rich demo. Firefox, Safari, screen readers, and physical touch devices were outside this run. [Before and after](design/polish-3/README.md)

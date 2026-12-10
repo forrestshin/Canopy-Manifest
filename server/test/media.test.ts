@@ -1,10 +1,16 @@
 import { expect, it } from 'vitest'
-import { mediaLetter } from '../../shared/src/media.js'
+import { customerMediaLetter, mediaLetter } from '../../shared/src/media.js'
 import { openDatabase } from '../src/db/connection.js'
 import { migrate } from '../src/db/migrations.js'
 
 it('derives package letters and enforces video for a flyer', () => {
-  expect(mediaLetter()).toBeNull()
+  expect(mediaLetter()).toBe('N')
+  expect(mediaLetter({ photos: false, video: false, flyer: false })).toBe('N')
+  expect(customerMediaLetter('tandem', null)).toBe('N')
+  expect(customerMediaLetter('tandem_passenger', null)).toBe('N')
+  for (const type of ['fun_jumper', 'aff', 'instructor', 'media_flyer'] as const) {
+    expect(customerMediaLetter(type, { photos: true, video: true, flyer: true })).toBeNull()
+  }
   expect(mediaLetter({ photos: true, video: false, flyer: false })).toBe('P')
   expect(mediaLetter({ photos: false, video: true, flyer: false })).toBe('V')
   expect(mediaLetter({ photos: true, video: true, flyer: false })).toBe('B')
