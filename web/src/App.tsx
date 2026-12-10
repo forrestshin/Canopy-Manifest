@@ -1,5 +1,5 @@
-import { AnimatedNotice, Badge, Button, Icon, Input, Menu, TabLink } from '../../shared/src/ui.js'
-import { useEffect, useState } from 'react'
+import { AnimatedNotice, Badge, Button, Icon, Input, Menu, NavigationRail, RailLink, TopAppBar } from './ui/index.js'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { hubTimeZone } from '../../shared/src/hub.js'
 import { useHub } from './useHub.js'
 import { denverDay } from '../../shared/src/denver-time.js'
@@ -11,6 +11,8 @@ import { useManifestInteraction } from './manifest-interaction.js'
 import { elapsed } from './Workload.js'
 import { WeatherControl } from './WeatherControl.js'
 import { useMotionPreference } from './motion.js'
+
+const Gallery = import.meta.env.VITE_CANOPY_DESIGN_GALLERY === '1' ? lazy(() => import('./DesignGallery.js')) : null
 
 const dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: hubTimeZone, dateStyle: 'long' })
 const dateTimeFormat = new Intl.DateTimeFormat('en-US', {
@@ -28,11 +30,21 @@ export function App() {
   }, [])
   const isManifest = path === 'manifest' || path === 'workload'
   const isAdmin = path === 'admin'
+  const isGallery = path === 'design-gallery' && Gallery !== null
+  const [raised, setRaised] = useState(false)
+  useEffect(() => {
+    const update = () => setRaised(window.scrollY > 0)
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
   useEffect(() => {
     if (path === 'workload') document.getElementById('workload-title')?.focus()
   }, [path])
   const isCustomers = path === 'customers' || path.startsWith('customers/')
   const customerId = path.startsWith('customers/') ? path.slice('customers/'.length) : ''
+  const title = isGallery ? 'Design gallery' : isAdmin ? 'Admin' : path === 'workload' ? 'Workload'
+    : isManifest ? 'Manifest' : customerId === 'new' ? 'New booking' : isCustomers ? 'Customers' : 'Today'
   const live = { connected, revision: `${revision}:${snapshot ? denverDay(snapshot.asOf) : ''}`, refresh: invalidate }
   const motion = useMotionPreference()
   const manifest = useManifestInteraction(live, isManifest)
@@ -61,38 +73,32 @@ export function App() {
   }
 
   return (
-    <>
-      <header className="hub-header">
-        <div className="header-inner">
-          <div className="hub-topline">
-            <div className="hub-brand"><span className="hub-emblem"><Icon name="airplanemode_active" /></span><span className="wordmark">Canopy Manifest</span></div>
-            <div className="hub-status">
-              <time className="hub-date" dateTime={date.toISOString()}><Icon name="schedule" />{dateFormat.format(date)}</time>
-              <Badge icon={stale ? 'cloud_off' : connected ? 'cloud_done' : 'schedule'}
-                tone={stale ? 'error' : connected ? 'good' : 'neutral'}>{connectionLabel}</Badge>
-              <Badge icon={hold?.active ? 'pause' : 'wb_sunny'} tone={hold?.active ? 'warning' : 'neutral'}>
-                {hold?.active ? 'Weather hold active' : hold ? 'No weather hold' : 'Weather status unknown'}
-              </Badge>
-              <WeatherControl hold={hold} live={live} />
-              <Menu label="Display">
-                <label className="motion-toggle"><Input type="checkbox" checked={motion.reduced}
-                  onChange={event => motion.setReduced(event.target.checked)} /> <Icon name="motion_photos_off" /> Reduce motion</label>
-                <p>Canopy also follows your system preference.</p>
-              </Menu>
-              <Button className="secondary" icon="logout" type="button" disabled={!connected || signingOut} onClick={() => void signOut()}>
-                {signingOut ? 'Signing out…' : 'Sign out'}
-              </Button>
-            </div>
-          </div>
-          <nav aria-label="Main navigation">
-            <ul className="main-nav">
-              <li><TabLink href="#today" icon="schedule" selected={!isCustomers && !isManifest && !isAdmin}>Today</TabLink></li>
-              <li><TabLink href="#customers" icon="groups" selected={isCustomers}>Customers</TabLink></li>
-              <li><TabLink href="#manifest" icon="view_kanban" selected={path === 'manifest'}>Manifest</TabLink></li>
-              <li><TabLink href="#workload" icon="groups" selected={path === 'workload'}>Workload</TabLink></li>
-              <li><TabLink href="#admin" icon="tune" selected={isAdmin}>Admin</TabLink></li>
-            </ul>
-          </nav>
+    <div className="app-shell">
+      <TopAppBar title={title} raised={raised}>
+        <time className="hub-date" dateTime={date.toISOString()}><Icon name="schedule" />{dateFormat.format(date)}</time>
+        <Badge icon={stale ? 'cloud_off' : connected ? 'cloud_done' : 'schedule'}
+          tone={stale ? 'error' : connected ? 'good' : 'neutral'}>{connectionLabel}</Badge>
+        <Badge icon={hold?.active ? 'pause' : 'wb_sunny'} tone={hold?.active ? 'error' : 'neutral'}>
+          {hold?.active ? 'Weather hold active' : hold ? 'No weather hold' : 'Weather status unknown'}
+        </Badge>
+        <WeatherControl hold={hold} live={live} />
+        <Menu label="DZM" icon="groups">
+          <label className="motion-toggle"><Input type="checkbox" checked={motion.reduced}
+            onChange={event => motion.setReduced(event.target.checked)} /> <Icon name="motion_photos_off" /> Reduce motion</label>
+          <p>Canopy also follows your system preference.</p>
+          <Button variant="text" icon="logout" type="button" disabled={!connected || signingOut} onClick={() => void signOut()}>
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </Button>
+        </Menu>
+      </TopAppBar>
+      <NavigationRail>
+        <li><RailLink href="#today" icon="schedule" selected={!isCustomers && !isManifest && !isAdmin && !isGallery}>Today</RailLink></li>
+        <li><RailLink href="#customers" icon="groups" selected={isCustomers}>Customers</RailLink></li>
+        <li><RailLink href="#manifest" icon="view_kanban" selected={path === 'manifest'}>Manifest</RailLink></li>
+        <li><RailLink href="#workload" icon="inventory_2" selected={path === 'workload'}>Workload</RailLink></li>
+        <li><RailLink href="#admin" icon="tune" selected={isAdmin}>Admin</RailLink></li>
+      </NavigationRail>
+      <div className="app-content">
           <div className="header-notices">
             <AnimatedNotice show={stale} tone="error" icon="cloud_off" role="alert">
               <strong>Hub unreachable. Edits are disabled.</strong>
@@ -107,17 +113,17 @@ export function App() {
             </AnimatedNotice>
             <AnimatedNotice show={signOutError} tone="error" icon="error" role="alert">Could not sign out. Try again when the hub is connected.</AnimatedNotice>
           </div>
-        </div>
-      </header>
-      <UnassignedTray live={live} manifest={isManifest ? manifest : undefined} />
+      {!isGallery && <UnassignedTray live={live} manifest={isManifest ? manifest : undefined} />}
       <main key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
-        {isManifest ? <Manifest live={live} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
+        {isGallery && Gallery ? <Suspense fallback={<p>Loading gallery…</p>}><Gallery /></Suspense>
+          : isManifest ? <Manifest live={live} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
           : isAdmin ? <Admin live={live} />
           : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />
           : customerId ? <BookingDetail key={customerId} id={customerId} live={live} />
           : isCustomers ? <Customers live={live} />
           : <Today live={live} now={date.toISOString()} activeHold={!!hold?.active} />}
       </main>
-    </>
+      </div>
+    </div>
   )
 }

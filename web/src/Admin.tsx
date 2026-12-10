@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { AnimatedNotice, Button, EmptyMessage, Input, Select } from '../../shared/src/ui.js'
+import { AnimatedNotice, Button, Card, Choice, EmptyMessage, Input, Segmented, Select } from './ui/index.js'
 import { durationBounds } from '../../shared/src/manifest.js'
 import { availabilityValues, restrictionKinds } from '../../shared/src/workload.js'
 import type { AdminSettings, AdminView, Restriction, RestrictionKind, RosterMember } from '../../shared/src/workload.js'
@@ -37,7 +37,7 @@ function Editor({ controls, label, save, children, submit = 'Save changes' }: Ed
   return <form className="admin-editor" aria-label={label} onSubmit={event => void onSubmit(event)}>
     <fieldset className="admin-fields" disabled={controls.disabled}>
       {children}
-      <Button type="submit">{submit}</Button>
+      <div className="admin-save-bar"><Button type="submit">{submit}</Button></div>
     </fieldset>
   </form>
 }
@@ -92,13 +92,10 @@ function StaffEditor({ person, controls }: { person?: RosterMember; controls: Ad
     <label className="manifest-field">Availability<Select name="availability" defaultValue={person?.availability ?? 'available'}>
       {availabilityValues.map(value => <option key={value} value={value}>{availabilityLabels[value]}</option>)}
     </Select></label>
-    <label className="phase-check"><Input type="checkbox" checked={instructor} onChange={event => setInstructor(event.target.checked)} /> Instructor</label>
-    <label className="phase-check"><Input type="checkbox" name="media" defaultChecked={person?.media} /> Media flyer</label>
-    {instructor && <label className="manifest-field">Priority tier
-      <Select name="tier" defaultValue={person?.tier ?? 3}>
-        <option value="1">Tier 1</option><option value="2">Tier 2</option><option value="3">Tier 3 · Opt-in</option>
-      </Select>
-    </label>}
+    <Choice kind="checkbox" label="Instructor" checked={instructor} onChange={event => setInstructor(event.target.checked)} />
+    <Choice kind="checkbox" label="Media flyer" name="media" defaultChecked={person?.media} />
+    {instructor && <Segmented label="Priority tier" name="tier" defaultValue={String(person?.tier ?? 3)}
+      options={[{ value: '1', label: 'Tier 1' }, { value: '2', label: 'Tier 2' }, { value: '3', label: 'Tier 3 · Opt-in' }]} />}
   </Editor>
 }
 
@@ -123,7 +120,7 @@ function RestrictionEditor({ staff, restriction, controls }: { staff: RosterMemb
     {kind === 'operational_note' && <label className="manifest-field">Operational note
       <Input name="note" maxLength={140} required defaultValue={restriction?.note ?? ''} />
     </label>}
-    <label className="phase-check"><Input type="checkbox" name="active" defaultChecked={restriction?.active ?? true} /> Active</label>
+    <Choice kind="switch" label="Active" name="active" defaultChecked={restriction?.active ?? true} />
   </Editor>
 }
 
@@ -168,24 +165,24 @@ export function Admin({ live }: { live: LiveData }) {
     {(loadError || !data) && <ResourceMessage error={loadError} retry={retry} connected={live.connected} />}
     {data && <div className="admin-layout">
       <div className="admin-stack">
-        <section className="editor-panel hub-card" aria-labelledby="admin-settings"><h2 id="admin-settings">Operating settings</h2>
+        <Card className="editor-panel" variant="outlined" aria-labelledby="admin-settings"><h2 id="admin-settings">Operating settings</h2>
           <Settings key={data.settings.version} settings={data.settings} controls={controls} />
           <p className="muted">The turnaround sample count controls when the hub uses recorded durations.</p>
-        </section>
-        <section className="editor-panel hub-card" aria-labelledby="admin-aircraft"><h2 id="admin-aircraft">Aircraft seating</h2>
+        </Card>
+        <Card className="editor-panel" variant="outlined" aria-labelledby="admin-aircraft"><h2 id="admin-aircraft">Aircraft seating</h2>
           {data.aircraft.map(item => <Editor key={`${item.id}:${item.version}`} controls={controls} label={item.name} submit="Save capacity"
             save={fields => controls.write(`${admin}/aircraft/${item.id}`, { version: item.version, capacity: number(fields, 'capacity') })}>
             <Numeric label={`${item.name} seat capacity`} name="capacity" min={1} max={100} value={item.capacity} />
           </Editor>)}
           {!data.aircraft.length && <EmptyMessage>No aircraft configured.</EmptyMessage>}
-        </section>
-        <section className="editor-panel hub-card" aria-labelledby="admin-packages"><h2 id="admin-packages">Packages</h2>
+        </Card>
+        <Card className="editor-panel" variant="outlined" aria-labelledby="admin-packages"><h2 id="admin-packages">Packages</h2>
           <p className="muted">Package prices are display data.</p>
           {data.packages.map(item => <PackageEditor key={`${item.id}:${item.version}`} item={item} controls={controls} />)}
           <details className="admin-details"><summary>Add a package</summary><PackageEditor controls={controls} /></details>
-        </section>
+        </Card>
       </div>
-      <section className="editor-panel hub-card" aria-labelledby="admin-roster"><h2 id="admin-roster">Staff roster</h2>
+      <Card className="editor-panel" variant="outlined" aria-labelledby="admin-roster"><h2 id="admin-roster">Staff roster</h2>
         <p className="muted">Instructor restrictions are operational only. Leave out customer information, injury diagnoses, and medical details.</p>
         {data.staff.map(person => <details className="admin-details" key={person.id}>
           <summary>{person.name} <span className="muted">{person.instructor ? ` · Tier ${person.tier ?? 3}` : ''} · {availabilityLabels[person.availability]}</span></summary>
@@ -198,7 +195,7 @@ export function Admin({ live }: { live: LiveData }) {
           </div>}
         </details>)}
         <details className="admin-details"><summary>Add a staff member</summary><StaffEditor controls={controls} /></details>
-      </section>
+      </Card>
     </div>}
   </>
 }

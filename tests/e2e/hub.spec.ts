@@ -99,6 +99,7 @@ test('sign-in, primary navigation, protected assets, and sign-out', async ({ pag
   await expect(page.getByText('No weather hold')).toBeVisible()
   const bundle = await page.locator('script[type=module]').getAttribute('src')
   expect(bundle).toBeTruthy()
+  await page.getByText('DZM', { exact: true }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(hub.origin + '/login')
   expect(await (await page.request.get(hub.origin + '/health')).json()).toEqual({ ok: true })
@@ -192,6 +193,7 @@ test('retains stale data in two sessions and never confirms an interrupted edit 
       await expect(unreachable).toContainText('Hub unreachable. Edits are disabled.')
       await expect(unreachable.locator('time')).toHaveAttribute('datetime', /^\d{4}-/)
       await expect(tab.getByRole('status')).toContainText('Demo visibility hold')
+      await tab.getByText('DZM', { exact: true }).click()
       await expect(tab.getByRole('button', { name: 'Sign out' })).toBeDisabled()
     }
     await expect(detail).toBeVisible()
@@ -455,16 +457,16 @@ test('honors system reduced motion and persists an independent display preferenc
   })
   expect(await duration()).toBe(0)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  expect(await duration()).toBeCloseTo(290)
-  await page.getByText('Display', { exact: true }).click()
+  expect(await duration()).toBeCloseTo(300)
+  await page.getByText('DZM', { exact: true }).click()
   await page.getByRole('checkbox', { name: 'Reduce motion' }).check()
   expect(await duration()).toBe(0)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Manifest', exact: true })).toBeVisible()
   expect(await duration()).toBe(0)
-  await page.getByText('Display', { exact: true }).click()
+  await page.getByText('DZM', { exact: true }).click()
   await page.getByRole('checkbox', { name: 'Reduce motion' }).uncheck()
-  expect(await duration()).toBeCloseTo(290)
+  expect(await duration()).toBeCloseTo(300)
 })
 
 test('highlights an assignment received by a second session, then clears the highlight', async ({ page, browser, hub }) => {
@@ -594,7 +596,7 @@ test('changing a staff tier in Admin changes the next ranked suggestion', async 
   await page.getByRole('link', { name: 'Admin', exact: true }).click()
   await page.locator('summary').filter({ hasText: 'Ellis Hart' }).click()
   const edit = page.getByRole('form', { name: 'Edit Ellis Hart' })
-  await edit.getByLabel('Priority tier').selectOption('3')
+  await edit.getByRole('radio', { name: 'Tier 3 · Opt-in' }).check()
   await edit.getByRole('button', { name: 'Save staff member' }).click()
   await expect(page.getByText('Admin changes saved.')).toBeVisible()
   await page.getByRole('link', { name: 'Manifest', exact: true }).click()
@@ -609,11 +611,17 @@ for (const width of [1440, 1920]) test(`keeps the workload pane and scrolling co
   const right = (await panel.boundingBox())!
   const board = (await columns.boundingBox())!
   expect(right.width).toBe(320)
-  expect(board.width).toBeGreaterThan(width === 1440 ? 990 : 1400)
   expect(board.x + board.width).toBeLessThanOrEqual(right.x)
   expect(right.x + right.width).toBeLessThanOrEqual(width)
   expect(await columns.evaluate(element => getComputedStyle(element).overflowX)).toBe('auto')
-  expect(await columns.evaluate(element => element.scrollWidth)).toBeGreaterThan(board.width)
+  const visibleWidths = await columns.evaluate(element => {
+    const area = element.getBoundingClientRect()
+    return [...element.children].map(column => column.getBoundingClientRect())
+      .filter(column => column.left >= area.left && column.right <= area.right)
+      .map(column => column.width)
+  })
+  expect(visibleWidths.length).toBeGreaterThanOrEqual(width === 1440 ? 3 : 4)
+  for (const column of visibleWidths) expect(column).toBeGreaterThanOrEqual(300)
   expect(await panel.evaluate(element => getComputedStyle(element).position)).toBe('sticky')
   await expect(panel.locator('.workload-row')).toHaveCount(4)
 })
@@ -697,7 +705,10 @@ test('walks a demo operating day using only the keyboard', async ({ page, hub })
     await expect(control).toBeVisible()
     for (let tabs = 0; tabs < 220; tabs++) {
       if (await control.evaluate(element => element === document.activeElement)) {
-        await expect(control).toHaveCSS('outline-style', 'solid')
+        expect(await control.evaluate(element => {
+          const ring = element.closest('.text-field-outline, .segment') ?? element
+          return getComputedStyle(ring).outlineStyle
+        })).toBe('solid')
         return
       }
       await page.keyboard.press('Tab')
@@ -837,4 +848,30 @@ test('renders loading, error, retry, and empty states across operational screens
     await expect(main.getByText(empty, { exact: true })).toBeVisible()
     await page.unroute(url)
   }
+})
+
+test('keeps primary desktop controls at least 40 pixels tall', async ({ page, hub }) => {
+  await page.setViewportSize({ width: 1440, height: 1080 })
+  await page.goto(hub.origin)
+  const height = async (control: Locator, minimum = 40) => {
+    await expect(control).toBeVisible()
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(minimum)
+  }
+  await height(page.getByRole('button', { name: 'Sign in' }))
+  await height(page.getByLabel('Username'), 56)
+  await height(page.getByLabel('Password'), 56)
+  await signIn(page, hub.origin)
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  for (const name of ['Today', 'Customers', 'Manifest', 'Workload', 'Admin']) await height(nav.getByRole('link', { name, exact: true }))
+  await height(page.getByRole('button', { name: 'Set weather hold', exact: true }))
+  await nav.getByRole('link', { name: 'Customers', exact: true }).click()
+  await height(page.getByRole('button', { name: 'Search', exact: true }))
+  await height(page.getByRole('link', { name: 'New booking' }), 56)
+  await page.getByRole('link', { name: 'New booking' }).click()
+  await height(page.getByRole('button', { name: 'Create booking' }))
+  await nav.getByRole('link', { name: 'Manifest', exact: true }).click()
+  await height(page.getByRole('button', { name: 'Create load' }))
+  await height(page.getByRole('button', { name: 'Instructor slot' }).first())
+  await nav.getByRole('link', { name: 'Admin', exact: true }).click()
+  await height(page.getByRole('button', { name: 'Save capacity', exact: true }))
 })

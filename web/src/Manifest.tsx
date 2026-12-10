@@ -1,5 +1,5 @@
 import { blockIcons } from './block-design.js'
-import { AnimatedNotice, AutofillList, Badge, Button, Dialog, EmptyMessage, Icon, Input, Notice, Select } from '../../shared/src/ui.js'
+import { AnimatedNotice, AutofillList, Badge, Button, Dialog, EmptyMessage, Icon, Input, Notice, Progress, Select } from './ui/index.js'
 import { useMemo, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { blockLabels } from '../../shared/src/customers.js'
@@ -245,7 +245,9 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
         <div className="load-meta">
           <span>{aircraft}</span>
           <span>{load.plannedAt ? <time dateTime={load.plannedAt}>{appointmentFormat.format(new Date(load.plannedAt))}</time> : 'No planned time'}</span>
-          <strong className="seat-count" key={load.assignments.length}><Icon name="groups" /> {load.assignments.length} / {load.capacity} seats</strong>
+          <strong className="seat-count" key={load.assignments.length}><Icon name="groups" /> {load.assignments.length} / {load.capacity} seats{load.assignments.length >= load.capacity && <> <Icon name="warning" /> Full</>}</strong>
+          <div className="seat-meter"><Progress label={`Load ${load.sequence} seats used`} value={load.assignments.length} max={load.capacity}
+            critical={load.assignments.length >= load.capacity} /></div>
         </div>
         <div className="load-readiness">
           <strong>Estimated readiness</strong>

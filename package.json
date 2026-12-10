@@ -15,7 +15,8 @@
     "backup": "node --import tsx server/src/cli/recovery.ts backup",
     "restore": "node --import tsx server/src/cli/recovery.ts restore",
     "dev": "node --import tsx server/src/dev.ts",
-    "build": "tsc -p tsconfig.json && tsc -p server/tsconfig.build.json && vite build",
+    "design:tokens": "node scripts/design-tokens.mjs",
+    "build": "npm run design:tokens -- --check && tsc -p tsconfig.json && tsc -p server/tsconfig.build.json && vite build",
     "start": "node dist/server/src/index.js",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test"
@@ -30,6 +31,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@material/material-color-utilities": "0.3.0",
     "@playwright/test": "^1.55.0",
     "@tailwindcss/vite": "^4.1.0",
     "@types/node": "^24.0.0",

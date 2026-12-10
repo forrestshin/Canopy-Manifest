@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react'
-import { Badge, Button, EmptyMessage, Icon, Input, Notice, Select } from '../../shared/src/ui.js'
+import { Badge, Button, Card, EmptyMessage, Icon, Input, Notice, Select } from './ui/index.js'
 import { denverLocal } from '../../shared/src/denver-time.js'
 import { aircraftStatusLabels, aircraftStatuses } from '../../shared/src/readiness.js'
 import type { AircraftStatus, ReadinessEntry, ReadinessEstimate, ReadinessKind, ReadinessView } from '../../shared/src/readiness.js'
@@ -189,18 +189,21 @@ export function TodayReadiness({ live, now, activeHold }: { live: LiveData; now:
   const mutation = useOperationalMutation(live)
   return <div className="today-readiness">
     <ReadinessPanel {...readiness} live={live} mutation={mutation} />
-    <section className="hub-card editor-panel" aria-labelledby="today-upcoming">
+    <Card variant="outlined" className="editor-panel" aria-labelledby="today-upcoming">
       <div className="readiness-title">
         <h2 id="today-upcoming">Upcoming loads</h2>
-        <Badge icon={activeHold ? 'pause' : 'wb_sunny'} tone={activeHold ? 'warning' : 'neutral'}>
-          {activeHold ? 'Weather operations on hold' : 'Weather operations clear'}
-        </Badge>
       </div>
       {!!readiness.data?.loads.length ? <ul className="today-loads">{readiness.data.loads.map(load => <li key={load.id}>
         <a href="#manifest" className="text-link">Load {load.sequence}</a>
         {load.plannedAt && <time dateTime={load.plannedAt}>{stamp.format(new Date(load.plannedAt))}</time>}
         <Estimate estimate={load.estimate} compact />
       </li>)}</ul> : <EmptyMessage>{readiness.data ? 'No upcoming loads.' : 'Waiting for load data from the hub.'}</EmptyMessage>}
-    </section>
+    </Card>
+    <Card variant="outlined" className="editor-panel today-weather">
+      <h2><Icon name="wb_sunny" /> Weather hold</h2>
+        <Badge icon={activeHold ? 'pause' : 'wb_sunny'} tone={activeHold ? 'warning' : 'neutral'}>
+          {activeHold ? 'Weather operations on hold' : 'Weather operations clear'}
+        </Badge>
+    </Card>
   </div>
 }

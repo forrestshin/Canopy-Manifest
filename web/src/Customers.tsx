@@ -1,4 +1,4 @@
-import { AnimatedNotice, Button, ButtonLink, Dialog, EmptyMessage, Input, Notice, Select } from '../../shared/src/ui.js'
+import { AnimatedNotice, Button, ButtonLink, Card, Chip, Choice, Dialog, EmptyMessage, Input, Notice, Select, TextField } from './ui/index.js'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { bookingTypes, jumpLabels, jumpTypes, paymentStatuses, weightBounds } from '../../shared/src/customers.js'
@@ -20,34 +20,67 @@ const paymentLabels = { paid: 'Paid', owes: 'Owes' } as const
 
 export function Customers({ live }: { live: LiveData }) {
   const [filter, setFilter] = useState('')
+  const [openFilter, setOpenFilter] = useState<'date' | 'status' | 'jump' | null>(null)
+  const [statusFilter, setStatusFilter] = useState('')
+  const [jumpFilter, setJumpFilter] = useState('')
+  const [date, setDate] = useState('')
   const { data, error, retry } = useResource<{ customers: Customer[] }>(`/api/customers${filter}`, live)
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const query = new URLSearchParams()
-    for (const field of ['name', 'date']) {
-      const value = String(fields.get(field) ?? '').trim()
-      if (value) query.set(field, value)
-    }
+    if (date) query.set('date', date)
+    const name = String(fields.get('name') ?? '').trim()
+    if (name) query.set('name', name)
     setFilter(query.size > 0 ? `?${query}` : '')
   }
+  const customers = data?.customers.filter(customer => (!statusFilter || customer.arrivalStatus === statusFilter)
+    && (!jumpFilter || customer.jumpType === jumpFilter))
+  const showFilter = (field: typeof openFilter) => setOpenFilter(current => current === field ? null : field)
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading customers-toolbar">
         <h1>Customers</h1>
-        {live.connected && <ButtonLink icon="add" href="#customers/new">New booking</ButtonLink>}
+        {live.connected && <ButtonLink icon="add" variant="extended-fab" href="#customers/new">New booking</ButtonLink>}
       </div>
-      <section className="hub-card panel">
-        <form className="search-form" onSubmit={search} onReset={() => setFilter('')} aria-label="Find customers" autoComplete="off">
-          <label>Search by name<Input type="search" name="name" maxLength={120} placeholder="Customer name" /></label>
-          <label>Scheduled date<Input type="date" name="date" /></label>
+      <Card variant="outlined" className="panel">
+        <form className="search-form" onSubmit={search} onReset={() => {
+          setFilter(''); setDate(''); setStatusFilter(''); setJumpFilter('')
+        }} aria-label="Find customers" autoComplete="off">
+          <TextField label="Search by name" leading="search" type="search" name="name" maxLength={120} />
           <Button type="submit" icon="search" disabled={!live.connected}>Search</Button>
-          <Button type="reset" className="secondary" disabled={!live.connected}>Clear</Button>
+          <Button type="reset" variant="text" disabled={!live.connected}>Clear</Button>
         </form>
+        <div className="filter-fields" aria-label="Customer filters">
+          <Chip kind="filter" icon="schedule" pressed={Boolean(date)} aria-expanded={openFilter === 'date'} onClick={() => showFilter('date')}>
+            {date ? `Date · ${date}` : 'Date'}
+          </Chip>
+          <Chip kind="filter" pressed={Boolean(statusFilter)} aria-expanded={openFilter === 'status'} onClick={() => showFilter('status')}>
+            {statusFilter ? arrivalLabels[statusFilter as keyof typeof arrivalLabels] : 'Status'}
+          </Chip>
+          <Chip kind="filter" pressed={Boolean(jumpFilter)} aria-expanded={openFilter === 'jump'} onClick={() => showFilter('jump')}>
+            {jumpFilter ? jumpLabels[jumpFilter as keyof typeof jumpLabels] : 'Jump type'}
+          </Chip>
+          {openFilter === 'date' && <label>Scheduled date<Input type="date" name="date" value={date}
+            onChange={event => {
+              const next = event.target.value
+              setDate(next)
+              const params = new URLSearchParams(filter)
+              if (next) params.set('date', next)
+              else params.delete('date')
+              setFilter(params.size ? `?${params}` : '')
+            }} /></label>}
+          {openFilter === 'status' && <label>Arrival status<Select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+            <option value="">All statuses</option>{Object.entries(arrivalLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select></label>}
+          {openFilter === 'jump' && <label>Jump type<Select value={jumpFilter} onChange={event => setJumpFilter(event.target.value)}>
+            <option value="">All jump types</option>{jumpTypes.map(value => <option key={value} value={value}>{jumpLabels[value]}</option>)}
+          </Select></label>}
+        </div>
         {(error || !data) && <div className="panel-message"><ResourceMessage error={error} retry={retry} connected={live.connected} /></div>}
-        {data && (data.customers.length > 0 ? <CustomerTable customers={data.customers} showDate />
+        {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate />
           : <div className="panel-message"><EmptyMessage>No customers match this search.</EmptyMessage></div>)}
-      </section>
+      </Card>
     </>
   )
 }
@@ -119,24 +152,33 @@ function BookingForm({
   return <form className="editor-form" onSubmit={submit} aria-label={customer ? 'Edit booking' : 'New booking'} autoComplete="off">
     {action.error && <Notice role="alert" tone="error" icon="error">{action.error}</Notice>}
     <fieldset className="form-grid" disabled={!live.connected || action.busy || action.conflict}>
+      <section className="booking-group"><h3>Customer and booking</h3>
       {!customer && <label><span id="booking-type-label">Booking type</span><Select name="bookingType" defaultValue="reservation" aria-labelledby="booking-type-label">
         {bookingTypes.map(type => <option key={type} value={type}>{bookingLabels[type]}</option>)}
       </Select></label>}
-      <label>Name<Input name="name" required maxLength={120} defaultValue={customer?.name} /></label>
-      <label>Phone<Input name="phone" type="tel" required maxLength={32} defaultValue={customer?.phone} /></label>
+      <TextField label="Name" name="name" required maxLength={120} defaultValue={customer?.name} />
+      <TextField label="Phone" name="phone" type="tel" required maxLength={32} defaultValue={customer?.phone} />
+      </section>
+      <section className="booking-group"><h3>Jump and arrival</h3>
       <label><span id="jump-type-label">Jump type</span><Select name="jumpType" defaultValue={customer?.jumpType ?? 'tandem'} aria-labelledby="jump-type-label">
         {jumpTypes.map(jump => <option key={jump} value={jump}>{jumpLabels[jump]}</option>)}
       </Select></label>
-      <label>Scheduled arrival (Denver time)<Input name="scheduledLocal" type="datetime-local" required
-        defaultValue={customer ? denverLocal(customer.scheduledAt) : defaultTime} /></label>
+      <TextField label="Scheduled arrival (Denver time)" name="scheduledLocal" type="datetime-local" required
+        defaultValue={customer ? denverLocal(customer.scheduledAt) : defaultTime} />
       <label><span id="package-label">Package</span><Select name="packageId" required defaultValue={customer?.packageId ?? ''} aria-labelledby="package-label">
         <option value="" disabled>Choose a package</option>
         {packages.map(item => <option key={item.id} value={item.id}>{item.name} · {price(item.priceCents)}</option>)}
       </Select></label>
       <PaymentField value={customer?.paymentStatus ?? 'owes'} />
-      <div className="form-actions"><Button type="submit">{action.busy ? 'Saving…' : customer ? 'Save booking' : 'Create booking'}</Button></div>
+      </section>
     </fieldset>
-    {onClose && <Button type="button" className="secondary" onClick={onClose} disabled={action.busy}>Close editor</Button>}
+    <div className="form-actions">
+      <Button type="submit" disabled={!live.connected || action.busy || action.conflict}>
+        {action.busy ? 'Saving…' : customer ? 'Save booking' : 'Create booking'}
+      </Button>
+      {onClose ? <Button type="button" variant="text" onClick={onClose} disabled={action.busy}>Close editor</Button>
+        : <ButtonLink variant="text" href="#customers">Cancel</ButtonLink>}
+    </div>
   </form>
 }
 
@@ -144,12 +186,12 @@ export function NewBooking({ live, now }: { live: LiveData; now: string }) {
   const { data, error, retry } = useResource<{ packages: Package[] }>('/api/packages', live)
   return <>
     <div className="page-heading"><div><a className="text-link" href="#customers">Customers</a><h1>New booking</h1></div></div>
-    <section className="hub-card editor-panel">
+    <Card variant="outlined" className="editor-panel">
       {error && data && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
       {data ? <BookingForm live={live} packages={data.packages} defaultTime={denverLocal(now)}
         onDone={customer => { window.location.hash = `customers/${customer.id}` }} />
         : <ResourceMessage error={error} retry={retry} connected={live.connected} />}
-    </section>
+    </Card>
   </>
 }
 
@@ -168,12 +210,11 @@ function CheckInForm({ customer, live, onDone }: { customer: Customer; live: Liv
   return <form className="editor-form" onSubmit={submit} aria-label="Check-in checklist">
     {action.error && <Notice role="alert" tone="error" icon="error">{action.error}</Notice>}
     <fieldset className="form-grid" disabled={!live.connected || action.busy || action.conflict}>
-      <label className="check-field"><Input type="checkbox" name="arrived" defaultChecked={customer.arrivalStatus === 'arrived'} /> Arrived</label>
-      <label className="check-field"><Input type="checkbox" name="waiver" defaultChecked={customer.waiverSigned} /> Waiver signed</label>
-      <label><span id="weight-label">Measured weight (lb)</span><Input type="number" name="weight" min={weightBounds.min} max={weightBounds.max} step={1}
-        defaultValue={customer.weightLb ?? ''} aria-labelledby="weight-label" aria-describedby="measured-at" />
-        <span className="muted" id="measured-at">{customer.weighedAt ? `Recorded ${appointmentFormat.format(new Date(customer.weighedAt))}` : 'No measurement recorded'}</span>
-      </label>
+      <div className="check-row"><Choice kind="checkbox" label="Arrived" name="arrived" defaultChecked={customer.arrivalStatus === 'arrived'} /></div>
+      <div className="check-row"><Choice kind="checkbox" label="Waiver signed" name="waiver" defaultChecked={customer.waiverSigned} /></div>
+      <TextField label="Measured weight (lb)" type="number" name="weight" min={weightBounds.min} max={weightBounds.max} step={1}
+        defaultValue={customer.weightLb ?? ''} supporting={customer.weighedAt
+          ? `Recorded ${appointmentFormat.format(new Date(customer.weighedAt))}` : 'No measurement recorded'} />
       <PaymentField value={customer.paymentStatus} />
       <div className="form-actions"><Button type="submit">{action.busy ? 'Saving…' : 'Save check-in'}</Button></div>
     </fieldset>
@@ -267,7 +308,7 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
     {error && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     <div className="detail-grid">
       <div className="detail-column">
-        <section className="hub-card editor-panel">
+        <Card className="editor-panel" variant="outlined">
           <h2>Booking details</h2>
           <CustomerState customer={customer} />
           <dl className="booking-details">
@@ -286,7 +327,7 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
           </dl>
           {mode === 'cancel' && draftStart && customer.arrivalStatus !== 'canceled' && <CancelBooking customer={draftStart} live={live} onDone={value => done(value, 'Booking canceled.')}
             onClose={() => setMode('check-in')} />}
-        </section>
+        </Card>
         {mode === 'booking' && draftStart && customer.arrivalStatus !== 'canceled' && <section className="hub-card editor-panel panel-enter">
           <h2>Edit or reschedule booking</h2>
           {packages.data ? <BookingForm live={live} packages={packages.data.packages} customer={draftStart} defaultTime=""

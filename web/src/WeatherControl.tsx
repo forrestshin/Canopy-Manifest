@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Dialog, Input, Notice } from '../../shared/src/ui.js'
+import { Button, Dialog, Input, Notice } from './ui/index.js'
 import type { HubStatus } from '../../shared/src/hub.js'
 import type { LiveData } from './data.js'
 import { useOperationalMutation } from './operational-mutation.js'

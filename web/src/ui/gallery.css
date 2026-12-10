@@ -1,0 +1,15 @@
+.design-gallery { display: grid; gap: var(--space-24px); }
+.design-gallery h1 { font-size: var(--type-headline-md-size); font-weight: 750; }
+.gallery-section { padding: var(--space-16px); display: grid; gap: var(--space-12px); }
+.gallery-section h2 { font-size: var(--type-title-lg-size); font-weight: 700; }
+.gallery-section > .top-app-bar { position: static; }
+.gallery-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-12px); }
+.gallery-swatches, .gallery-tokens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: var(--space-12px); }
+.gallery-swatch, .gallery-color { border-radius: var(--shape-md); padding: var(--space-12px); border: 1px solid var(--outline-variant); overflow-wrap: anywhere; }
+.gallery-color > span { display: block; block-size: var(--space-48px); border: 1px solid var(--outline); border-radius: var(--shape-sm); margin-block-end: var(--space-4px); }
+.gallery-color code { display: block; }
+.gallery-tokens div, .gallery-tokens dd { min-inline-size: 0; overflow-wrap: anywhere; }
+[data-preview="hover"] > .state-layer { --state-alpha: var(--state-hover); }
+[data-preview="focus"] > .state-layer { --state-alpha: var(--state-focus); outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+[data-preview="pressed"] > .state-layer { --state-alpha: var(--state-pressed); }
+[data-preview="dragged"] > .state-layer { --state-alpha: var(--state-dragged); }

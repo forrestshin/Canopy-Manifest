@@ -4,7 +4,7 @@ A block-based manifest system for tandem-focused skydiving drop zones. The drop 
 
 Canopy runs on a small computer at the drop zone and is used through a browser on the local network. It does not need internet access during daily operations.
 
-> **Status:** Build 1 prototype. See [Status and limitations](#status-and-limitations).
+> **Status:** Build 1 prototype with Design V2 Pass A on the `design-v2` branch. See [Status and limitations](#status-and-limitations).
 >
 > **Not a dispatch tool.** Capacity checks are scheduling aids. Canopy does not perform aircraft weight-and-balance, dispatch certification, or fuel planning, and it must not be used as a substitute for any of them.
 
@@ -73,7 +73,8 @@ Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The seed schedu
 | `npm run db:seed-demo` | Add fictional data to a demo database. `npm run db:seed` is an alias |
 | `npm run user:set-password` | Reset the DZM password with a hidden prompt, with the hub stopped |
 | `npm run dev` | Start the development hub with Vite rebuilds. Refresh the browser after frontend edits and restart after server edits |
-| `npm run build` | Type-check and build the frontend and server |
+| `npm run design:tokens` | Regenerate the checked-in Material 3 palette, scales, and Tailwind mappings |
+| `npm run build` | Verify generated tokens, type-check, and build the frontend and server |
 | `npm start` | Start the built hub with the production password policy |
 | `npm run backup` | Take a consistent online snapshot, by default into `data/backups` |
 | `npm run restore -- <file>` | Restore a verified backup with the hub stopped |
@@ -97,7 +98,17 @@ Sign in as `dzm` with `Canopy-Demo-18!` for fictional data only. The seed schedu
 
 ### Display preferences
 
-Open **Display** in the status bar to reduce motion for this browser. Canopy also respects the operating system’s reduced-motion preference. Fonts and symbols load locally.
+Open the **DZM** menu in the top app bar to reduce motion for this browser. Canopy also respects the operating system’s reduced-motion preference. Fonts and symbols load locally.
+
+### Review Design V2
+
+Pass A adds the Material 3 palette and primitives, the top app bar and left navigation rail, and updated screen layouts. Run the fictional demo to inspect the redesign. To open the component gallery, start the dev hub with the gallery flag and sign in, then open [the gallery](http://localhost:3000/#design-gallery).
+
+```bash
+VITE_CANOPY_DESIGN_GALLERY=1 npm run dev
+```
+
+Use the port printed by the hub if it differs from 3000. The normal production build excludes the gallery. The [comparison screenshots](docs/design/v2/README.md) cover all seven screens at both desktop widths.
 
 ### Try workload, flags, and Admin
 
@@ -122,6 +133,8 @@ canopy/
   README.md
   ARCHITECTURE.md
   DESIGN.md
+  DESIGN-V2.md
+  scripts/       Design token generation
   server/        Fastify API, domain logic, migrations, CLI tools, and demo seed
   web/           React frontend
   shared/        Types and rules shared by server and web
@@ -132,7 +145,7 @@ canopy/
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): system design, data model, rules, and decisions.
-- [Design language](DESIGN.md) and [before-and-after screenshots](docs/design/README.md).
+- [Design V2 language](DESIGN-V2.md), [Pass A screenshots](docs/design/v2/README.md), and [original design reference](DESIGN.md).
 - [Hub setup](docs/setup-hub.md) and [demo script](docs/demo-script.md).
 - [Backup and restore](docs/backup-restore.md): how to back up and restore the hub database.
 - [Rehearsal checklist](docs/rehearsal-checklist.md), [test results](docs/test-results.md), and [feedback log](docs/feedback-log.md).

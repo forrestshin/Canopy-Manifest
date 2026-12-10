@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, EmptyMessage, Icon, Input, Select } from '../../shared/src/ui.js'
+import { Button, EmptyMessage, Icon, Input, Select } from './ui/index.js'
 import type { TrayPerson } from '../../shared/src/customers.js'
 import type { ManifestLoad } from '../../shared/src/manifest.js'
 import type { Suggestion } from '../../shared/src/workload.js'

@@ -52,7 +52,7 @@ This document describes how Canopy Manifest is designed. Keep it current as deci
 - **Unassigned tray:** a strip under the status bar holding people not yet on a load.
 - **Workload panel:** a fixed panel on the right listing instructors and their numbers.
 - **Admin panel:** forms for fixed variables.
-- **Status bar:** date, connection status, weather hold, and navigation.
+- **App scaffold:** the top app bar keeps the page title, date, hub connection, weather controls, and operator menu together. The left rail contains the existing route destinations.
 - **Client state:** the server is the source of truth. The client refetches or patches from SSE events and never confirms a change before the hub acknowledges it.
 
 ### Shared (`shared/`)
@@ -145,7 +145,7 @@ The workload unit is the tandem passenger completion record. The interface shows
 
 ## 11. Interface design language
 
-[DESIGN.md](DESIGN.md) defines the visual and motion language. The interface uses shared React primitives and CSS tokens mapped to Tailwind.
+[DESIGN-V2.md](DESIGN-V2.md) supersedes the [original design language](DESIGN.md) where they differ. The interface uses React primitives in `web/src/ui/` and CSS tokens mapped to Tailwind.
 
 - Desktop first, with mouse and keyboard. High-contrast light theme that reads well in sunlight.
 - Scratch-style blocks. The instructor is a C-shaped container with a header bar and an open mouth. The tandem passenger snaps into the mouth with visible indentation. Other blocks have notched tops and bottoms.
@@ -182,7 +182,8 @@ server/src/api/        routes, validation, auth
 server/src/domain/     manifest rules, suggestions, flags, readiness
 server/src/db/         connection, migrations, queries
 server/src/seed/       repeatable fictional seed data
-web/src/               React app, components, state
+web/src/               React app, UI primitives, state
+scripts/               static design-token generation
 shared/src/            shared types and schemas
 tests/e2e/             Playwright specs
 docs/                  demo script, backup and restore, roadmap
@@ -245,6 +246,12 @@ docs/                  demo script, backup and restore, roadmap
 | Fixed 12-hour sessions and 15 sign-in attempts per client IP each minute | Persist session digests across normal restart. Password resets and restores require a new sign-in. A public health probe returns no operational data |
 | Coordinate using local directory locks | Refuse restore and offline changes when the hub owns the database. A stale lock after a crash requires the operator to verify the process has stopped |
 | Publish timestamped online backups and staged restores | Preserve the live database during validation and retain the previous file before replacement |
+
+| Generate the Material 3 roles at build time | Use the Canopy seed `#316347`, a warm neutral hue, amber tertiary roles, status roles, and separate block tones. Pin the Node-compatible official color utility to 0.3.0. The normal build checks committed CSS, and the browser receives static tokens. [Material Color Utilities](https://github.com/material-foundation/material-color-utilities) |
+| Retain Manrope and bundle variable Material Symbols | Chromium rendered the ten Manrope digits with equal widths at 32 px and weight 500 with tabular figures enabled. Manrope is 24,436 bytes. The local 27-icon subset adds variable fill and optical sizing and is 9,168 bytes. |
+| Reserve 80 px for the navigation rail beside the desktop Manifest | Keep the workload panel at 320 px. The board uses 300 px columns at 1440 px and 320 px columns at 1920 px. When magnified to a narrow viewport the workload panel follows the board and each column stays horizontally reachable. |
+| Gate the gallery at build time | `VITE_CANOPY_DESIGN_GALLERY=1` enables `/#design-gallery` on a signed-in development hub. The default build drops the gallery module and stylesheet. |
+| Keep existing operational motion during Pass A | Add the Material duration and spring tokens, static state previews, pointer-position press feedback, and simple CSS transitions. Implement the new animation choreography in Pass B. Normal production assets grew by 1.70 kB gzipped JavaScript and 3.98 kB gzipped CSS from the prototype tag. |
 
 ## 17. Deferred work
 

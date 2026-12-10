@@ -1,4 +1,4 @@
-import { Badge, EmptyMessage, Icon, Select } from '../../shared/src/ui.js'
+import { Badge, EmptyMessage, Icon, Select } from './ui/index.js'
 import type { Availability, Restriction, Workload as Instructor } from '../../shared/src/workload.js'
 import { availabilityValues } from '../../shared/src/workload.js'
 import { useResource } from './data.js'

@@ -1,6 +1,6 @@
 # Canopy Manifest
 
-Read README.md, ARCHITECTURE.md, SPEC.md, and DESIGN.md in that order. DESIGN.md governs visual styling and motion. SPEC.md and ARCHITECTURE.md govern behavior. Stop and ask if ARCHITECTURE.md and SPEC.md conflict. Record material implementation decisions in the architecture decision log. Build 1 is feature-complete. Keep future work scoped to the user’s request and record operational verification in docs/test-results.md.
+Read README.md, ARCHITECTURE.md, SPEC.md, DESIGN.md, and DESIGN-V2.md in that order. DESIGN-V2.md governs visual styling and motion wherever it supersedes DESIGN.md. SPEC.md and ARCHITECTURE.md govern behavior. Stop and ask if ARCHITECTURE.md and SPEC.md conflict. Record material implementation decisions in the architecture decision log. Build 1 is feature-complete. Keep future work scoped to the user’s request and record operational verification in docs/test-results.md.
 
 ## Working rules
 
@@ -14,7 +14,7 @@ Read README.md, ARCHITECTURE.md, SPEC.md, and DESIGN.md in that order. DESIGN.md
 - Count tandem passenger completion records only for instructor workload. Reconcile flags in the same transaction as the assignment or setting that changes them.
 - Keep readiness estimates advisory. Use recorded milestones, name missing inputs, and retain overdue estimates. Fueling entries are manual records. Enforce the weather hold through the transition guard.
 - Keep booking audits to operational changes and checklist booleans. Exclude customer names, phone numbers, and measured weights.
-- Use the shared UI primitives and CSS tokens. Bundle fonts and symbols locally. Respect both operating-system and in-app reduced motion. Verify token and block contrast when changing colors.
+- Use the primitives in `web/src/ui/` and generate CSS and Tailwind tokens with `npm run design:tokens`. Keep the gallery behind `VITE_CANOPY_DESIGN_GALLERY=1`. Bundle fonts and symbols locally. Respect both operating-system and in-app reduced motion. Verify token and block contrast when changing colors.
 - Keep private setup separate from fictional demo records. Do not log passwords or raw session tokens. Keep unfinished navigation clearly labeled and omit nonfunctional controls. Leave deferred features on the roadmap.
 - Verify the commands and report only the checks actually run. Never treat seat capacity as aircraft dispatch guidance.
 
@@ -31,6 +31,7 @@ npm run user:set-password  # stop the hub first
 npm run backup
 npm run restore -- <file>  # stop the hub first
 npm run dev
+npm run design:tokens
 npm run build
 npm start
 npm test

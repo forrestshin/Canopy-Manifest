@@ -1,4 +1,4 @@
-import { Badge, DataTable, Icon } from '../../shared/src/ui.js'
+import { Badge, DataTable, Icon, TableRow } from './ui/index.js'
 import { jumpLabels } from '../../shared/src/customers.js'
 import type { Customer } from '../../shared/src/customers.js'
 import { hubTimeZone } from '../../shared/src/hub.js'
@@ -33,14 +33,14 @@ export function CustomerTable({ customers, showDate = false }: { customers: Cust
     <DataTable>
         <thead><tr><th scope="col">Customer</th><th scope="col">Scheduled arrival</th><th scope="col">Check-in</th></tr></thead>
         <tbody>{customers.map(customer => (
-          <tr key={customer.id}>
+          <TableRow key={customer.id}>
             <th scope="row">
               <a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a>
               <span className="state-detail">{jumpLabels[customer.jumpType]} · {customer.bookingType === 'walk_in' ? 'Walk-in' : 'Reservation'}</span>
             </th>
             <td><time dateTime={customer.scheduledAt}>{(showDate ? appointmentFormat : arrivalTimeFormat).format(new Date(customer.scheduledAt))}</time></td>
             <td><CustomerState customer={customer} /></td>
-          </tr>
+          </TableRow>
         ))}</tbody>
       </DataTable>
   )

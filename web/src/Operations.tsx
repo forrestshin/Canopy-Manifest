@@ -1,9 +1,9 @@
 import { blockIcons } from './block-design.js'
 import { useLayoutEffect, useRef } from 'react'
-import { Button, ButtonLink, EmptyMessage, Icon, Notice } from '../../shared/src/ui.js'
+import { Button, ButtonLink, Card, EmptyMessage, Icon, Notice } from './ui/index.js'
 import { blockLabels } from '../../shared/src/customers.js'
 import type { Customer, TodayView, TrayPerson } from '../../shared/src/customers.js'
-import { CustomerTable } from './customer-display.js'
+import { arrivalTimeFormat, CustomerState } from './customer-display.js'
 import { useResource } from './data.js'
 import type { LiveData } from './data.js'
 import { TodayReadiness } from './Readiness.js'
@@ -77,11 +77,17 @@ export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: 
   )
 }
 
-function TodaySection({ title, customers, empty }: { title: string; customers: Customer[]; empty: string }) {
-  return <section className="hub-card panel today-section">
-    <div className="section-heading"><h2>{title}</h2><span className="count">{customers.length}</span></div>
-    {customers.length ? <CustomerTable customers={customers} /> : <div className="panel-message"><EmptyMessage>{empty}</EmptyMessage></div>}
-  </section>
+function TodaySection({ title, customers, empty, icon }: { title: string; customers: Customer[]; empty: string; icon: string }) {
+  return <Card variant="outlined" className="panel today-section">
+    <div className="section-heading"><h2><Icon name={icon} /> {title}</h2><span className="count">{customers.length}</span></div>
+    {customers.length ? <ul className="today-arrivals">
+      {customers.map(customer => <li key={customer.id}>
+        <div><a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a>
+          <time dateTime={customer.scheduledAt}>{arrivalTimeFormat.format(new Date(customer.scheduledAt))}</time></div>
+        <CustomerState customer={customer} />
+      </li>)}
+    </ul> : <div className="panel-message"><EmptyMessage>{empty}</EmptyMessage></div>}
+  </Card>
 }
 
 export function Today({ live, now, activeHold }: { live: LiveData; now: string; activeHold: boolean }) {
@@ -89,20 +95,18 @@ export function Today({ live, now, activeHold }: { live: LiveData; now: string; 
   const customers = data?.customers ?? []
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading today-toolbar">
         <h1>Today</h1>
-        {live.connected && <ButtonLink icon="add" href="#customers/new">New booking</ButtonLink>}
+        {live.connected && <ButtonLink icon="add" variant="extended-fab" href="#customers/new">New booking</ButtonLink>}
       </div>
       <TodayReadiness live={live} now={now} activeHold={activeHold} />
       {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
       {data && <div className="today-grid">
-        <TodaySection title="Expected arrivals" customers={customers.filter(c => c.arrivalStatus === 'expected')} empty="No more arrivals expected today." />
-        <div className="today-secondary">
-          <TodaySection title="Needs check-in" customers={customers.filter(c => c.arrivalStatus === 'arrived' && !c.eligible)} empty="Everyone who has arrived is checked in." />
-          <TodaySection title="Waiting for a load" customers={customers.filter(c => c.eligible && !c.hasActiveAssignment)} empty="Nobody is waiting for a load." />
-          {customers.some(c => c.arrivalStatus === 'canceled') && <TodaySection title="Canceled today"
+        <TodaySection icon="schedule" title="Expected arrivals" customers={customers.filter(c => c.arrivalStatus === 'expected')} empty="No more arrivals expected today." />
+        <TodaySection icon="warning" title="Needs check-in" customers={customers.filter(c => c.arrivalStatus === 'arrived' && !c.eligible)} empty="Everyone who has arrived is checked in." />
+          <TodaySection icon="inventory_2" title="Waiting for a load" customers={customers.filter(c => c.eligible && !c.hasActiveAssignment)} empty="Nobody is waiting for a load." />
+          {customers.some(c => c.arrivalStatus === 'canceled') && <TodaySection icon="close" title="Canceled today"
             customers={customers.filter(c => c.arrivalStatus === 'canceled')} empty="No bookings are canceled." />}
-        </div>
       </div>}
     </>
   )
