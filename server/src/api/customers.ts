@@ -107,11 +107,11 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
         assigned: customer.hasActiveAssignment,
         canceled: customer.arrivalStatus === 'canceled',
       }
+      const preferenceId = customer.arrivalStatus === 'canceled' ? null : customer.preferenceGroupId
       return (!status || matches[status]) && (!jump || customer.jumpType === jump)
         && (!media || customerMediaLetter(customer.jumpType, customer.media) === (media === 'none' ? 'N' : media))
         && (!paid || customer.paymentStatus === paid)
-        && (!group || (group === 'in' ? Boolean(customer.preferenceGroupId)
-          : group === 'not-in' ? !customer.preferenceGroupId : customer.preferenceGroupId === group))
+        && (!group || (group === 'in' ? Boolean(preferenceId) : group === 'not-in' ? !preferenceId : preferenceId === group))
     }) }
   })
 
@@ -128,13 +128,13 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     for (const { groupMark } of people) {
       if (groupMark && !grouped.has(groupMark.id)) grouped.set(groupMark.id, groups.preference(groupMark.id))
     }
-    const clusters = [...grouped.values()].map(groups.summary).filter(group => group && (group.readyIds.length || group.notReady))
+    const clusters = [...grouped.values()].map(group => groups.summary(group)).filter(group => group && (group.readyIds.length || group.notReady))
     return { people, clusters }
   })
   app.get('/api/today', () => {
     const date = denverDay(new Date())
     return { date, customers: store.list('', denverDayRange(date)!),
-      groups: groups.onDay(date).flatMap(group => { const summary = groups.summary(group); return summary ? [summary] : [] }) }
+      groups: groups.onDay(date).flatMap(group => { const summary = groups.summary(group, true); return summary ? [summary] : [] }) }
   })
 
   app.post<{ Body: BookingInput & { bookingType: BookingType; groupSize?: number; groupName?: string } }>('/api/customers', {
@@ -167,7 +167,7 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     if (current.hasActiveAssignment && (rescheduled || request.body.jumpType !== current.jumpType || request.body.paymentStatus === 'owes')) {
       rejectAssigned()
     }
-    if (request.body.packageId !== current.packageId) validatePackageChange(current, request.body.packageId)
+    if (request.body.packageId !== current.packageId) validatePackageChange(current, request.body.packageId, request.body.jumpType)
     if (current.preferenceGroupId && denverDay(scheduledAt) !== denverDay(current.scheduledAt)) {
       groups.setPreference(current, null, now)
     }
@@ -182,8 +182,8 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     return audit(rescheduled ? 'rescheduled' : 'booking_updated', current, find(current.id))
   }))
 
-  function validatePackageChange(current: Customer, packageId: string) {
-    if (!store.hasPackage(packageId, current.jumpType)) {
+  function validatePackageChange(current: Customer, packageId: string, jumpType = current.jumpType) {
+    if (!store.hasPackage(packageId, jumpType)) {
       throw new CustomerRequestError(400, 'INVALID_PACKAGE', 'Choose a package for this jump type.')
     }
     const target = db.prepare('SELECT flyer FROM packages WHERE id = ?').get(packageId)

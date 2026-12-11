@@ -22,7 +22,7 @@ type CustomerRow = Omit<Customer, 'media' | 'packagePolicy' | 'groupMark' | 'isP
 
 const selectCustomer = `
   SELECT c.id, c.name, CASE WHEN c.uses_group_contact = 1 THEN COALESCE(caller.phone, c.phone) ELSE c.phone END AS phone,
-    c.group_booking_id AS groupBookingId, c.preference_group_id AS preferenceGroupId,
+    c.group_booking_id AS groupBookingId, CASE WHEN pg.status = 'active' THEN c.preference_group_id END AS preferenceGroupId,
     c.is_placeholder AS isPlaceholder, c.uses_group_contact AS usesGroupContact, gb.name AS partyName,
     CASE WHEN pg.status = 'active' AND c.arrival_status <> 'canceled' AND (
       SELECT COUNT(*) FROM customers gm WHERE gm.preference_group_id = pg.id AND gm.arrival_status <> 'canceled'

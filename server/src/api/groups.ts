@@ -15,8 +15,17 @@ import { identifier, objectSchema, revision, text } from './validation.js'
 const params = objectSchema({ id: identifier })
 const reference = objectSchema({ id: identifier, version: revision })
 const references = { type: 'array', maxItems: 100, items: reference }
-const action = (value: string, fields: object = {}, required = Object.keys(fields)) =>
-  objectSchema({ action: { const: value }, version: revision, ...fields }, ['action', 'version', ...required])
+const action = (value: string, fields: object = {}, required = Object.keys(fields)) => ({ value, fields, required })
+function actionBody(...actions: ReturnType<typeof action>[]) {
+  return {
+    ...objectSchema({ action: { enum: actions.map(item => item.value) }, version: revision,
+      ...Object.assign({}, ...actions.map(item => item.fields)) }, ['action', 'version']),
+    allOf: actions.map(item => ({
+      if: { properties: { action: { const: item.value } } },
+      then: { required: item.required },
+    })),
+  }
+}
 const local = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$' }
 const phone = { type: 'string', maxLength: 32, pattern: '^(?:\\+?[0-9(). -]+)?$' }
 type Params = { id: string }
@@ -70,13 +79,13 @@ export function registerGroups(app: FastifyInstance, db: DatabaseSync, commit: R
   }))
 
   app.patch<{ Params: Params; Body: GroupBookingChange & { version: number } }>('/api/groups/bookings/:id', {
-    schema: { params, body: { anyOf: [
+    schema: { params, body: actionBody(
       action('add', { preference: reference }, []),
       action('remove', { member: reference }),
       action('reschedule', { scheduledLocal: local, members: references }),
       action('cancel', { members: references }), action('dissolve', { members: references }),
       action('defaults', { members: references, packageId: identifier, paymentStatus: { enum: paymentStatuses } }, ['members']),
-    ] } },
+    ) },
   }, request => commit(request.session!.staffId, now => {
     const body = request.body
     const party = groups.booking(request.params.id)
@@ -185,12 +194,12 @@ export function registerGroups(app: FastifyInstance, db: DatabaseSync, commit: R
   }
 
   app.patch<{ Params: Params; Body: PreferenceChange & { version: number } }>('/api/groups/preferences/:id', {
-    schema: { params, body: { anyOf: [
+    schema: { params, body: actionBody(
       action('rename', { name: text(100) }),
       action('move', { member: reference, from: reference }, ['member']),
       action('leave', { member: reference }),
       action('merge', { source: reference, members: references }),
-    ] } },
+    ) },
   }, request => commit(request.session!.staffId, now => {
     const body = request.body
     const group = groups.preference(request.params.id, body.version)

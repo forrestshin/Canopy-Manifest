@@ -1,3 +1,5 @@
+import { jumpTypes } from '../../../shared/src/customers.js'
+import type { JumpType } from '../../../shared/src/customers.js'
 import { groupSize } from '../../../shared/src/groups.js'
 import { mediaAttributes } from '../../../shared/src/media.js'
 import type { MediaAttributes } from '../../../shared/src/media.js'
@@ -20,7 +22,7 @@ import { identifier, integer, objectSchema, revision, text } from './validation.
 type Params = { id: string }
 type StaffBody = Omit<RosterMember, 'id' | 'version'>
 type RestrictionBody = Omit<Restriction, 'id' | 'staffId' | 'version'>
-type PackageBody = { name: string; priceCents: number } & Partial<MediaAttributes>
+type PackageBody = { name: string; priceCents: number; jumpType?: JumpType | null } & Partial<MediaAttributes>
 const bool = { type: 'boolean' }
 const params = objectSchema({ id: identifier })
 const staffFields = {
@@ -31,14 +33,14 @@ const restrictionFields = {
   note: { type: ['string', 'null'], maxLength: 140 }, active: bool,
 }
 const boolean = { type: 'boolean' }
-const packageFields = { name: text(100), priceCents: integer(0, maximumPriceCents), photos: boolean, video: boolean, flyer: boolean }
+const packageFields = { name: text(100), jumpType: { enum: [...jumpTypes, null] }, priceCents: integer(0, maximumPriceCents), photos: boolean, video: boolean, flyer: boolean }
 
 export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>, demoTools: () => boolean) {
   const workload = workloadStore(db)
   const flags = flagStore(db)
   const aircraft = () => db.prepare('SELECT id, name, seat_capacity AS capacity, version FROM aircraft ORDER BY name, id')
     .all() as unknown as AdminView['aircraft']
-  const packages = () => db.prepare('SELECT id, name, price_cents AS priceCents, version, photos, video, flyer FROM packages ORDER BY name, id')
+  const packages = () => db.prepare('SELECT id, name, price_cents AS priceCents, jump_type AS jumpType, version, photos, video, flyer FROM packages ORDER BY name, id')
     .all().map(row => ({ ...(row as unknown as AdminView['packages'][number]), ...mediaAttributes(row) }))
   const settings = () => {
     const settings = workload.settings()
@@ -102,23 +104,35 @@ export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: Re
       const before = existing ? find(packages().find(item => item.id === id), 'Package') : null
       const media = mediaAttributes({ ...before, ...input })
       if (media.flyer && !media.video) throw new ManifestError(400, 'FLYER_REQUIRES_VIDEO', 'A package with a media flyer must include video.')
-      const values = [name, input.priceCents, Number(media.photos), Number(media.video), Number(media.flyer)] as const
+      const jumpType = input.jumpType === undefined ? before?.jumpType ?? null : input.jumpType
+      const mediaIncluded = media.photos || media.video || media.flyer
+      if (mediaIncluded && jumpType && jumpType !== 'tandem') {
+        throw new ManifestError(400, 'MEDIA_PACKAGE_TANDEM_ONLY', 'Choose Tandem for a media package.')
+      }
+      const effectiveType = mediaIncluded ? 'tandem' : jumpType
+      const previousType = before && (before.photos || before.video || before.flyer ? 'tandem' : before.jumpType)
+      const values = [name, input.priceCents, Number(media.photos), Number(media.video), Number(media.flyer), jumpType] as const
       if (existing && before) {
         requireVersion(before, existing.version)
+        if (effectiveType && effectiveType !== previousType && db.prepare(`
+          SELECT 1 FROM customers WHERE package_id=? AND jump_type<>? AND arrival_status<>'canceled'
+        `).get(id, effectiveType)) {
+          throw new ManifestError(409, 'PACKAGE_IN_USE', 'Move bookings with other jump types to compatible packages first.')
+        }
         if (before.flyer && !media.flyer && db.prepare(`
           SELECT 1 FROM customers c JOIN assignments p ON p.customer_id = c.id
           JOIN assignments f ON f.media_parent_id = p.id
           WHERE c.package_id = ? AND p.state = 'active' AND f.state = 'active'
         `).get(id)) throw new ManifestError(409, 'MEDIA_FLYER_ATTACHED', 'Remove active media flyers before disabling flyer inclusion on this package.')
-        db.prepare('UPDATE packages SET name = ?, price_cents = ?, photos = ?, video = ?, flyer = ?, version = version + 1, updated_at = ? WHERE id = ?')
+        db.prepare('UPDATE packages SET name = ?, price_cents = ?, photos = ?, video = ?, flyer = ?, jump_type = ?, version = version + 1, updated_at = ? WHERE id = ?')
           .run(...values, now, id)
       } else {
-        db.prepare('INSERT INTO packages (id, name, price_cents, photos, video, flyer, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        db.prepare('INSERT INTO packages (id, name, price_cents, photos, video, flyer, jump_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(id, ...values, now, now)
       }
       return { action: existing ? 'package_updated' : 'package_created', topic: 'packages', entityId: id,
         before: before && { priceCents: before.priceCents },
-        after: { ...media, priceCents: input.priceCents, nameChanged: name !== before?.name }, result: { id } }
+        after: { ...media, jumpType, priceCents: input.priceCents, nameChanged: name !== before?.name }, result: { id } }
     })
   }
   app.post<{ Body: PackageBody }>('/api/admin/packages', { schema: { body: objectSchema(packageFields, ['name', 'priceCents']) } },

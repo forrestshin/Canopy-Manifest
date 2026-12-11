@@ -107,8 +107,8 @@ export function UnassignedTray({ live, manifest, placeGroup }: {
                       }}>
                       <GroupChip mark={entry.cluster} />
                       <span>{entry.cluster.readyIds.length} of {entry.cluster.total} ready</span>
-                      {placeGroup && entry.cluster.readyIds.length > 0 && <Button type="button" variant="tonal"
-                        className="place-group-button" disabled={!live.connected || manifest?.enabled === false}
+                      {placeGroup && <Button type="button" variant="tonal"
+                        className="place-group-button" disabled={!live.connected || manifest?.enabled === false || !entry.cluster.readyIds.length}
                         onClick={() => placeGroup(entry.cluster.id)}>Place group</Button>}
                       {entry.cluster.notReady > 0 && <a className="text-link tray-cluster-details"
                         href={`#customers/${entry.cluster.detailId}`}>{entry.cluster.notReady} not ready</a>}
@@ -154,7 +154,9 @@ export function Today({ live, now, activeHold }: { live: LiveData; now: string; 
         {!!data.groups?.length && <Card variant="outlined" className="panel today-section">
           <div className="section-heading"><h2><IconLabel icon="groups">Groups today</IconLabel></h2></div>
           <ul className="today-arrivals">{data.groups.map(group => <li key={group.id}>
-            <a className="text-link" href={`#customers/${group.detailId}`}><GroupChip mark={group} /></a>
+            <a className="text-link" href={`#customers/${group.detailId}`}>
+              {group.total >= 2 ? <GroupChip mark={group} /> : group.name}
+            </a>
             <span className="state-detail">{group.readyIds.length} of {group.total} ready · {group.unnamed} unnamed</span>
           </li>)}</ul>
         </Card>}

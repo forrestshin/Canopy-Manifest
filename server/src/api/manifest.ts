@@ -356,7 +356,7 @@ export function registerManifest(
       } else if (target === 'boarding' || target === 'airborne') {
         checkPlan(result, duration())
       }
-      return events
+      return [...events, ...groups.releaseCompleted(load.id, now)]
     })
     const result = findLoad(before.id)
     return { ...auditLoad('load_corrected', before, result), after: {
@@ -376,7 +376,7 @@ export function registerManifest(
     }
     store.versionLoad(load.id, now)
     return { topic: 'assignments', action: 'jump_voided', entityId: member.id,
-      before: { counted: true }, after: { counted: false }, result: { id: member.id } }
+      before: { counted: true }, after: { counted: false }, related: groups.releaseCompleted(load.id, now), result: { id: member.id } }
   }))
 
   app.post<{ Params: Params; Body: { version: number; state: LoadState; reason?: string } & Correction }>('/api/manifest/loads/:id/transition', {
@@ -403,6 +403,7 @@ export function registerManifest(
       const related = []
       if (state === 'completed') {
         for (const block of store.complete(before.id, now)) related.push(auditAssignment('assignment_completed', block.id, before.id, before.id))
+        related.push(...groups.releaseCompleted(before.id, now))
       } else if (state === 'canceled') {
         const members = store.assignments(before.id)
         ensureMovable(members)
@@ -491,7 +492,9 @@ export function registerManifest(
     const emptyInstructorSlots = new Map(blocks.filter(block => block.blockType === 'instructor' && block.state === 'active'
       && !blocks.some(child => child.parentId === block.id)).map(block => [block.personId, block.id]))
     const constraints = workload.rankConstraints(load)
-    const { start } = operatingDay(now, workload.settings()?.operatingDayStart ?? '00:00')
+    const boundary = workload.settings()?.operatingDayStart ?? '00:00'
+    const { start } = operatingDay(now, boundary)
+    const nextStart = operatingDay(new Date(Date.parse(start) + 36 * 3_600_000).toISOString(), boundary).start
     const flyerCandidates = store.candidates('media_flyer').filter(person => !constraints.overlapping.has(person.id))
     const staff = new Map(workload.roster().map(person => [person.id, person]))
     const evaluate = flags.evaluator()
@@ -502,7 +505,7 @@ export function registerManifest(
       members: preference.members.map(member => ({ ...member, waitingAt: store.customers.waitingAt(member.id) })),
       workload: workload.workload(now), emptyInstructorSlots, ...constraints, includeOptIn,
       flyers: flyerCandidates.map(person => ({ id: person.id, name: person.name, version: staff.get(person.id)!.version,
-        assignmentsToday: Number(flyerHistory.get(person.id, start, new Date(Date.parse(start) + 86_400_000).toISOString())!.total) })),
+        assignmentsToday: Number(flyerHistory.get(person.id, start, nextStart)!.total) })),
       warnings: (member, instructorId) => instructorId
         ? evaluate(load, instructorId, member).map(flag => flag.reason)
         : member.overweight ? [`Overweight · above ${member.overweightLimitLb} lb`] : [],

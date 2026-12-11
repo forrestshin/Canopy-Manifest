@@ -51,10 +51,13 @@ export function buildGroupPlan(input: GroupPlanInput): GroupPlan {
   const tandem = eligible.filter(customer => customer.jumpType === 'tandem' && customer.weightLb !== null)
     .map(customer => ({ ...customer, weightLb: customer.weightLb! }))
   const used = new Set<string>()
+  const warningsFor = (member: Customer) =>
+    Object.fromEntries(instructors.map(person => [person.id, input.warnings(member, person.id)]))
   while (tandem.length) {
     const instructor = rank().find(person => !used.has(person.id))
     if (!instructor) {
-      for (const customer of tandem) row(customer, { reason: 'No available instructor', selectable: instructors.length > 0 })
+      for (const customer of tandem) row(customer, { reason: 'No available instructor', selectable: instructors.length > 0,
+        instructorWarnings: warningsFor(customer) })
       break
     }
     const best = passengerFit(instructor, roster, tandem)[0]
@@ -71,7 +74,7 @@ export function buildGroupPlan(input: GroupPlanInput): GroupPlan {
         ...person, committedLb: person.committedLb + best.weightLb, committedCount: person.committedCount + 1,
       })
     }
-    const instructorWarnings = Object.fromEntries(instructors.map(person => [person.id, input.warnings(best, person.id)]))
+    const instructorWarnings = warningsFor(best)
     const warnings = [...(instructorWarnings[instructor.id] ?? [])]
     if (best.media.flyer && !flyer) warnings.push('Media flyer needed')
     row(best, { instructor: suggestion, flyer, checked, selectable: true, reason: checked ? null : 'No seat left',

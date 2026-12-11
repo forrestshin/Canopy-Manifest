@@ -103,9 +103,9 @@ function Review({ plan: initialPlan, action, includeOptIn, onDone, onReject, onC
   </form>
 }
 
-export function GroupPlacement({ request, loads, live, action, anchor, onClose, onDone }: {
+export function GroupPlacement({ request, loads, live, action, getAnchor, onClose, onDone }: {
   request: GroupPlacementRequest; loads: ManifestLoad[]; live: LiveData; action: ManifestInteraction
-  anchor?: HTMLElement | null; onClose: () => void; onDone: (receipt: GroupUndo) => void
+  getAnchor: (id: string) => HTMLElement | null | undefined; onClose: () => void; onDone: (receipt: GroupUndo) => void
 }) {
   const [loadId, setLoadId] = useState(request.loadId ?? '')
   const [target, setTarget] = useState(request.loadId ?? '')
@@ -115,7 +115,7 @@ export function GroupPlacement({ request, loads, live, action, anchor, onClose, 
   const plan = useResource<GroupPlan>(target
     ? `/api/manifest/loads/${target}/groups/${request.groupId}/plan${tier3 ? '?tier3=yes' : ''}` : '', live)
   const open = loads.filter(load => editableLoad(load.state))
-  return <Dialog title={target ? 'Review group placement' : 'Place group'} busy={!!action.pending} onDismiss={onClose} anchor={anchor} className="group-placement">
+  return <Dialog title={target ? 'Review group placement' : 'Place group'} busy={!!action.pending} onDismiss={onClose} anchor={target ? getAnchor(target) : null} className="group-placement">
     {!target && <form onSubmit={event => { event.preventDefault(); setTarget(loadId) }}>
       <FormField label="Target load"><Select value={loadId} data-initial-focus onChange={event => setLoadId(event.target.value)} required>
         <option value="" disabled>Choose a load</option>

@@ -1,3 +1,4 @@
+import { jumpLabels, jumpTypes } from '../../shared/src/customers.js'
 import { groupSize } from '../../shared/src/groups.js'
 import { DemoTools } from './DemoTools.js'
 import { TurnaroundAdmin } from './Turnaround.js'
@@ -83,13 +84,17 @@ function PackageEditor({ item, controls }: { item?: AdminView['packages'][number
         return Promise.resolve(false)
       }
       return controls.write(`${admin}/packages${item ? `/${item.id}` : ''}`,
-        { name: clock(fields, 'name'), priceCents, photos: fields.has('photos'), video: fields.has('video'), flyer: fields.has('flyer'), ...(item ? { version: item.version } : {}) }, item ? 'PATCH' : 'POST')
+        { name: clock(fields, 'name'), priceCents, jumpType: clock(fields, 'jumpType') || null, photos: fields.has('photos'), video: fields.has('video'), flyer: fields.has('flyer'), ...(item ? { version: item.version } : {}) }, item ? 'PATCH' : 'POST')
     }}>
     <FormField label="Package name">
       <Input name="name" maxLength={100} required defaultValue={item?.name} />
     </FormField>
     <TextField label="Price (USD)" name="price" inputMode="decimal" required defaultValue={item ? formatPrice(item.priceCents) : ''}
       error={priceError || undefined} onInput={() => setPriceError('')} />
+    <FormField label="Package jump type"><Select name="jumpType" defaultValue={item?.jumpType ?? ''}>
+      <option value="">Any jump type</option>
+      {jumpTypes.map(jump => <option key={jump} value={jump}>{jumpLabels[jump]}</option>)}
+    </Select></FormField>
     <Choice kind="checkbox" label="Photos included" name="photos" defaultChecked={item?.photos} />
     <Choice kind="checkbox" label="Video included" name="video" defaultChecked={item?.video} />
     <Choice kind="checkbox" label="Media flyer included" name="flyer" defaultChecked={item?.flyer} />

@@ -37,7 +37,7 @@ export function MediaPackageMenu({ customer, packages, live }:
       triggerProps={{ ...trigger, className: 'media-package-chip', onClick: hide }}
       menuClassName="media-package-menu" accessibleLabel={`Media package: ${mediaNames[letter]}. Change.`}
       selected={customer.packageId ?? ''} disabled={!live.connected || busy || !packages.length}
-      options={packages.map(item => ({
+      options={packages.filter(item => !item.jumpType || item.jumpType === 'tandem').map(item => ({
         id: item.id, label: item.name,
         content: <span className="media-package-option">
           <MediaGlyph letter={mediaLetter(item)} /><span>{item.name}</span>

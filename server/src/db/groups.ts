@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { denverDay } from '../../../shared/src/denver-time.js'
+import { denverDay, denverDayRange } from '../../../shared/src/denver-time.js'
 import { groupSize } from '../../../shared/src/groups.js'
 import type { GroupBooking, GroupCluster, PreferenceGroup, Revision } from '../../../shared/src/groups.js'
 import type { Customer } from '../../../shared/src/customers.js'
 import { ManifestError } from '../domain/manifest.js'
+import type { AuditEntry } from './changes.js'
 import { requireVersion } from './changes.js'
 import { customerStore } from './customers.js'
 
@@ -43,9 +44,9 @@ export function groupStore(db: DatabaseSync) {
     return (dayRows.all(day) as StoredPreference[]).map(row => preference(row.id))
   }
 
-  function summary(group: PreferenceGroup): GroupCluster | null {
+  function summary(group: PreferenceGroup, includeSingleton = false): GroupCluster | null {
     const first = group.members[0]
-    if (group.members.length < 2 || !first) return null
+    if (!first || (!includeSingleton && group.members.length < 2)) return null
     return {
       id: group.id, name: group.name, shortLabel: group.shortLabel, colorKey: group.colorKey,
       earliest: first.scheduledAt, total: group.members.length,
@@ -77,8 +78,35 @@ export function groupStore(db: DatabaseSync) {
       VALUES(?,?,?,?,?,?,?,?)`).run(id, bookingId, day, name, color, shortLabel, now, now)
   }
 
+  function releaseCompleted(loadId: string, now: string): AuditEntry[] {
+    const affected = db.prepare(`SELECT DISTINCT c.preference_group_id AS id FROM customers c
+      JOIN assignments a ON a.customer_id=c.id WHERE a.load_id=? AND c.preference_group_id IS NOT NULL`).all(loadId)
+    const counted = db.prepare('SELECT 1 FROM jump_completions WHERE customer_id=? AND voided_at IS NULL AND completed_at>=?')
+    const events: AuditEntry[] = []
+    for (const { id } of affected) {
+      const stored = preferenceRow.get(String(id)) as StoredPreference | undefined
+      if (!stored || stored.status === 'canceled') continue
+      const members = customers.members('preference_group_id', stored.id).filter(active)
+      if (!members.length) continue
+      const firstInstant = denverDayRange(stored.day)!.start
+      const finished = members.every(person => !person.hasActiveAssignment && Boolean(counted.get(person.id, firstInstant)))
+      const status = finished ? 'finished' : 'active'
+      if (stored.status === status) continue
+      const { color, shortLabel } = status === 'active' ? availability(stored.day, stored.name)
+        : { color: stored.colorKey, shortLabel: stored.shortLabel }
+      db.prepare(`UPDATE preference_groups SET status=?, color_key=?, short_label=?, version=version+1,
+        updated_at=? WHERE id=?`).run(status, color, shortLabel, now, stored.id)
+      events.push({ topic: 'customers', action: 'preference_group_' + status, entityId: stored.id,
+        before: { status: stored.status }, after: { status } })
+    }
+    return events
+  }
+
   function changeDay(group: PreferenceGroup, day: string, now: string) {
-    const { color, shortLabel } = availability(day, group.name)
+    const next = availability(day, group.name)
+    const used = (dayRows.all(day) as StoredPreference[]).some(person => person.colorKey === group.colorKey)
+    const color = used ? next.color : group.colorKey
+    const { shortLabel } = next
     db.prepare('UPDATE preference_groups SET scheduled_day=?, color_key=?, short_label=?, version=version+1, updated_at=? WHERE id=?')
       .run(day, color, shortLabel, now, group.id)
   }
@@ -170,6 +198,6 @@ export function groupStore(db: DatabaseSync) {
     db.prepare('UPDATE group_bookings SET status=?, version=version+1, updated_at=? WHERE id=?').run(status, now, id)
   }
 
-  return { booking, preference, onDay, summary, openPreference, changeDay, rename, member, setPreference, retireEmpty,
+  return { booking, preference, onDay, summary, openPreference, changeDay, rename, member, setPreference, retireEmpty, releaseCompleted,
     create, add, limit, validateSize, touchBooking: (id: string, now: string) => touchBooking.run(now, id), bookingStatus }
 }

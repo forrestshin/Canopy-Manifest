@@ -265,6 +265,7 @@ docs/                  demo script, backup and restore, roadmap
 | Centralize motion in CSS and the Web Animations API | The helper reads the design tokens, samples damped springs into compositor easing curves, and replaces in-flight effects by channel. No runtime package. The helper-only wiring added 0.10 kB gzipped JavaScript with CSS unchanged. |
 | Keep the local board preview pending until its receipt | SSE can arrive before the initiating HTTP response. Keep that tab’s Manifest, tray, and workload reads on the prior view while pending. Other sessions still refetch at commit. |
 | Verify the full-board drag before expanding the catalog | At normal speed and at 4× Chromium CPU slowdown, the benchmark moves an assignment from a full load on a five-column board and verifies the new assignment. [Pass B measurements](docs/design/pass-b.md) |
+| Separate group bookings from preference groups | A group booking holds the party’s contact, payment defaults, and whole-party reschedule or cancel. A preference group records who wants to fly together and drives color, tray clustering, and the placement plan. A booking starts with one preference group; the DZM can split, merge, rename, or add same-day customers from other bookings. Each customer belongs to at most one preference group. Grouping is visual only and never warns, flags, or blocks when members fly on different loads |
 
 ## 17. Deferred work
 
@@ -336,7 +337,7 @@ The client previews motion on the existing column elements and retains the commi
 
 ### Booking groups and flight preferences
 
-A `group_bookings` row identifies the caller’s party, supports booking-wide changes, and retains a monotonic guest number. A separate `preference_groups` row owns the Denver day, display name, color slot, and short label. Each customer can reference one of each. Moving or merging preferences does not change their booking. A group booking starts with one preference group, and a preference group can span bookings on the same Denver day.
+A `group_bookings` row identifies the caller’s party, supports booking-wide changes, and retains a monotonic guest number. A separate `preference_groups` row owns the Denver day, display name, color slot, and short label. Its color slot is released when no active members remain or every remaining member has a counted completion and no active assignment. A correction can reactivate the group and allocate a color from the day’s current pool. Each customer can reference one of each. Moving or merging preferences does not change their booking. A group booking starts with one preference group, and a preference group can span bookings on the same Denver day.
 
 Group records have versions and UTC timestamps. A guest placeholder keeps a distinct customer ID and checklist. Until naming, it uses the caller’s current contact and adds Guest name to the eligibility prerequisites. Guest numbering stays unique after cancellations. Named guests can keep the caller’s contact or supply their own. Dissolving preserves booking links for history and copies the current contact into the member’s record. When a whole-booking reschedule crosses days, intact preference groups move with it. For a mixed preference group, only the rescheduled members leave it. Single booking edits detach the member’s preference when the Denver day changes.
 

@@ -614,8 +614,8 @@ export function Manifest({ live, action, now, activeHold, placement, setPlacemen
       }}>Undo</Button>}>{groupUndo.count} group {plural(groupUndo.count, 'member')} placed.</Snackbar>}
       {groupRestored && !groupUndo && <Snackbar>Group placement undone.</Snackbar>}
       {placement && <GroupPlacement key={placement.groupId + (placement.loadId ?? '')} request={placement} loads={data.loads}
-        live={live} action={action} anchor={placement.loadId
-          ? columns.current?.querySelector<HTMLElement>(`[data-motion-column="${CSS.escape(placement.loadId)}"]`) : null}
+        live={live} action={action} getAnchor={id =>
+          columns.current?.querySelector<HTMLElement>(`[data-motion-column="${CSS.escape(id)}"]`)}
         onClose={() => setPlacement(null)} onDone={receipt => {
           setGroupUndo(receipt)
           setGroupRestored(false)

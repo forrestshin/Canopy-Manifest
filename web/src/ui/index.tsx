@@ -98,6 +98,22 @@ export function Dialog({ title, children, onDismiss, busy, sheet = false, anchor
     if (!element) return
     const trigger = document.activeElement
     element.showModal()
+    element.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
+    return () => {
+      leaveDialog(element)
+      element.close()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
+    }
+  }, [])
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    if (!anchor?.isConnected) {
+      element.style.removeProperty('inset-inline-start')
+      element.style.removeProperty('inset-inline-end')
+      element.style.removeProperty('margin-inline')
+      return
+    }
     const align = () => {
       if (!anchor?.isConnected) return
       const width = element.offsetWidth
@@ -109,14 +125,8 @@ export function Dialog({ title, children, onDismiss, busy, sheet = false, anchor
     }
     align()
     window.addEventListener('resize', align)
-    element.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
-    return () => {
-      window.removeEventListener('resize', align)
-      leaveDialog(element)
-      element.close()
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
-    }
-  }, [])
+    return () => window.removeEventListener('resize', align)
+  }, [anchor])
   return <dialog ref={dialog} className={`ui-dialog${sheet ? ' ui-side-sheet' : ''} ${className}`} aria-label={title} onCancel={event => {
     event.preventDefault()
     if (!busy) onDismiss()
