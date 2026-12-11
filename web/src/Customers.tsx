@@ -1,3 +1,4 @@
+import { BookingGroups, GuestDetails, type GroupsIndex } from './BookingGroups.js'
 import { mediaLabels } from '../../shared/src/media.js'
 import { plural } from '../../shared/src/plural.js'
 import { AnchorMenu } from './ui/Anchored.js'
@@ -44,6 +45,10 @@ function BookingMedia({ customer, packages, live }: { customer: Customer; packag
 }
 
 export function Customers({ live, query }: { live: LiveData; query: string }) {
+  const [guest, setGuest] = useState<Customer | null>(null)
+  const { data: groups } = useResource<GroupsIndex>('/api/groups', live)
+  const menus = [...filterMenus, { key: 'group', label: 'Group', choices: { in: 'In a group', 'not-in': 'Not in a group',
+    ...Object.fromEntries((groups?.preferences ?? []).map(group => [group.id, group.name])) } }]
   const [pickDate, setPickDate] = useState(false)
   const params = new URLSearchParams(query)
   const { data, error, retry } = useResource<{ customers: Customer[] }>(`/api/customers${query ? '?' + query : ''}`, live)
@@ -78,7 +83,7 @@ export function Customers({ live, query }: { live: LiveData; query: string }) {
           </FormRow>
         </form>
         <Toolbar className="filter-fields" aria-label="Customer filters">
-          {filterMenus.map(({ key, label, choices }) => {
+          {menus.map(({ key, label, choices }) => {
             const raw = params.get(key) ?? ''
             const value = key === 'media' && raw === 'none' ? 'N' : raw
             const options = [{ id: '', label: 'All' }, ...Object.entries(choices).map(([id, label]) => ({ id, label }))]
@@ -87,7 +92,7 @@ export function Customers({ live, query }: { live: LiveData; query: string }) {
               active={Boolean(value)} selected={key === 'date' && customDate ? 'custom' : value} options={options}
               onChoose={next => key === 'date' && next === 'custom' ? setPickDate(true) : setFilter(key, next)} />
           })}
-          {filterMenus.some(({ key }) => params.has(key)) && <Button type="button" variant="text" onClick={() => {
+          {menus.some(({ key }) => params.has(key)) && <Button type="button" variant="text" onClick={() => {
             const name = params.get('name')
             window.location.hash = 'customers' + (name ? '?' + new URLSearchParams({ name }) : '')
           }}>Clear filters</Button>}
@@ -105,10 +110,11 @@ export function Customers({ live, query }: { live: LiveData; query: string }) {
           </form>
         </Dialog>}
         {(error || !data) && <div className="panel-message"><ResourceMessage error={error} retry={retry} connected={live.connected} /></div>}
-        {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate mediaIndicator={customer =>
+        {customers && (customers.length > 0 ? <CustomerTable customers={customers} showDate onNameGuest={live.connected ? setGuest : undefined} mediaIndicator={customer =>
           <BookingMedia customer={customer} packages={packages.data?.packages ?? []} live={live} />} />
           : <div className="panel-message"><EmptyMessage>No customers match this search.</EmptyMessage></div>)}
       </Card>
+      {guest && <GuestDetails guest={guest} live={live} close={() => setGuest(null)} />}
     </>
   )
 }
@@ -154,12 +160,18 @@ function PaymentField({ value, supporting }: { value: PaymentStatus; supporting?
 }
 
 function BookingForm({
-  live, packages, customer, defaultTime, onDone, onClose,
+  live, packages, customer, defaultTime, groupLimit, onDone, onClose,
 }: {
-  live: LiveData; packages: Package[]; customer?: Customer; defaultTime: string
+  live: LiveData; packages: Package[]; customer?: Customer; defaultTime: string; groupLimit?: number
   onDone: (customer: Customer) => void; onClose?: () => void
 }) {
   const action = useSave(live)
+  const [group, setGroup] = useState(false)
+  const [name, setName] = useState(customer?.name ?? '')
+  const [partyName, setPartyName] = useState<string | null>(null)
+  const [jump, setJump] = useState(customer?.jumpType ?? 'tandem')
+  const compatible = packages.filter(item => (!item.jumpType || item.jumpType === jump)
+    && (jump === 'tandem' || !(item.photos || item.video || item.flyer)))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
@@ -173,7 +185,8 @@ function BookingForm({
     }
     const mutation: Mutation = customer
       ? { method: 'PUT', path: `/api/customers/${customer.id}`, data: { ...input, version: customer.version } }
-      : { method: 'POST', path: '/api/customers', data: { ...input, bookingType: fields.get('bookingType') as BookingType } }
+      : { method: 'POST', path: '/api/customers', data: { ...input, bookingType: fields.get('bookingType') as BookingType,
+        ...(group ? { groupSize: Number(fields.get('groupSize')), groupName: String(fields.get('groupName') ?? '') } : {}) } }
     void action.save(mutation, onDone)
   }
   return <form className="editor-form" onSubmit={submit} aria-label={customer ? 'Edit booking' : 'New booking'} autoComplete="off">
@@ -183,18 +196,26 @@ function BookingForm({
       {!customer && <FormField label="Booking type"><Select name="bookingType" defaultValue="reservation">
         {bookingTypes.map(type => <option key={type} value={type}>{bookingLabels[type]}</option>)}
       </Select></FormField>}
-      <TextField label="Name" name="name" required maxLength={120} defaultValue={customer?.name} />
+      <TextField label="Name" name="name" required maxLength={120} value={name} onChange={event => setName(event.target.value)} />
+      {!customer && <Choice kind="switch" label="Group booking" checked={group} onChange={event => setGroup(event.target.checked)} />}
+      {!customer && group && <>
+        <TextField label="Group size" name="groupSize" type="number" required min={2} max={groupLimit ?? 20} defaultValue={2} />
+        <TextField label="Group name" name="groupName" maxLength={100}
+          value={partyName ?? (name.trim() ? (name.trim().split(/\s+/u).at(-1) + ' party').slice(0, 100) : '')}
+          onChange={event => setPartyName(event.target.value)}
+          supporting="Other guests are added as placeholders. Their names can be entered later." />
+      </>}
       <TextField label="Phone" name="phone" type="tel" required maxLength={32} defaultValue={customer?.phone} />
       </section>
       <section className="booking-group"><h3>Jump and arrival</h3>
-      <FormField label="Jump type"><Select name="jumpType" defaultValue={customer?.jumpType ?? 'tandem'}>
+      <FormField label="Jump type"><Select name="jumpType" value={jump} onChange={event => setJump(event.target.value as Customer['jumpType'])}>
         {jumpTypes.map(jump => <option key={jump} value={jump}>{jumpLabels[jump]}</option>)}
       </Select></FormField>
       <TextField label="Scheduled arrival (Denver time)" name="scheduledLocal" type="datetime-local" required
         defaultValue={customer ? denverLocal(customer.scheduledAt) : defaultTime} />
-      <FormField label="Package"><Select name="packageId" required defaultValue={customer?.packageId ?? ''}>
+      <FormField label="Package"><Select key={jump} name="packageId" required defaultValue={jump === customer?.jumpType ? customer.packageId ?? '' : ''}>
         <option value="" disabled>Choose a package</option>
-        {packages.map(item => <option key={item.id} value={item.id}>{item.name} · {price(item.priceCents)}</option>)}
+        {compatible.map(item => <option key={item.id} value={item.id}>{item.name} · {price(item.priceCents)}</option>)}
       </Select></FormField>
       <PaymentField value={customer?.paymentStatus ?? 'owes'} />
       </section>
@@ -210,12 +231,13 @@ function BookingForm({
 }
 
 export function NewBooking({ live, now }: { live: LiveData; now: string }) {
+  const { data: groups } = useResource<GroupsIndex>('/api/groups', live)
   const { data, error, retry } = useResource<{ packages: Package[] }>('/api/packages', live)
   return <>
     <PageHeader title="New booking" back={<a className="text-link" href="#customers">Customers</a>} />
     <SectionCard>
       {error && data && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
-      {data ? <BookingForm live={live} packages={data.packages} defaultTime={denverLocal(now)}
+      {data ? <BookingForm live={live} packages={data.packages} defaultTime={denverLocal(now)} groupLimit={groups?.limit}
         onDone={customer => { window.location.hash = `customers/${customer.id}` }} />
         : <ResourceMessage error={error} retry={retry} connected={live.connected} />}
     </SectionCard>
@@ -380,7 +402,11 @@ export function BookingDetail({ id, live }: { id: string; live: LiveData }) {
           </Notice>}
         </SectionCard>}
       </div>
-      <History history={data?.history ?? []} />
+      <div className="detail-column">
+        <BookingGroups customer={customer} packages={packages.data?.packages ?? []} live={live}
+          mediaIndicator={member => <BookingMedia customer={member} packages={packages.data?.packages ?? []} live={live} />} />
+        <History history={data?.history ?? []} />
+      </div>
     </div>
   </>
 }

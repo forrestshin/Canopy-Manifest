@@ -1003,3 +1003,13 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
   z-index: 7;
 }
 .load-order-feedback .ui-snackbar { align-items: center; }
+
+.group-chip, .group-actions, .guest-note { display: inline-flex; align-items: center; gap: var(--space-1); }
+.group-chip { border-radius: var(--shape-sm); background: var(--surface-container); color: var(--on-surface); padding-inline: var(--space-1); }
+.group-dot { inline-size: .75rem; block-size: .75rem; border-radius: 50%; background: var(--group-color, var(--outline)); flex: none; }
+.group-actions, .guest-note { flex-wrap: wrap; }
+.group-members, .group-person-chips { list-style: none; padding: 0; display: grid; gap: var(--space-1); }
+.group-members > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding-block: var(--space-1); border-block-start: 1px solid var(--outline-variant); gap: var(--space-1); }
+.group-person-chips { display: flex; flex-wrap: wrap; }
+.group-person-chips > li { border: 1px solid var(--outline-variant); border-radius: var(--shape-sm); padding: var(--space-1); }
+.preference-detail { margin-block-start: var(--space-2); }

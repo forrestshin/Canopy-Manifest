@@ -1,3 +1,5 @@
+import { GroupChip } from './GroupChip.js'
+import { Button } from './ui/index.js'
 import { Badge, DataTable, Icon, TableRow } from './ui/index.js'
 import { jumpLabels } from '../../shared/src/customers.js'
 import type { ReactNode } from 'react'
@@ -31,8 +33,8 @@ export function CustomerState({ customer, inTable = false }: { customer: Custome
   )
 }
 
-export function CustomerTable({ customers, showDate = false, mediaIndicator }: {
-  customers: Customer[]; showDate?: boolean; mediaIndicator: (customer: Customer) => ReactNode
+export function CustomerTable({ customers, showDate = false, mediaIndicator, onNameGuest }: {
+  customers: Customer[]; showDate?: boolean; onNameGuest?: (customer: Customer) => void; mediaIndicator: (customer: Customer) => ReactNode
 }) {
   return (
     <DataTable className="booking-table">
@@ -45,6 +47,11 @@ export function CustomerTable({ customers, showDate = false, mediaIndicator }: {
           <th scope="row">
             <div className="customer-first-line"><a className="text-link" href={`#customers/${customer.id}`}>{customer.name}</a></div>
             <span className="state-detail">{jumpLabels[customer.jumpType]} · {customer.bookingType === 'walk_in' ? 'Walk-in' : 'Reservation'}</span>
+            {customer.groupMark && <GroupChip mark={customer.groupMark} />}
+            {customer.isPlaceholder && customer.arrivalStatus !== 'canceled' && <div className="guest-note">
+              <span>Name needed</span>
+              {onNameGuest && <Button type="button" variant="text" onClick={() => onNameGuest(customer)}>Add details</Button>}
+            </div>}
           </th>
           <td><div className="customer-first-line">{mediaIndicator(customer)}</div></td>
           <td><div className="customer-first-line"><time dateTime={customer.scheduledAt}>

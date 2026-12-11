@@ -37,7 +37,7 @@ export function useResource<T>(path: string, { connected, revision, awaitingAckn
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (!connected || awaitingAcknowledgment) return
+    if (!path || !connected || awaitingAcknowledgment) return
     const controller = new AbortController()
     const timeout = window.setTimeout(() => {
       controller.abort()

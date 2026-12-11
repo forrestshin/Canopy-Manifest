@@ -102,7 +102,7 @@ async function verify(browser: Browser, mode: Mode, directory: string) {
       const name = 'Canopy Smoke Booking'
       const booking = await page.request.post(hub.origin + '/api/customers', { data: {
         name, phone: '303-555-0140', bookingType: 'reservation', jumpType: 'tandem',
-        scheduledLocal: denverLocal(new Date()), packageId: packages.packages[0].id, paymentStatus: 'owes',
+        scheduledLocal: denverLocal(new Date()), packageId: packages.packages.find((item: { jumpType?: string }) => item.jumpType === 'tandem').id, paymentStatus: 'owes',
       } })
       assert.equal(booking.status(), 201, `${mode} create temporary smoke booking`)
       const { id } = await booking.json()

@@ -48,7 +48,9 @@ export function registerGroups(app: FastifyInstance, db: DatabaseSync, commit: R
     return { topic: 'customers' as const, action, entityId, before: null, after: { count }, related, result: null }
   }
 
-  app.get('/api/groups', () => ({ preferences: groups.onDay(denverDay(new Date())), limit: groups.limit() }))
+  app.get<{ Querystring: { day?: string } }>('/api/groups', {
+    schema: { querystring: objectSchema({ day: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } }, []) },
+  }, request => ({ preferences: groups.onDay(request.query.day ?? denverDay(new Date())), limit: groups.limit() }))
   app.get<{ Params: Params }>('/api/groups/bookings/:id', { schema: { params } }, request => groups.booking(request.params.id))
   app.get<{ Params: Params }>('/api/groups/preferences/:id', { schema: { params } }, request => groups.preference(request.params.id))
 
