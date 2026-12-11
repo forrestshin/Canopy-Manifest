@@ -20,6 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   var hub: Process?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    // Usernames and booking fields are exact text. Keep macOS from capitalizing or replacing it in this app.
+    for key in ["NSAutomaticCapitalizationEnabled", "NSAutomaticTextReplacementEnabled", "NSAutomaticSpellingCorrectionEnabled",
+                "NSAutomaticDashSubstitutionEnabled", "NSAutomaticQuoteSubstitutionEnabled", "NSAutomaticPeriodSubstitutionEnabled",
+                "WebAutomaticSpellingCorrectionEnabled", "WebAutomaticTextReplacementEnabled", "WebAutomaticDashSubstitutionEnabled",
+                "WebAutomaticQuoteSubstitutionEnabled"] {
+      UserDefaults.standard.set(false, forKey: key)
+    }
     buildMenu()
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .default()

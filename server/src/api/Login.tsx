@@ -10,7 +10,8 @@ export function Login({ invalid }: { invalid: boolean }) {
         <h1 id="login-title">Sign in to the hub</h1>
         <form method="post" action="/login">
           {invalid && <Notice role="alert" tone="error" icon="error">The username or password is incorrect.</Notice>}
-          <TextField label="Username" name="username" autoComplete="username" required maxLength={64} />
+          <TextField label="Username" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off"
+            spellCheck={false} required maxLength={64} />
           <TextField label="Password" name="password" type="password" autoComplete="current-password" required maxLength={128} />
           <Button type="submit" icon="login">Sign in</Button>
         </form>
