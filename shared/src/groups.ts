@@ -33,3 +33,6 @@ export type PreferenceChange =
   | { action: 'move'; member: Revision; from?: Revision }
   | { action: 'leave'; member: Revision }
   | { action: 'merge'; source: Revision; members: Revision[] }
+
+export const groupColors = ['#090909', '#1671f3', '#3d094a', '#987109', '#7164a5',
+  '#09097e', '#092309', '#0930f3', '#097e64', '#d93071'] as const

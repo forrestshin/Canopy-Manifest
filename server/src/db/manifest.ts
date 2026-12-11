@@ -103,7 +103,7 @@ export function manifestStore(db: DatabaseSync) {
             overweight: block.state === 'completed' && customer
               ? block.recordedWeight !== null && block.recordedWeight > customer.overweightLimitLb
               : customer?.overweight ?? false,
-            media: customer?.media,
+            media: customer?.media, groupMark: customer?.groupMark,
             packageChange: customer?.jumpType === 'tandem' ? {
               id: customer.id, version: customer.version, packageId: customer.packageId, packageName: customer.packageName,
               priceCents: customer.priceCents, paymentStatus: customer.paymentStatus, packagePolicy: customer.packagePolicy,

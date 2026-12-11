@@ -1,3 +1,4 @@
+import { GroupChip } from './GroupChip.js'
 import { MediaBadge } from './Media.js'
 import { blockIcons } from './block-design.js'
 import { useLayoutEffect, useRef } from 'react'
@@ -65,6 +66,7 @@ export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: 
                 <li key={person.id} data-motion-block={person.id} data-dragging={manifest?.dragging && manifest.picked?.id === person.id} className={`person-block block-${person.blockType}${person.overweight ? ' block-flagged' : ''}${manifest?.pending === person.id ? ' block-pending' : ''}`}
                   draggable={manifest?.enabled ?? false} onDragStart={manifest ? event => manifest.start(event, fromTray(person)) : undefined}
                   onDragEnd={manifest?.end}>
+                  {person.groupMark && <GroupChip mark={person.groupMark} short />}
                   <span className="tray-identity"><span className="block-title">{person.name}</span> <MediaBadge type={person.blockType} media={person.media} /></span>
                   <span className="block-type"><Icon name={blockIcons[person.blockType]} /> {blockLabels[person.blockType]}{person.weightLb !== null && ` · ${person.weightLb} lb`}</span>
                   <span className="block-state">

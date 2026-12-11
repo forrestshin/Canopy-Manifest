@@ -1013,3 +1013,6 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 .group-person-chips { display: flex; flex-wrap: wrap; }
 .group-person-chips > li { border: 1px solid var(--outline-variant); border-radius: var(--shape-sm); padding: var(--space-1); }
 .preference-detail { margin-block-start: var(--space-2); }
+.group-chip { background: var(--surface-container-lowest); max-inline-size: 100%; overflow-wrap: anywhere; }
+.group-chip .group-dot { border: 1px solid transparent; }
+.group-tab { justify-self: start; grid-column: 1; min-inline-size: 0; border: 1px solid var(--group-color, var(--outline)); border-start-start-radius: 0; font-size: var(--type-body-sm-size); font-weight: var(--type-label-weight); }

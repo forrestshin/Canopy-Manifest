@@ -105,6 +105,16 @@
   --color-block-aff-flagged: var(--block-aff-flagged);
   --color-on-block-aff-flagged: var(--on-block-aff-flagged);
   --color-block-aff-accent: var(--block-aff-accent);
+  --color-preference-0: var(--preference-0);
+  --color-preference-1: var(--preference-1);
+  --color-preference-2: var(--preference-2);
+  --color-preference-3: var(--preference-3);
+  --color-preference-4: var(--preference-4);
+  --color-preference-5: var(--preference-5);
+  --color-preference-6: var(--preference-6);
+  --color-preference-7: var(--preference-7);
+  --color-preference-8: var(--preference-8);
+  --color-preference-9: var(--preference-9);
   --font-sans: var(--font-ui);
   --text-display-lg: var(--type-display-lg-size);
   --text-display-lg--line-height: var(--type-display-lg-leading);

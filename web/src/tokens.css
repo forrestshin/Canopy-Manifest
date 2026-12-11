@@ -107,6 +107,16 @@
   --on-block-aff-flagged: #ffffff;
   --block-aff-accent: #8b2a41;
   --font-ui: 'Manrope', system-ui, sans-serif;
+  --preference-0: #090909;
+  --preference-1: #1671f3;
+  --preference-2: #3d094a;
+  --preference-3: #987109;
+  --preference-4: #7164a5;
+  --preference-5: #09097e;
+  --preference-6: #092309;
+  --preference-7: #0930f3;
+  --preference-8: #097e64;
+  --preference-9: #d93071;
   --type-display-lg-size: 3.5625rem;
   --type-display-lg-leading: 4rem;
   --type-display-lg-weight: 500;
@@ -288,3 +298,13 @@
   --type-label-leading: var(--type-label-lg-leading);
   --type-label-weight: var(--type-label-lg-weight);
 }
+[data-group-color="0"] { --group-color: var(--preference-0); }
+[data-group-color="1"] { --group-color: var(--preference-1); }
+[data-group-color="2"] { --group-color: var(--preference-2); }
+[data-group-color="3"] { --group-color: var(--preference-3); }
+[data-group-color="4"] { --group-color: var(--preference-4); }
+[data-group-color="5"] { --group-color: var(--preference-5); }
+[data-group-color="6"] { --group-color: var(--preference-6); }
+[data-group-color="7"] { --group-color: var(--preference-7); }
+[data-group-color="8"] { --group-color: var(--preference-8); }
+[data-group-color="9"] { --group-color: var(--preference-9); }

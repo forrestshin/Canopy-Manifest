@@ -329,3 +329,7 @@ The instructor slot opens a top-layer combobox beside its trigger. It keeps the 
 ### Reordering load columns
 
 Open load headers have a dedicated reorder handle. Locked headers show a lock and keep their numbered slots. A drag image lifts from the handle and leaves the original outline in place, while other open columns preview the destination using the spatial default spring. The board keeps its confirmed order until the hub responds. The moved column settles with the spatial fast spring and keeps a visible outline when reduced motion is active. The handle supports Space or Enter, Left and Right, and Escape. The state menu also offers Move earlier and Move later. The result snackbar offers Undo.
+
+### Preference group markers
+
+A fixed color dot and the group name identify a preference group. In the tray and on the board, a short label sits in a top-left tab on the card’s surface. It keeps its own row above the name, media, and state controls. Group membership leaves the block fill, notch, and flagged shade intact. Active groups on the same Denver date have distinct short labels, including when colors are reused.

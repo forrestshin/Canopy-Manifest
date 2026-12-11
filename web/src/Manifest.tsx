@@ -1,3 +1,4 @@
+import { GroupChip } from './GroupChip.js'
 import { plural } from '../../shared/src/plural.js'
 import { TurnaroundChecklist } from './Turnaround.js'
 import { MediaGlyph, MediaKey } from './Media.js'
@@ -210,6 +211,7 @@ function AssignmentBlock({ block, load, action, live, highlights, flags, package
       onDragStart={event => action.start(event, item)}
       onDragEnd={action.end}>
       <div className="manifest-block-header">
+        {block.groupMark && <GroupChip mark={block.groupMark} short />}
         <strong className="block-title">{block.name}</strong>{block.blockType === 'tandem_passenger' && block.packageChange &&
           <MediaPackageMenu customer={block.packageChange} packages={packages} live={live} />}
         <span className="block-type"><Icon name={blockIcons[block.blockType]} /> {blockLabels[block.blockType]}{block.weightLb !== null && ` · ${block.weightLb} lb`}</span>
