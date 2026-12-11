@@ -100,6 +100,10 @@ After switching branches or pulling hub changes, stop the previous process and r
 3. Open a booking, complete the check-in checklist, and save it. Once all four steps are complete, the customer's block appears in the unassigned tray in each open session.
 4. Use **Edit booking** to update details or change the scheduled arrival time. Use **Cancel booking** to cancel it and review both events under **Booking history**.
 
+### Open the demo from the Mac Dock
+
+`scripts/macos/build-launcher.sh --install` builds **Canopy Manifest.app** in `~/Applications`. It needs the Xcode command line tools. Opening the app starts the development hub on the marked demo database (`data/canopy-demo.sqlite`, port 3000) unless a hub already answers there, then shows Canopy in its own WebKit window. Quitting the app stops only a hub it started. Add `--fresh` to reset the demo on every launch. While it is open, Control-click its Dock icon and choose **Options → Keep in Dock**. Hub output goes to `~/Library/Logs/Canopy Manifest/hub.log`. Rebuild the app after moving the project folder or changing Node.js installations.
+
 ### Try group booking and placement
 
 Open **Customers → New booking**, turn on **Group booking**, and enter the caller and size. Use **Add details** to name each guest. Check members in individually. In the tray, choose **Place group** or drag the group header onto an open load. Review the pairings and seat count, then confirm. The snackbar offers **Undo** while the load version still matches. **Today** summarizes group readiness, and **Admin** sets the size limit. Both demo profiles include fictional groups. **Admin → Demo tools** can add another group.

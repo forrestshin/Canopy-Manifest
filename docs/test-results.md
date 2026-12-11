@@ -136,3 +136,7 @@ The running demo hub on port 3001 returned an authenticated 404 for the reorder 
 Chromium covered booking a party of five, naming and checking in guests, cluster ready counts, splitting a preference group, adding a customer from another booking, dragging the cluster header, changing a suggestion, applying, live updates in a second session, a racing-instructor conflict rejecting the whole plan, Undo, keyboard-only placement, reduced motion, and group-tab and cluster geometry at 1280, 1366, 1440, 1536, and 1920 px. The full-board drag measured 16.8 ms p95 at normal speed (72 frames) and 16.8 ms p95 at 4× CPU slowdown (70 frames).
 
 A separate manual keyboard-only walkthrough of the booking form and preference menus was not run. Safari, Firefox, screen readers, and physical touch devices were outside this run.
+
+## Mac Dock launcher
+
+`scripts/macos/build-launcher.sh --install` built and installed the launcher. With no hub on port 3000, opening it started the demo hub in 5 seconds and showed the sign-in page in its window. A copy pointed at port 3099 and a scratch database answered the health probe, and quitting it stopped its hub and released the database lock both times. The first launch of a newly built copy took 42 seconds while macOS checked it; later launches took about 1 second. Sign-in, drag and drop, and dialogs inside the launcher window were not exercised.
