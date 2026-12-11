@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { denverDay } from '../../../shared/src/denver-time.js'
 import { groupSize } from '../../../shared/src/groups.js'
-import type { GroupBooking, PreferenceGroup, Revision } from '../../../shared/src/groups.js'
+import type { GroupBooking, GroupCluster, PreferenceGroup, Revision } from '../../../shared/src/groups.js'
 import type { Customer } from '../../../shared/src/customers.js'
 import { ManifestError } from '../domain/manifest.js'
 import { requireVersion } from './changes.js'
@@ -41,6 +41,19 @@ export function groupStore(db: DatabaseSync) {
 
   function onDay(day: string): PreferenceGroup[] {
     return (dayRows.all(day) as StoredPreference[]).map(row => preference(row.id))
+  }
+
+  function summary(group: PreferenceGroup): GroupCluster | null {
+    const first = group.members[0]
+    if (group.members.length < 2 || !first) return null
+    return {
+      id: group.id, name: group.name, shortLabel: group.shortLabel, colorKey: group.colorKey,
+      earliest: first.scheduledAt, total: group.members.length,
+      readyIds: group.members.filter(member => member.eligible && !member.hasActiveAssignment).map(member => member.id),
+      notReady: group.members.filter(member => !member.eligible && !member.hasActiveAssignment).length,
+      unnamed: group.members.filter(member => member.isPlaceholder).length,
+      detailId: group.members.find(member => member.id === (group.bookingId && bookingRow.get(group.bookingId)?.callerId))?.id ?? first.id,
+    }
   }
 
   function active(customer: Customer) {
@@ -157,6 +170,6 @@ export function groupStore(db: DatabaseSync) {
     db.prepare('UPDATE group_bookings SET status=?, version=version+1, updated_at=? WHERE id=?').run(status, now, id)
   }
 
-  return { booking, preference, onDay, openPreference, changeDay, rename, member, setPreference, retireEmpty,
+  return { booking, preference, onDay, summary, openPreference, changeDay, rename, member, setPreference, retireEmpty,
     create, add, limit, validateSize, touchBooking: (id: string, now: string) => touchBooking.run(now, id), bookingStatus }
 }

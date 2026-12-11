@@ -1016,3 +1016,15 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 .group-chip { background: var(--surface-container-lowest); max-inline-size: 100%; overflow-wrap: anywhere; }
 .group-chip .group-dot { border: 1px solid transparent; }
 .group-tab { justify-self: start; grid-column: 1; min-inline-size: 0; border: 1px solid var(--group-color, var(--outline)); border-start-start-radius: 0; font-size: var(--type-body-sm-size); font-weight: var(--type-label-weight); }
+
+.tray-cluster { flex: none; max-inline-size: min(38rem, 68vw); min-inline-size: min(16rem, 68vw);
+  background: var(--surface-container-low); border: 1px solid var(--outline-variant); border-radius: var(--shape-md); }
+.tray-cluster > section { max-inline-size: 100%; }
+.tray-cluster-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: var(--space-half) var(--space-1); padding: var(--space-1); }
+.tray-cluster-header .group-chip { justify-self: start; }
+.tray-cluster-details { grid-column: 1 / -1; }
+.tray-cluster-people { display: flex; max-inline-size: 100%; overflow-x: auto; gap: var(--space-1);
+  list-style: none; margin: 0; padding: var(--space-half) var(--space-1) var(--space-1); }
+.tray-cluster-people .person-block { flex: 0 0 min(15rem, 50vw); }
+.tray-list .person-block:has(.group-tab) .tray-pick { grid-row: 1 / span 4; }

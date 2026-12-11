@@ -1,3 +1,4 @@
+import type { GroupCluster } from '../../shared/src/groups.js'
 import { GroupChip } from './GroupChip.js'
 import { MediaBadge } from './Media.js'
 import { blockIcons } from './block-design.js'
@@ -25,7 +26,7 @@ export function ResourceMessage({ error, retry, connected }: { error?: string; r
 }
 
 export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: ManifestInteraction }) {
-  const { data, error, retry } = useResource<{ people: TrayPerson[] }>('/api/tray', live)
+  const { data, error, retry } = useResource<{ people: TrayPerson[]; clusters?: GroupCluster[] }>('/api/tray', live)
   const list = useRef<HTMLUListElement>(null)
   const tray = useRef<HTMLElement>(null)
   const isManifest = Boolean(manifest)
@@ -41,7 +42,33 @@ export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: 
       document.documentElement.style.removeProperty('--manifest-tray-height')
     }
   }, [isManifest])
-  useTrayMotion(list, data?.people)
+  useTrayMotion(list, data)
+  const people = data?.people ?? []
+  const clusters = data?.clusters ?? []
+  const grouped = new Set(clusters.flatMap(cluster => cluster.readyIds))
+  const staff = people.filter(person => person.source === 'staff')
+  const entries = [
+    ...people.filter(person => person.source === 'customer' && !grouped.has(person.id))
+      .map(person => ({ time: person.scheduledAt ?? '', person })),
+    ...clusters.map(cluster => ({ time: cluster.earliest, cluster })),
+  ].sort((first, second) => first.time.localeCompare(second.time))
+  function card(person: TrayPerson) {
+    return (<li key={person.id} data-motion-block={person.id} data-dragging={manifest?.dragging && manifest.picked?.id === person.id} className={`person-block block-${person.blockType}${person.overweight ? ' block-flagged' : ''}${manifest?.pending === person.id ? ' block-pending' : ''}`}
+                  draggable={manifest?.enabled ?? false} onDragStart={manifest ? event => manifest.start(event, fromTray(person)) : undefined}
+                  onDragEnd={manifest?.end}>
+                  {person.groupMark && <GroupChip mark={person.groupMark} short />}
+                  <span className="tray-identity"><span className="block-title">{person.name}</span> <MediaBadge type={person.blockType} media={person.media} /></span>
+                  <span className="block-type"><Icon name={blockIcons[person.blockType]} /> {blockLabels[person.blockType]}{person.weightLb !== null && ` · ${person.weightLb} lb`}</span>
+                  <span className="block-state">
+                    {manifest?.pending === person.id ? <><Progress circular label="Saving assignment" /> Saving assignment</>
+                      : <><Icon name={person.overweight ? 'warning' : 'check'} />
+                        {person.overweight ? 'Ready · Overweight' : person.source === 'customer' ? 'Ready' : 'Available'}</>}
+                  </span>
+                  {manifest && <Button type="button" icon="drag_indicator" className="subtle tray-pick" disabled={!manifest.enabled}
+                    aria-pressed={manifest.picked?.id === person.id} aria-label={`Pick ${person.name}`}
+                    onClick={() => manifest.pick(fromTray(person))}>{manifest.pending === person.id ? 'Saving…' : 'Pick'}</Button>}
+                </li>)
+  }
   return (
     <section ref={tray} className={`unassigned-tray${manifest ? ' manifest-tray' : ''}${manifest?.dragging && manifest.picked?.original ? ' drop-highlight' : ''}`}
       aria-labelledby="tray-title"
@@ -60,23 +87,22 @@ export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: 
         </div>
         {error && data && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
         {!data ? <ResourceMessage error={error} retry={retry} connected={live.connected} />
-          : data.people.length === 0 ? <EmptyMessage>Nobody is ready and unassigned.</EmptyMessage>
+          : people.length === 0 && clusters.length === 0 ? <EmptyMessage>Nobody is ready and unassigned.</EmptyMessage>
           : <ul ref={list} className="tray-list" aria-label="Unassigned people" tabIndex={0}>
-              {data.people.map(person => (
-                <li key={person.id} data-motion-block={person.id} data-dragging={manifest?.dragging && manifest.picked?.id === person.id} className={`person-block block-${person.blockType}${person.overweight ? ' block-flagged' : ''}${manifest?.pending === person.id ? ' block-pending' : ''}`}
-                  draggable={manifest?.enabled ?? false} onDragStart={manifest ? event => manifest.start(event, fromTray(person)) : undefined}
-                  onDragEnd={manifest?.end}>
-                  {person.groupMark && <GroupChip mark={person.groupMark} short />}
-                  <span className="tray-identity"><span className="block-title">{person.name}</span> <MediaBadge type={person.blockType} media={person.media} /></span>
-                  <span className="block-type"><Icon name={blockIcons[person.blockType]} /> {blockLabels[person.blockType]}{person.weightLb !== null && ` · ${person.weightLb} lb`}</span>
-                  <span className="block-state">
-                    {manifest?.pending === person.id ? <><Progress circular label="Saving assignment" /> Saving assignment</>
-                      : <><Icon name={person.overweight ? 'warning' : 'check'} />
-                        {person.overweight ? 'Ready · Overweight' : person.source === 'customer' ? 'Ready' : 'Available'}</>}
-                  </span>
-                  {manifest && <Button type="button" icon="drag_indicator" className="subtle tray-pick" disabled={!manifest.enabled}
-                    aria-pressed={manifest.picked?.id === person.id} aria-label={`Pick ${person.name}`}
-                    onClick={() => manifest.pick(fromTray(person))}>{manifest.pending === person.id ? 'Saving…' : 'Pick'}</Button>}
+              {staff.map(card)}
+              {entries.map(entry => 'person' in entry ? card(entry.person) : (
+                <li key={entry.cluster.id} className="tray-cluster" data-motion-cluster={entry.cluster.id}>
+                  <section aria-label={entry.cluster.name}>
+                    <header className="tray-cluster-header">
+                      <GroupChip mark={entry.cluster} />
+                      <span>{entry.cluster.readyIds.length} of {entry.cluster.total} ready</span>
+                      {entry.cluster.notReady > 0 && <a className="text-link tray-cluster-details"
+                        href={`#customers/${entry.cluster.detailId}`}>{entry.cluster.notReady} not ready</a>}
+                    </header>
+                    {entry.cluster.readyIds.length > 0 && <ul className="tray-cluster-people" aria-label={`Ready members of ${entry.cluster.name}`} tabIndex={0}>
+                      {people.filter(person => entry.cluster.readyIds.includes(person.id)).map(card)}
+                    </ul>}
+                  </section>
                 </li>
               ))}
             </ul>}

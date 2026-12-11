@@ -121,7 +121,16 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
   }))
 
   app.get('/api/packages', () => ({ packages: store.packages() }))
-  app.get('/api/tray', () => ({ people: store.tray() }))
+  app.get('/api/tray', () => {
+    const people = store.tray()
+    const todaysGroups = groups.onDay(denverDay(new Date()))
+    const grouped = new Map(todaysGroups.map(group => [group.id, group]))
+    for (const { groupMark } of people) {
+      if (groupMark && !grouped.has(groupMark.id)) grouped.set(groupMark.id, groups.preference(groupMark.id))
+    }
+    const clusters = [...grouped.values()].map(groups.summary).filter(group => group && (group.readyIds.length || group.notReady))
+    return { people, clusters }
+  })
   app.get('/api/today', () => {
     const date = denverDay(new Date())
     return { date, customers: store.list('', denverDayRange(date)!) }

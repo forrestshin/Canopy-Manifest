@@ -221,14 +221,13 @@ export function useLayoutSpring(root: RefObject<HTMLElement | null>, revision: u
 
 interface TrayPosition { node: HTMLElement; rect: DOMRect }
 
-export function useTrayMotion(list: RefObject<HTMLUListElement | null>, people: TrayPerson[] | undefined) {
+export function useTrayMotion(list: RefObject<HTMLUListElement | null>, people: object | undefined) {
   const previous = useRef<Map<string, TrayPosition> | null>(null)
   useLayoutEffect(() => {
     if (!people) return
     const listRect = list.current?.getBoundingClientRect()
-    const next = new Map(Array.from(list.current?.children ?? [], element => {
-      const node = element as HTMLElement
-      return [node.dataset.motionBlock!, { node, rect: node.getBoundingClientRect() }]
+    const next = new Map(Array.from(list.current?.querySelectorAll<HTMLElement>('[data-motion-block], [data-motion-cluster]') ?? [], node => {
+      return [node.dataset.motionBlock ?? 'group:' + node.dataset.motionCluster, { node, rect: node.getBoundingClientRect() }]
     }))
     const before = previous.current
     previous.current = next
@@ -244,6 +243,8 @@ export function useTrayMotion(list: RefObject<HTMLUListElement | null>, people: 
       }
     }
     for (const [id, { node, rect }] of before) {
+      if (!id.startsWith('group:') && node.closest('[data-motion-cluster]') &&
+        !next.has('group:' + node.closest<HTMLElement>('[data-motion-cluster]')?.dataset.motionCluster)) continue
       if (next.has(id) || rect.bottom <= 0 || rect.top >= innerHeight) continue
       if (listRect && (rect.left >= listRect.right || rect.right <= listRect.left)) continue
       const clone = cloneAt(node, rect)
