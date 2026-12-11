@@ -1,3 +1,5 @@
+import { GroupPlacement } from './GroupPlacement.js'
+import type { GroupPlacementRequest, GroupUndo } from './GroupPlacement.js'
 import { GroupChip } from './GroupChip.js'
 import { plural } from '../../shared/src/plural.js'
 import { TurnaroundChecklist } from './Turnaround.js'
@@ -21,7 +23,7 @@ import { useResource } from './data.js'
 import type { LiveData } from './data.js'
 import { fromLoad, fromTray } from './manifest-interaction.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
-import { ResourceMessage } from './Operations.js'
+import { groupDragType, ResourceMessage } from './Operations.js'
 import { leaveDropTarget, markDropTarget, motionMs, settleBlock, spring, showResolution, stopMotion, useFeedback, useLayoutSpring, useLiveHighlights } from './motion.js'
 import type { AssignmentFlag } from '../../shared/src/workload.js'
 import { RankedInstructors } from './RankedInstructors.js'
@@ -388,10 +390,10 @@ function LoadStateMenu({ load, loads, action, activeHold, hasFlags, ordering }: 
   </>
 }
 
-function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now, activeHold, readiness, mutation, isNext, packages, ordering, plannedOutOfOrder }: {
+function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, now, activeHold, readiness, mutation, isNext, packages, ordering, plannedOutOfOrder, groupTarget }: {
   load: ManifestLoad; loads: ManifestLoad[]; aircraft: string; action: ManifestInteraction; live: LiveData; highlights: ReadonlySet<string>; flags: AssignmentFlag[]; now: string
   activeHold: boolean; readiness?: ReadinessView['loads'][number]; mutation: OperationalMutation; isNext: boolean; packages: Package[]
-  ordering: LoadOrderInteraction; plannedOutOfOrder: boolean
+  ordering: LoadOrderInteraction; plannedOutOfOrder: boolean; groupTarget: boolean
 }) {
   const [slot, setSlot] = useState<BlockType | null>(null)
   const [planVersion, setPlanVersion] = useState<number | null>(null)
@@ -406,7 +408,7 @@ function LoadColumn({ load, loads, aircraft, action, live, highlights, flags, no
   return (
     <section tabIndex={-1} data-order-ghost={pickedForOrder || undefined}
       data-order-settled={ordering.settled?.id === load.id && ordering.settled?.version === load.version || undefined}
-      data-motion-column={load.id} className={`load-column hub-card${action.dragging && editable ? ' load-drop-active' : ''}`}
+      data-motion-column={load.id} data-group-target={groupTarget || undefined} className={`load-column hub-card${action.dragging && editable ? ' load-drop-active' : ''}`}
       aria-labelledby={`load-title-${load.id}`}
       onDragOver={event => allowDrop(event, action, load)}
       onDragLeave={event => leaveDropTarget(event.currentTarget, event.relatedTarget)}
@@ -526,9 +528,35 @@ function Setup({ data, action }: { data: ManifestView; action: ManifestInteracti
   )
 }
 
-export function Manifest({ live, action, now, activeHold }: { live: LiveData; action: ManifestInteraction; now: string; activeHold: boolean }) {
+export function Manifest({ live, action, now, activeHold, placement, setPlacement }: {
+  live: LiveData; action: ManifestInteraction; now: string; activeHold: boolean
+  placement: GroupPlacementRequest | null; setPlacement: (request: GroupPlacementRequest | null) => void
+}) {
   const { data, error, retry } = useResource<ManifestView>(apiRoot, live)
   const columns = useRef<HTMLDivElement>(null)
+  const [groupTarget, setGroupTarget] = useState('')
+  const [groupNotice, setGroupNotice] = useState('')
+  const [groupUndo, setGroupUndo] = useState<GroupUndo | null>(null)
+  const [groupRestored, setGroupRestored] = useState(false)
+  function groupDrop(event: DragEvent<HTMLDivElement>, dropping: boolean) {
+    if (!event.dataTransfer.types.includes(groupDragType)) return false
+    event.stopPropagation()
+    const id = (event.target as HTMLElement).closest<HTMLElement>('[data-motion-column]')?.dataset.motionColumn
+    const load = data?.loads.find(item => item.id === id)
+    const allowed = load && editableLoad(load.state) && action.enabled
+    setGroupTarget(allowed ? load.id : '')
+    setGroupNotice(load && !editableLoad(load.state)
+      ? `Load ${load.sequence} is ${stateLabels[load.state].toLowerCase()} and cannot accept a group.` : '')
+    event.preventDefault()
+    if (dropping) {
+      if (allowed) {
+        const groupId = event.dataTransfer.getData(groupDragType)
+        if (groupId) setPlacement({ groupId, loadId: load.id })
+      }
+      setGroupTarget('')
+    } else event.dataTransfer.dropEffect = allowed ? 'move' : 'none'
+    return true
+  }
   const ordering = useLoadOrder(columns, data?.loads ?? [], action)
   const outOfOrder = useMemo(() => plannedTimeInversions(data?.loads ?? []), [data])
   const [newLoadId, setNewLoadId] = useState<string | null>(null)
@@ -578,13 +606,33 @@ export function Manifest({ live, action, now, activeHold }: { live: LiveData; ac
           {ordering.snackbar}
         </Snackbar>
       </div>}
+      {groupNotice && <Notice role="status" icon="warning">{groupNotice}</Notice>}
+      {groupUndo && <Snackbar action={<Button type="button" variant="tonal" disabled={!action.enabled} onClick={() => {
+        void action.write(`${apiRoot}/loads/${groupUndo.loadId}/groups/undo`,
+          { loadVersion: groupUndo.loadVersion, undoId: groupUndo.undoId },
+          { success: '', done: () => { setGroupUndo(null); setGroupRestored(true) } })
+      }}>Undo</Button>}>{groupUndo.count} group {plural(groupUndo.count, 'member')} placed.</Snackbar>}
+      {groupRestored && !groupUndo && <Snackbar>Group placement undone.</Snackbar>}
+      {placement && <GroupPlacement key={placement.groupId + (placement.loadId ?? '')} request={placement} loads={data.loads}
+        live={live} action={action} anchor={placement.loadId
+          ? columns.current?.querySelector<HTMLElement>(`[data-motion-column="${CSS.escape(placement.loadId)}"]`) : null}
+        onClose={() => setPlacement(null)} onDone={receipt => {
+          setGroupUndo(receipt)
+          setGroupRestored(false)
+          setPlacement(null)
+        }} />}
       <div ref={columns} className="manifest-columns" id="manifest-columns" aria-label="Load columns" tabIndex={0}
-        onDragOverCapture={ordering.over} onDragLeave={ordering.leave} onDropCapture={ordering.drop}>
+        onDragOverCapture={event => { if (!groupDrop(event, false)) ordering.over(event) }}
+        onDropCapture={event => { if (!groupDrop(event, true)) ordering.drop(event) }}
+        onDragLeave={event => {
+          ordering.leave(event)
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setGroupTarget('')
+        }} onDragEnd={() => setGroupTarget('')}>
         {data.loads.map(load => <LoadColumn key={load.id} load={load} loads={data.loads}
           aircraft={data.aircraft.find(item => item.id === load.aircraftId)?.name ?? 'Aircraft'} action={action} live={live} highlights={highlights} flags={data.flags} now={now} packages={data.packages}
           activeHold={activeHold} readiness={readiness.data?.loads.find(item => item.id === load.id)}
           mutation={readinessAction} isNext={readiness.data?.nextLoadId === load.id} ordering={ordering}
-          plannedOutOfOrder={outOfOrder.has(load.id)} />)}
+          plannedOutOfOrder={outOfOrder.has(load.id)} groupTarget={groupTarget === load.id} />)}
         <Button variant="outlined" className="new-load-tile" type="button" icon="add" disabled={!action.enabled || !data.aircraft.length}
           onClick={() => void action.write(`${apiRoot}/loads`, {}, {
             success: 'Load created.', done: result => setNewLoadId(result.id ?? null),

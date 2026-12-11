@@ -59,13 +59,18 @@ export function workloadStore(db: DatabaseSync) {
     return schedules.filter(other => schedulingConflict(load, other, minutes))
   }
 
-  function rank(load: Schedule, now: string, includeOptIn: boolean, snapshot = workload(now)) {
+  function rankConstraints(load: Schedule) {
     const conflicts = overlapping(load, settings()?.durationMinutes ?? 30)
     const restricted = new Set(db.prepare(`
       SELECT a.staff_id FROM flags f JOIN assignments a ON a.id = f.assignment_id
       WHERE f.kind = 'restriction' AND f.status = 'open' AND f.retired_at IS NULL AND a.state = 'active'
     `).all().map(row => String(row.staff_id)))
-    return rankInstructors(snapshot, includeOptIn, new Set(conflicts.map(other => other.staffId)), restricted)
+    return { overlapping: new Set(conflicts.map(other => other.staffId)), restricted }
+  }
+
+  function rank(load: Schedule, now: string, includeOptIn: boolean, snapshot = workload(now)) {
+    const constraints = rankConstraints(load)
+    return rankInstructors(snapshot, includeOptIn, constraints.overlapping, constraints.restricted)
   }
 
   function explain(load: Schedule | undefined, now: string, includeOptIn: boolean, snapshot = workload(now), hasRoom = true) {
@@ -108,7 +113,7 @@ export function workloadStore(db: DatabaseSync) {
       const row = db.prepare(`${staffSql} WHERE s.id = ?`).get(id)
       return row && staffRow(row)
     },
-    rank, explain,
+    rank, explain, rankConstraints,
     assertDuration(minutes: number) {
       const active = db.prepare(`
         SELECT a.staff_id AS staffId, l.id, l.state, l.planned_at AS plannedAt

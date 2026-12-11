@@ -1,3 +1,4 @@
+import type { GroupPlacementRequest } from './GroupPlacement.js'
 import { AnimatedNotice, Badge, Button, IconLabel, Menu, NavigationRail, RailLink, Segmented, TopAppBar } from './ui/index.js'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -39,6 +40,11 @@ export function App() {
   }, [])
   const [path, query = ''] = location.split('?')
   const isManifest = path === 'manifest'
+  const [placement, setPlacement] = useState<GroupPlacementRequest | null>(null)
+  function placeGroup(groupId: string) {
+    setPlacement({ groupId })
+    if (!isManifest) window.location.hash = 'manifest'
+  }
   const isWorkload = path === 'workload'
   const isAdmin = path === 'admin'
   const isGallery = path === 'design-gallery' && Gallery !== null
@@ -128,10 +134,10 @@ export function App() {
             </AnimatedNotice>
             <AnimatedNotice show={signOutError} tone="error" icon="error" role="alert">Could not sign out. Try again when the hub is connected.</AnimatedNotice>
           </div>
-      {!isGallery && <UnassignedTray live={isManifest ? manifestLive : live} manifest={isManifest ? manifest : undefined} />}
+      {!isGallery && <UnassignedTray live={isManifest ? manifestLive : live} manifest={isManifest ? manifest : undefined} placeGroup={placeGroup} />}
       <main key={isManifest ? 'manifest' : path} className="screen-width main-content route-enter">
         {isGallery && Gallery ? <Suspense fallback={<p>Loading gallery…</p>}><Gallery /></Suspense>
-          : isManifest ? <Manifest live={manifestLive} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} />
+          : isManifest ? <Manifest live={manifestLive} action={manifest} now={date.toISOString()} activeHold={!!hold?.active} placement={placement} setPlacement={setPlacement} />
           : isWorkload ? <WorkloadPage live={live} now={date.toISOString()} />
           : isAdmin ? <Admin live={live} appearance={snapshot?.appearance} />
           : customerId === 'new' ? <NewBooking live={live} now={date.toISOString()} />

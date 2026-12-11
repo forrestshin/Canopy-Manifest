@@ -1,3 +1,7 @@
+import { buildGroupPlan } from '../domain/group-plan.js'
+import { operatingDay } from '../domain/workload.js'
+import { groupStore } from '../db/groups.js'
+import type { GroupPlan, PlacementChoice, PlacementReceipt, Revision } from '../../../shared/src/groups.js'
 import { passengerFit } from '../domain/passenger-fit.js'
 import { turnaroundStore } from '../db/turnaround.js'
 import type { WorkloadView } from '../../../shared/src/workload.js'
@@ -40,6 +44,7 @@ export function registerManifest(
   const readiness = readinessStore(db)
   const turnaroundChecklist = turnaroundStore(db)
   const workload = workloadStore(db)
+  const groups = groupStore(db)
 
   function findLoad(loadId: string) {
     const load = store.load(loadId)
@@ -426,16 +431,8 @@ export function registerManifest(
       const snapshot = workload.workload(new Date().toISOString())
       const instructor = snapshot.find(person => person.id === instructorId)
       if (!instructor) return { people: [] }
-      const waiting = db.prepare(`
-        SELECT min(instant) AS at FROM (
-          SELECT occurred_at AS instant FROM audit_events
-          WHERE entity='customers' AND entity_id=? AND json_extract(after_summary,'$.arrivalStatus')='arrived'
-            AND coalesce(json_extract(before_summary,'$.arrivalStatus'),'') <> 'arrived'
-          UNION ALL SELECT CASE WHEN booking_type='walk_in' THEN created_at ELSE coalesce(weighed_at, scheduled_at) END FROM customers WHERE id=?
-        )
-      `)
       const candidates = store.candidates(type).flatMap(person => person.weightLb === null ? [] :
-        [{ ...person, weightLb: person.weightLb, waitingAt: String(waiting.get(person.id, person.id)?.at ?? '') }])
+        [{ ...person, weightLb: person.weightLb, waitingAt: store.customers.waitingAt(person.id) }])
       const evaluate = flags.evaluator()
       return { people: passengerFit(instructor, snapshot, candidates).map(({ waitingAt: _waiting, ...person }) => ({
         ...person, warnings: evaluate(load, instructorId, person).filter(flag =>
@@ -477,6 +474,143 @@ export function registerManifest(
     return { people: people.map(person => ({ ...person, warnings: warnings(person) })),
       unranked: unranked.map(person => ({ ...person, warnings: warnings(person) })), passengers }
   })
+
+  const versionedId = object({ id, version })
+  const includesOptIn = { type: 'boolean' }
+  const placementParams = object({ id, groupId: id })
+  const flyerHistory = db.prepare(`
+    SELECT count(*) AS total FROM assignments a JOIN loads l ON l.id = a.load_id
+    WHERE a.staff_id=? AND a.block_type='media_flyer' AND a.state<>'canceled' AND l.state<>'canceled'
+      AND COALESCE(l.planned_at, a.created_at) >= ? AND COALESCE(l.planned_at, a.created_at) < ?
+  `)
+
+  function placementPlan(load: Load, preferenceId: string, now: string, includeOptIn: boolean): GroupPlan {
+    requireEditable(load)
+    const preference = groups.preference(preferenceId)
+    const blocks = store.assignments(load.id)
+    const emptyInstructorSlots = new Map(blocks.filter(block => block.blockType === 'instructor' && block.state === 'active'
+      && !blocks.some(child => child.parentId === block.id)).map(block => [block.personId, block.id]))
+    const constraints = workload.rankConstraints(load)
+    const { start } = operatingDay(now, workload.settings()?.operatingDayStart ?? '00:00')
+    const flyerCandidates = store.candidates('media_flyer').filter(person => !constraints.overlapping.has(person.id))
+    const staff = new Map(workload.roster().map(person => [person.id, person]))
+    const evaluate = flags.evaluator()
+    return buildGroupPlan({
+      group: { id: preference.id, name: preference.name, version: preference.version },
+      load: { id: load.id, sequence: load.sequence, version: load.version },
+      seatsLeft: Math.max(0, load.capacity - blocks.length),
+      members: preference.members.map(member => ({ ...member, waitingAt: store.customers.waitingAt(member.id) })),
+      workload: workload.workload(now), emptyInstructorSlots, ...constraints, includeOptIn,
+      flyers: flyerCandidates.map(person => ({ id: person.id, name: person.name, version: staff.get(person.id)!.version,
+        assignmentsToday: Number(flyerHistory.get(person.id, start, new Date(Date.parse(start) + 86_400_000).toISOString())!.total) })),
+      warnings: (member, instructorId) => instructorId
+        ? evaluate(load, instructorId, member).map(flag => flag.reason)
+        : member.overweight ? [`Overweight · above ${member.overweightLimitLb} lb`] : [],
+    })
+  }
+
+  app.get<{ Params: { id: string; groupId: string }; Querystring: { tier3?: string } }>(
+    '/api/manifest/loads/:id/groups/:groupId/plan', {
+      schema: { params: placementParams, querystring: object({ tier3: { enum: ['yes'] } }, []) },
+    }, request => placementPlan(findLoad(request.params.id), request.params.groupId, new Date().toISOString(), request.query.tier3 === 'yes'))
+
+  app.post<{ Params: { id: string; groupId: string }; Body: {
+    loadVersion: number; groupVersion: number; includeOptIn?: boolean; choices: PlacementChoice[]
+  } }>('/api/manifest/loads/:id/groups/:groupId/place', { schema: { params: placementParams, body: object({
+    loadVersion: version, groupVersion: version, includeOptIn: includesOptIn,
+    choices: { type: 'array', minItems: 1, maxItems: 100, items: object({
+      member: versionedId, instructor: versionedId, flyer: versionedId, overrideReason: { type: 'string', maxLength: 140 },
+    }, ['member']) },
+  }, ['loadVersion', 'groupVersion', 'choices']) } }, request => commit<PlacementReceipt>(request.session!.staffId, (now, undoId) => {
+    const target = findLoad(request.params.id)
+    const { groupVersion, loadVersion, includeOptIn, choices } = request.body
+    const nameFor = (entry: Revision) => store.customers.get(entry.id)?.name ?? 'Guest'
+    const conflict = (message: string) => new ManifestError(409, 'GROUP_PLAN_CHANGED', message)
+    if (new Set(choices.map(choice => choice.member.id)).size !== choices.length) {
+      throw new ManifestError(400, 'DUPLICATE_GROUP_MEMBER', 'Choose each member only once.')
+    }
+    if (target.version !== loadVersion) {
+      throw conflict(`Load ${target.sequence} changed. Review the plan again for ${choices.map(choice => nameFor(choice.member)).join(', ')}.`)
+    }
+    const plan = placementPlan(target, request.params.groupId, now, Boolean(includeOptIn))
+    if (plan.group.version !== groupVersion) throw conflict('The preference group changed. Review the updated members.')
+    checkOccupants(target)
+    const inserted: { id: string; label: string; version: number }[] = []
+    const related: AuditEntry[] = []
+    const insert = (person: Person) => {
+      if (store.activeFor(person.personId)) throw conflict('This person already has an active assignment.')
+      const references = checkPerson(person)
+      checkParent(person, target)
+      if (references.staffId) checkOverlap(person.personId, target, duration())
+      checkCapacity(target, 1)
+      const id = store.add(target.id, { ...references, blockType: person.blockType, parentId: person.parentId }, now)
+      inserted.push({ id, label: person.blockType, version: 1 })
+      return id
+    }
+    for (const choice of choices) {
+      const row = plan.rows.find(item => item.member.id === choice.member.id)
+      const name = nameFor(choice.member)
+      try {
+        if (!row || !row.selectable || row.member.version !== choice.member.version) {
+          throw conflict(`The booking changed or is ineligible${row?.reason ? ': ' + row.reason : ''}.`)
+        }
+        const instructor = choice.instructor && plan.instructors.find(person => person.id === choice.instructor!.id
+          && person.version === choice.instructor!.version)
+        const flyer = choice.flyer && plan.flyers.find(person => person.id === choice.flyer!.id && person.version === choice.flyer!.version)
+        if (row.member.jumpType === 'tandem' ? !instructor : Boolean(choice.instructor)) {
+          throw conflict('Choose an eligible, available instructor for this row.')
+        }
+        if (choice.flyer && (!flyer || !row.needsFlyer)) throw conflict('Choose an available media flyer for a flyer package.')
+        let parentId: string | null = null
+        if (instructor) parentId = instructor.assignmentId ?? insert({ personId: instructor.id, blockType: 'instructor', parentId: null })
+        const blockType = row.member.jumpType === 'tandem' ? 'tandem_passenger' : row.member.jumpType
+        const assignmentId = insert({ personId: row.member.id, blockType, parentId })
+        if (flyer) insert({ personId: flyer.id, blockType: 'media_flyer', parentId: assignmentId })
+        const overridden = instructor && instructor.id !== row.instructor?.id || (flyer?.id ?? null) !== (row.flyer?.id ?? null)
+        if (overridden) {
+          related.push({ topic: 'assignments', action: 'group_suggestion_overridden', entityId: assignmentId,
+            before: { instructorId: row.instructor?.id ?? null, flyerId: row.flyer?.id ?? null },
+            after: { instructorId: instructor?.id ?? null, flyerId: flyer?.id ?? null,
+              reason: operationalText(db, choice.overrideReason, 140) } })
+        }
+      } catch (error) {
+        if (error instanceof ManifestError) throw conflict(`${name}: ${error.message} Review the updated plan.`)
+        throw error
+      }
+    }
+    store.versionLoad(target.id, now)
+    const nextVersion = findLoad(target.id).version
+    return { topic: 'assignments', action: 'group_placement_applied', entityId: target.id, before: { version: target.version },
+      after: { version: nextVersion, groupId: plan.group.id, assignments: inserted, count: choices.length },
+      related: [...related, ...flags.reconcile(now)], result: { undoId, loadVersion: nextVersion, count: choices.length } }
+  }))
+
+  app.post<{ Params: Params; Body: { loadVersion: number; undoId: string } }>('/api/manifest/loads/:id/groups/undo', {
+    schema: { params, body: object({ loadVersion: version, undoId: id }) },
+  }, request => commit(request.session!.staffId, now => {
+    const target = findLoad(request.params.id)
+    requireEditable(target, request.body.loadVersion)
+    const entry = db.prepare(`SELECT after_summary FROM audit_events WHERE group_id=? AND entity_id=? AND action='group_placement_applied'`)
+      .get(request.body.undoId, target.id)
+    const prior = entry && JSON.parse(String(entry.after_summary)) as { version: number; assignments: Revision[] }
+    if (!prior || prior.version !== target.version) {
+      throw new ManifestError(409, 'GROUP_UNDO_CHANGED', 'The load changed since placement. Review the board before removing members.')
+    }
+    const inserted = new Set(prior.assignments.map(item => item.id))
+    const assigned = prior.assignments.map(item => currentAssignment(item.id, item.version))
+    const roots = assigned.filter(item => !item.parentId || !inserted.has(item.parentId))
+    for (const root of roots) {
+      const members = group(root)
+      ensureMovable(members)
+      if (members.some(item => !inserted.has(item.id))) {
+        throw new ManifestError(409, 'GROUP_UNDO_CHANGED', 'A placed assignment now has another person attached.')
+      }
+      for (const item of members) store.closeAssignment(item.id, 'canceled', now)
+    }
+    store.versionLoad(target.id, now)
+    return { topic: 'assignments', action: 'group_placement_undone', entityId: target.id, before: { version: target.version },
+      after: { version: findLoad(target.id).version, count: assigned.length }, related: flags.reconcile(now), result: { id: target.id } }
+  }))
 
   app.post<{ Params: Params; Body: Person & {
     version: number; includeOptIn?: boolean; passengerId?: string; overrideReason?: string

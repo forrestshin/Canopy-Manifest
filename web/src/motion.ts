@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import type { TrayPerson } from '../../shared/src/customers.js'
 
 const preferenceKey = 'canopy.motion-mode'
 const legacyKey = 'canopy.reduced-motion'

@@ -89,8 +89,8 @@ export function AnimatedNotice({ show, children, ...props }: ComponentProps<type
   return <Notice {...props} hidden={!show || expired}>{show ? children : last.current}</Notice>
 }
 
-export function Dialog({ title, children, onDismiss, busy, sheet = false }: {
-  title: string; children: ReactNode; onDismiss: () => void; busy: boolean; sheet?: boolean
+export function Dialog({ title, children, onDismiss, busy, sheet = false, anchor, className = '' }: {
+  title: string; children: ReactNode; onDismiss: () => void; busy: boolean; sheet?: boolean; anchor?: HTMLElement | null; className?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -98,14 +98,26 @@ export function Dialog({ title, children, onDismiss, busy, sheet = false }: {
     if (!element) return
     const trigger = document.activeElement
     element.showModal()
+    const align = () => {
+      if (!anchor?.isConnected) return
+      const width = element.offsetWidth
+      const { left, right } = anchor.getBoundingClientRect()
+      const edge = Math.min(innerWidth - width - 16, Math.max(16, (left + right - width) / 2))
+      element.style.insetInlineStart = Math.max(0, edge) + 'px'
+      element.style.insetInlineEnd = 'auto'
+      element.style.marginInline = '0'
+    }
+    align()
+    window.addEventListener('resize', align)
     element.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
     return () => {
+      window.removeEventListener('resize', align)
       leaveDialog(element)
       element.close()
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
     }
   }, [])
-  return <dialog ref={dialog} className={sheet ? "ui-dialog ui-side-sheet" : "ui-dialog"} aria-label={title} onCancel={event => {
+  return <dialog ref={dialog} className={`ui-dialog${sheet ? ' ui-side-sheet' : ''} ${className}`} aria-label={title} onCancel={event => {
     event.preventDefault()
     if (!busy) onDismiss()
   }}>

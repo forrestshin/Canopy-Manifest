@@ -1028,3 +1028,12 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
   list-style: none; margin: 0; padding: var(--space-half) var(--space-1) var(--space-1); }
 .tray-cluster-people .person-block { flex: 0 0 min(15rem, 50vw); }
 .tray-list .person-block:has(.group-tab) .tray-pick { grid-row: 1 / span 4; }
+
+.tray-cluster-header[draggable="true"] { cursor: grab; }
+.tray-cluster-header[draggable="true"]:active { cursor: grabbing; }
+.place-group-button { grid-column: 1 / -1; justify-self: start; }
+.load-column[data-group-target] { outline: var(--focus-width) dashed var(--primary); outline-offset: calc(-1 * var(--focus-offset)); }
+.ui-dialog.group-placement { inline-size: min(40rem, calc(100% - var(--space-4))); }
+.group-plan-rows { list-style: none; padding: 0; display: grid; gap: var(--space-1); }
+.group-plan-rows > li { border-block-start: 1px solid var(--outline-variant); padding-block: var(--space-1); }
+.group-plan-rows > li > p { margin-block: var(--space-half); }

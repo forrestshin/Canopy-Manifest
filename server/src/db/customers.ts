@@ -104,11 +104,21 @@ export function customerStore(db: DatabaseSync) {
     UPDATE customers SET arrival_status = 'canceled', updated_at = ?, version = version + 1 WHERE id = ?
   `)
 
+  const waiting = db.prepare(`
+    SELECT min(instant) AS at FROM (
+      SELECT occurred_at AS instant FROM audit_events
+      WHERE entity='customers' AND entity_id=? AND json_extract(after_summary,'$.arrivalStatus')='arrived'
+        AND coalesce(json_extract(before_summary,'$.arrivalStatus'),'') <> 'arrived'
+      UNION ALL SELECT CASE WHEN booking_type='walk_in' THEN created_at ELSE coalesce(weighed_at, scheduled_at) END FROM customers WHERE id=?
+    )
+  `)
+
   function overweightLimit() {
     return Number(limit.get()?.pounds ?? defaultOverweightLimit)
   }
 
   return {
+    waitingAt(id: string) { return String(waiting.get(id, id)?.at ?? '') },
     get(id: string) {
       const row = fetchCustomer.get(id) as CustomerRow | undefined
       return row ? describe(row, overweightLimit()) : null

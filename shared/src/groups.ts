@@ -45,3 +45,47 @@ export interface GroupCluster extends GroupMark {
   unnamed: number
   detailId: string
 }
+
+export interface PlanStaff extends Revision {
+  name: string
+}
+export interface PlanInstructor extends PlanStaff {
+  tier: 1 | 2 | 3
+  completedLb: number
+  committedLb: number
+  completedCount: number
+  committedCount: number
+  waitingSince: string
+  assignmentId?: string
+}
+export interface GroupPlanRow {
+  member: Pick<Customer, 'id' | 'name' | 'version' | 'jumpType'>
+  instructor: PlanInstructor | null
+  flyer: PlanStaff | null
+  needsFlyer: boolean
+  checked: boolean
+  selectable: boolean
+  reason: string | null
+  warnings: string[]
+  instructorWarnings: Record<string, string[]>
+  fit: string | null
+}
+export interface GroupPlan {
+  group: Revision & { name: string }
+  load: Revision & { sequence: number }
+  seatsLeft: number
+  instructors: PlanInstructor[]
+  flyers: PlanStaff[]
+  rows: GroupPlanRow[]
+}
+export interface PlacementChoice {
+  member: Revision
+  instructor?: Revision
+  flyer?: Revision
+  overrideReason?: string
+}
+export interface PlacementReceipt {
+  undoId: string
+  loadVersion: number
+  count: number
+}

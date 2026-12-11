@@ -10,9 +10,11 @@ import { arrivalTimeFormat, CustomerState } from './customer-display.js'
 import { useResource } from './data.js'
 import type { LiveData } from './data.js'
 import { TodayReadiness } from './Readiness.js'
-import { useSlowProgress, useTrayMotion } from './motion.js'
+import { useSlowProgress, useTrayMotion, liftDragImage } from './motion.js'
 import { fromTray } from './manifest-interaction.js'
 import type { ManifestInteraction } from './manifest-interaction.js'
+
+export const groupDragType = 'application/x-canopy-preference-group'
 
 export function ResourceMessage({ error, retry, connected }: { error?: string; retry: () => void; connected: boolean }) {
   const slow = useSlowProgress(connected && !error)
@@ -25,7 +27,9 @@ export function ResourceMessage({ error, retry, connected }: { error?: string; r
   </div>
 }
 
-export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: ManifestInteraction }) {
+export function UnassignedTray({ live, manifest, placeGroup }: {
+  live: LiveData; manifest?: ManifestInteraction; placeGroup?: (id: string) => void
+}) {
   const { data, error, retry } = useResource<{ people: TrayPerson[]; clusters?: GroupCluster[] }>('/api/tray', live)
   const list = useRef<HTMLUListElement>(null)
   const tray = useRef<HTMLElement>(null)
@@ -93,9 +97,19 @@ export function UnassignedTray({ live, manifest }: { live: LiveData; manifest?: 
               {entries.map(entry => 'person' in entry ? card(entry.person) : (
                 <li key={entry.cluster.id} className="tray-cluster" data-motion-cluster={entry.cluster.id}>
                   <section aria-label={entry.cluster.name}>
-                    <header className="tray-cluster-header">
+                    <header className="tray-cluster-header" draggable={!!manifest?.enabled && entry.cluster.readyIds.length > 0}
+                      title={manifest ? 'Drag the group header to an open load to review placement.' : undefined}
+                      onDragStart={event => {
+                        if (event.target !== event.currentTarget) return
+                        event.dataTransfer.setData(groupDragType, entry.cluster.id)
+                        event.dataTransfer.effectAllowed = 'move'
+                        liftDragImage(event.currentTarget, event.nativeEvent)
+                      }}>
                       <GroupChip mark={entry.cluster} />
                       <span>{entry.cluster.readyIds.length} of {entry.cluster.total} ready</span>
+                      {placeGroup && entry.cluster.readyIds.length > 0 && <Button type="button" variant="tonal"
+                        className="place-group-button" disabled={!live.connected || manifest?.enabled === false}
+                        onClick={() => placeGroup(entry.cluster.id)}>Place group</Button>}
                       {entry.cluster.notReady > 0 && <a className="text-link tray-cluster-details"
                         href={`#customers/${entry.cluster.detailId}`}>{entry.cluster.notReady} not ready</a>}
                     </header>
