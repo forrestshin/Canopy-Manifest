@@ -1,3 +1,4 @@
+import type { GroupMark } from './groups.js'
 import type { MediaAttributes, MediaLetter } from './media.js'
 
 export const jumpTypes = ['tandem', 'fun_jumper', 'aff'] as const
@@ -22,6 +23,7 @@ export interface CustomerFilters {
   jump?: JumpType
   media?: 'none' | MediaLetter
   paid?: PaymentStatus
+  group?: string
 }
 
 export const weightBounds = { min: 40, max: 500 } as const
@@ -74,10 +76,16 @@ export interface Customer {
   overweightLimitLb: number
   packagePolicy: { flyerAttached: boolean; hasDeparted: boolean }
   hasActiveAssignment: boolean
+  groupBookingId: string | null
+  preferenceGroupId: string | null
+  groupMark: GroupMark | null
+  isPlaceholder: boolean
+  usesGroupContact: boolean
   version: number
 }
 
 export interface Package extends MediaAttributes {
+  jumpType?: JumpType | null
   id: string
   name: string
   priceCents: number
@@ -91,7 +99,7 @@ export function mediaChangeRestriction(policy: Customer['packagePolicy'], includ
   if (includesFlyer && policy.hasDeparted) return 'A package with a media flyer must be selected before the load is airborne.'
 }
 
-export type CustomerAction = 'media_package_updated' | 'created' | 'booking_updated' | 'rescheduled' | 'check_in_updated' | 'canceled'
+export type CustomerAction = 'media_package_updated' | 'created' | 'booking_updated' | 'rescheduled' | 'check_in_updated' | 'canceled' | 'guest_named' | 'group_membership_updated'
 
 export interface CustomerDetail {
   customer: Customer
@@ -123,6 +131,8 @@ export interface TrayPerson {
   name: string
   blockType: keyof typeof blockLabels
   source: 'customer' | 'staff'
+  groupMark?: GroupMark | null
+  scheduledAt?: string
   media?: MediaAttributes
   weightLb: number | null
   overweight: boolean

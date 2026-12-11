@@ -1,3 +1,4 @@
+import { registerGroups } from './groups.js'
 import { registerDemoTools } from './demo-tools.js'
 import { registerTurnaround } from './turnaround.js'
 import { createHash } from 'node:crypto'
@@ -153,6 +154,7 @@ export async function createHub(db: DatabaseSync, serveWeb = true, transitionGua
   })
 
   registerCustomers(app, db, commitChange)
+  registerGroups(app, db, commitChange)
   const flags = flagStore(db)
   const actor = db.prepare("SELECT staff_id FROM accounts WHERE role = 'dzm' AND enabled = 1 ORDER BY id LIMIT 1").get()
   if (actor && flags.needsReconciliation()) {

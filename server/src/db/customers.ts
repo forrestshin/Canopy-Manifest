@@ -4,7 +4,13 @@ import { defaultOverweightLimit } from '../../../shared/src/customers.js'
 import type { BookingInput, Customer, CustomerDetail, Package, ScheduleSummary, TrayPerson } from '../../../shared/src/customers.js'
 import { assessCheckIn } from '../domain/check-in.js'
 
-type CustomerRow = Omit<Customer, 'media' | 'packagePolicy' | 'waiverSigned' | 'hasActiveAssignment' | 'eligible' | 'missingPrerequisites' | 'overweight' | 'overweightLimitLb'> & {
+type CustomerRow = Omit<Customer, 'media' | 'packagePolicy' | 'groupMark' | 'isPlaceholder' | 'usesGroupContact' | 'waiverSigned' | 'hasActiveAssignment' | 'eligible' | 'missingPrerequisites' | 'overweight' | 'overweightLimitLb'> & {
+  groupName: string | null
+  colorKey: number | null
+  shortLabel: string | null
+  partyName: string | null
+  isPlaceholder: number
+  usesGroupContact: number
   flyerAttached: number
   hasDeparted: number
   photos: number | null
@@ -15,7 +21,12 @@ type CustomerRow = Omit<Customer, 'media' | 'packagePolicy' | 'waiverSigned' | '
 }
 
 const selectCustomer = `
-  SELECT c.id, c.name, c.phone, c.jump_type AS jumpType, c.booking_type AS bookingType,
+  SELECT c.id, c.name, CASE WHEN c.uses_group_contact = 1 THEN COALESCE(caller.phone, c.phone) ELSE c.phone END AS phone,
+    c.group_booking_id AS groupBookingId, c.preference_group_id AS preferenceGroupId,
+    c.is_placeholder AS isPlaceholder, c.uses_group_contact AS usesGroupContact, gb.name AS partyName,
+    CASE WHEN pg.status = 'active' AND c.arrival_status <> 'canceled' AND (
+      SELECT COUNT(*) FROM customers gm WHERE gm.preference_group_id = pg.id AND gm.arrival_status <> 'canceled'
+    ) >= 2 THEN pg.name END AS groupName, pg.color_key AS colorKey, pg.short_label AS shortLabel, c.jump_type AS jumpType, c.booking_type AS bookingType,
     c.scheduled_at AS scheduledAt, c.package_id AS packageId, p.name AS packageName, p.price_cents AS priceCents,
     c.arrival_status AS arrivalStatus, c.weight_lb AS weightLb, c.weighed_at AS weighedAt,
     p.photos, p.video, p.flyer, c.waiver_signed AS waiverSigned, c.payment_status AS paymentStatus, c.version,
@@ -28,10 +39,16 @@ const selectCustomer = `
           SELECT 1 FROM jump_completions j WHERE j.assignment_id = a.id AND j.voided_at IS NULL
         ))) AS hasDeparted
   FROM customers c LEFT JOIN packages p ON p.id = c.package_id
+  LEFT JOIN group_bookings gb ON gb.id = c.group_booking_id
+  LEFT JOIN customers caller ON caller.id = gb.caller_id
+  LEFT JOIN preference_groups pg ON pg.id = c.preference_group_id
 `
 
-function describe({ photos, video, flyer, flyerAttached, hasDeparted, ...row }: CustomerRow, overweightLimitLb: number): Customer {
-  const checklist = { ...row, waiverSigned: row.waiverSigned === 1, hasActiveAssignment: row.hasActiveAssignment === 1 }
+function describe({ photos, video, flyer, flyerAttached, hasDeparted, groupName, shortLabel, colorKey, partyName, ...row }: CustomerRow, overweightLimitLb: number): Customer {
+  const groupMark = row.preferenceGroupId && groupName && shortLabel && colorKey !== null
+    ? { id: row.preferenceGroupId, name: groupName, shortLabel, colorKey } : null
+  const checklist = { ...row, groupMark, isPlaceholder: Boolean(row.isPlaceholder), usesGroupContact: Boolean(row.usesGroupContact),
+    name: row.isPlaceholder && partyName ? `${row.name} · ${partyName}` : row.name, waiverSigned: row.waiverSigned === 1, hasActiveAssignment: row.hasActiveAssignment === 1 }
   return { ...checklist, media: mediaAttributes({ photos, video, flyer }), ...assessCheckIn(checklist, overweightLimitLb), overweightLimitLb,
     packagePolicy: { flyerAttached: Boolean(flyerAttached), hasDeparted: Boolean(hasDeparted) } }
 }
@@ -50,8 +67,8 @@ export function customerSummary(customer: Customer): ScheduleSummary {
 export function customerStore(db: DatabaseSync) {
   const fetchCustomer = db.prepare(`${selectCustomer} WHERE c.id = ?`)
   const limit = db.prepare("SELECT overweight_limit_lb AS pounds FROM settings WHERE id = 'default'")
-  const packageQuery = db.prepare('SELECT id, name, price_cents AS priceCents, photos, video, flyer FROM packages ORDER BY price_cents, name, id')
-  const packageExists = db.prepare('SELECT 1 FROM packages WHERE id = ?')
+  const packageQuery = db.prepare('SELECT id, name, price_cents AS priceCents, jump_type AS jumpType, photos, video, flyer FROM packages ORDER BY price_cents, name, id')
+  const packageExists = db.prepare('SELECT jump_type, photos, video, flyer FROM packages WHERE id = ?')
   const staffTray = db.prepare(`
     SELECT s.id, s.name, CASE WHEN r.id IS NOT NULL THEN 'instructor' ELSE 'media_flyer' END AS blockType
     FROM staff s LEFT JOIN staff_roles r ON r.staff_id = s.id AND r.role = 'instructor'
@@ -109,8 +126,16 @@ export function customerStore(db: DatabaseSync) {
     packages() {
       return packageQuery.all().map(row => ({ ...(row as unknown as Package), ...mediaAttributes(row) }))
     },
-    hasPackage(id: string) {
-      return Boolean(packageExists.get(id))
+    hasPackage(id: string, jumpType?: Customer['jumpType']) {
+      const row = packageExists.get(id)
+      if (!row) return false
+      if (!jumpType) return true
+      const type = row.photos || row.video || row.flyer ? 'tandem' : row.jump_type
+      return type === null || type === jumpType
+    },
+    members(column: 'group_booking_id' | 'preference_group_id', id: string) {
+      const rows = db.prepare(`${selectCustomer} WHERE c.${column} = ? ORDER BY c.scheduled_at, c.created_at, c.name, c.id`).all(id) as CustomerRow[]
+      return rows.map(row => describe(row, overweightLimit()))
     },
     history(id: string): CustomerDetail['history'] {
       type EventRow = Omit<CustomerDetail['history'][number], 'before' | 'after'> & { before: string | null; after: string }
@@ -128,7 +153,7 @@ export function customerStore(db: DatabaseSync) {
         .map(customer => ({
           id: customer.id, name: customer.name, source: 'customer', weightLb: customer.weightLb,
           blockType: customer.jumpType === 'tandem' ? 'tandem_passenger' : customer.jumpType,
-          overweight: customer.overweight, media: customer.media,
+          overweight: customer.overweight, media: customer.media, groupMark: customer.groupMark, scheduledAt: customer.scheduledAt,
         }))
       const customerIds = new Set(customers.map(customer => customer.id))
       const staff = staffTray.all() as unknown as Pick<TrayPerson, 'id' | 'name' | 'blockType'>[]

@@ -294,3 +294,9 @@ Load IDs are stable across reorders. Within one aircraft, Created, Delayed, and 
 The reorder audit records previous and current labels with their load IDs. The hub reconciles adjacency flags using the new sequence and refreshes the next-load readiness projection. An unchanged adjacency keeps its cleared flag and displays the current load numbers. Undo uses the same endpoint with the previous order and post-change versions. It can restore cleared adjacency flags retired by that reorder. Weather and boarding rules continue to apply to their respective transitions.
 
 The Manifest supports dragging the load handle, keyboard pickup and drop, and Move earlier or Move later in the load menu. The carousel scrolls near its edges during a drag. A planned-time inversion marks both affected non-canceled headers without changing either planned time. Open flags on a load that is already boarding are visible advisories. Displayed numbers change after acknowledgment, and Undo submits the previous order with current versions.
+
+### Group bookings and preference groups
+
+A DZM can book at least two people using the caller’s details. Guests inherit the caller’s schedule, jump type, package and payment defaults, and keep independent check-in records. A placeholder remains ineligible until named. Adding a guest produces a new numbered placeholder. Removing a guest cancels the guest’s booking. Group rescheduling and cancellation preserve the existing active-assignment guards. Dissolving keeps all member bookings and their history.
+
+Preference groups organize customers scheduled on the same Denver day. Each customer can join at most one preference group, independently of booking membership. Preferences never create a warning or prevent a customer from flying on a different load. A preference group needs at least two non-canceled members to display a group marker.

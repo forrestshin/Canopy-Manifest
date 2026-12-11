@@ -8,6 +8,7 @@ import { customerMediaLetter, mediaLabels } from '../../../shared/src/media.js'
 import { requireVersion } from '../db/changes.js'
 import type { createChangeWriter } from '../db/changes.js'
 import { flagStore } from '../db/flags.js'
+import { blankPartyName, groupStore } from '../db/groups.js'
 import { customerStore, customerSummary } from '../db/customers.js'
 import { assessCheckIn } from '../domain/check-in.js'
 
@@ -34,6 +35,7 @@ function object(properties: object, required = Object.keys(properties)) {
 
 export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>) {
   const store = customerStore(db)
+  const groups = groupStore(db)
   const flags = flagStore(db)
   const params = object({ id })
 
@@ -57,8 +59,8 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     if (phoneDigits < 7 || phoneDigits > 15) {
       throw new CustomerRequestError(400, 'INVALID_PHONE', 'Enter a phone number with 7 to 15 digits.')
     }
-    if (!store.hasPackage(input.packageId)) {
-      throw new CustomerRequestError(400, 'INVALID_PACKAGE', 'Choose a package from the price list.')
+    if (!store.hasPackage(input.packageId, input.jumpType) && !(current?.packageId === input.packageId && current.jumpType === input.jumpType)) {
+      throw new CustomerRequestError(400, 'INVALID_PACKAGE', 'Choose a package for this jump type.')
     }
     // Keep the original instant when an existing repeated-hour booking keeps its wall time.
     if (current && denverLocal(current.scheduledAt) === input.scheduledLocal) return current.scheduledAt
@@ -86,9 +88,10 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
       jump: { enum: jumpTypes },
       media: { enum: ['none', ...Object.keys(mediaLabels)] },
       paid: { enum: paymentStatuses },
+      group: id,
     }, []) },
   }, request => {
-    const { name, date, status, jump, media, paid } = request.query
+    const { name, date, status, jump, media, paid, group } = request.query
     const offsets = { yesterday: -1, today: 0, tomorrow: 1 }
     const offset = offsets[date as keyof typeof offsets]
     const today = denverDay(new Date())
@@ -107,6 +110,8 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
       return (!status || matches[status]) && (!jump || customer.jumpType === jump)
         && (!media || customerMediaLetter(customer.jumpType, customer.media) === (media === 'none' ? 'N' : media))
         && (!paid || customer.paymentStatus === paid)
+        && (!group || (group === 'in' ? Boolean(customer.preferenceGroupId)
+          : group === 'not-in' ? !customer.preferenceGroupId : customer.preferenceGroupId === group))
     }) }
   })
 
@@ -122,14 +127,23 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     return { date, customers: store.list('', denverDayRange(date)!) }
   })
 
-  app.post<{ Body: BookingInput & { bookingType: BookingType } }>('/api/customers', {
-    schema: { body: object({ ...booking, bookingType: { enum: bookingTypes } }) },
+  app.post<{ Body: BookingInput & { bookingType: BookingType; groupSize?: number; groupName?: string } }>('/api/customers', {
+    schema: { body: object({ ...booking, bookingType: { enum: bookingTypes },
+      groupSize: { type: 'integer', minimum: 2, maximum: 100 }, groupName: { type: 'string', maxLength: 100 },
+    }, [...Object.keys(booking), 'bookingType']) },
   }, (request, reply) => {
     const customerId = randomUUID()
     const customer = commit(request.session!.staffId, now => {
       const scheduledAt = validateBooking(request.body)
       store.insert(customerId, request.body, request.body.bookingType, scheduledAt, now)
-      return audit('created', null, find(customerId))
+      const caller = find(customerId)
+      if (!request.body.groupSize) return audit('created', null, caller)
+      const group = groups.create(caller, request.body.groupSize, request.body.groupName?.trim() || blankPartyName(caller.name), now)
+      const guests = group.members.filter(member => member.id !== customerId)
+      return { ...audit('created', null, find(customerId)), related: [
+        { action: 'group_booking_created', topic: 'customers' as const, entityId: group.id, before: null, after: { size: group.members.length } },
+        ...guests.map(guest => audit('created', null, guest)),
+      ] }
     })
     return reply.code(201).header('Location', `/api/customers/${customer.id}`).send(customer)
   })
@@ -144,11 +158,24 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
       rejectAssigned()
     }
     if (request.body.packageId !== current.packageId) validatePackageChange(current, request.body.packageId)
-    store.updateBooking(current.id, request.body, scheduledAt, now)
+    if (current.preferenceGroupId && denverDay(scheduledAt) !== denverDay(current.scheduledAt)) {
+      groups.setPreference(current, null, now)
+    }
+    if (current.isPlaceholder) {
+      store.updateBooking(current.id, { ...request.body, name: current.name.split(' · ')[0], phone: current.phone }, scheduledAt, now)
+    } else {
+      store.updateBooking(current.id, request.body, scheduledAt, now)
+      if (current.usesGroupContact && request.body.phone.trim() !== current.phone) {
+        db.prepare('UPDATE customers SET uses_group_contact=0 WHERE id=?').run(current.id)
+      }
+    }
     return audit(rescheduled ? 'rescheduled' : 'booking_updated', current, find(current.id))
   }))
 
   function validatePackageChange(current: Customer, packageId: string) {
+    if (!store.hasPackage(packageId, current.jumpType)) {
+      throw new CustomerRequestError(400, 'INVALID_PACKAGE', 'Choose a package for this jump type.')
+    }
     const target = db.prepare('SELECT flyer FROM packages WHERE id = ?').get(packageId)
     if (!target) throw new CustomerRequestError(400, 'INVALID_PACKAGE', 'Choose a package from the price list.')
     const includesFlyer = Boolean(target.flyer)
@@ -187,7 +214,7 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     const { arrived, weightLb, waiverSigned, paymentStatus } = request.body
     const arrivalStatus = arrived ? 'arrived' : 'expected'
     const weighedAt = weightLb === null ? null : weightLb === current.weightLb ? current.weighedAt : now
-    const check = { arrivalStatus, weightLb, weighedAt, waiverSigned, paymentStatus } as const
+    const check = { isPlaceholder: current.isPlaceholder, arrivalStatus, weightLb, weighedAt, waiverSigned, paymentStatus } as const
     if (current.hasActiveAssignment && !assessCheckIn(check, current.overweightLimitLb).eligible) rejectAssigned()
     store.updateChecklist(current.id, check, now)
     return { ...audit('check_in_updated', current, find(current.id)),
@@ -200,6 +227,7 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
     const current = editable(request.params.id, request.body.version)
     if (current.hasActiveAssignment) rejectAssigned()
     store.cancel(current.id, now)
+    if (current.preferenceGroupId) groups.retireEmpty(current.preferenceGroupId, now)
     return audit('canceled', current, find(current.id))
   }))
 }

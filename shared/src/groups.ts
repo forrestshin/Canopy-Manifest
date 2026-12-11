@@ -1,0 +1,35 @@
+import type { Customer, PaymentStatus } from './customers.js'
+
+export const groupSize = { min: 2, max: 100, default: 20 } as const
+export type Revision = { id: string; version: number }
+export interface GroupMark {
+  id: string
+  name: string
+  shortLabel: string
+  colorKey: number
+}
+export interface PreferenceGroup extends GroupMark {
+  bookingId: string | null
+  day: string
+  version: number
+  members: Customer[]
+}
+export interface GroupBooking {
+  id: string
+  name: string
+  callerId: string
+  status: 'active' | 'canceled' | 'dissolved'
+  version: number
+  members: Customer[]
+}
+export type GroupBookingChange =
+  | { action: 'add'; preference?: Revision }
+  | { action: 'remove'; member: Revision }
+  | { action: 'reschedule'; scheduledLocal: string; members: Revision[] }
+  | { action: 'cancel' | 'dissolve'; members: Revision[] }
+  | { action: 'defaults'; members: Revision[]; paymentStatus?: PaymentStatus; packageId?: string }
+export type PreferenceChange =
+  | { action: 'rename'; name: string }
+  | { action: 'move'; member: Revision; from?: Revision }
+  | { action: 'leave'; member: Revision }
+  | { action: 'merge'; source: Revision; members: Revision[] }

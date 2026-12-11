@@ -18,6 +18,7 @@ import { ResourceMessage } from './Operations.js'
 
 const bookingLabels = { reservation: 'Phone reservation', walk_in: 'Walk-in' } as const
 const historyLabels: Record<CustomerAction, string> = {
+  guest_named: 'Guest name recorded', group_membership_updated: 'Group membership updated',
   media_package_updated: 'Media package changed',
   created: 'Booking created', booking_updated: 'Booking edited', rescheduled: 'Booking rescheduled',
   check_in_updated: 'Check-in updated', canceled: 'Booking canceled',
