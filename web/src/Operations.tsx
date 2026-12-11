@@ -151,6 +151,13 @@ export function Today({ live, now, activeHold }: { live: LiveData; now: string; 
       <TodayReadiness live={live} now={now} activeHold={activeHold} />
       {(error || !data) && <ResourceMessage error={error} retry={retry} connected={live.connected} />}
       {data && <div className="today-grid">
+        {!!data.groups?.length && <Card variant="outlined" className="panel today-section">
+          <div className="section-heading"><h2><IconLabel icon="groups">Groups today</IconLabel></h2></div>
+          <ul className="today-arrivals">{data.groups.map(group => <li key={group.id}>
+            <a className="text-link" href={`#customers/${group.detailId}`}><GroupChip mark={group} /></a>
+            <span className="state-detail">{group.readyIds.length} of {group.total} ready · {group.unnamed} unnamed</span>
+          </li>)}</ul>
+        </Card>}
         <TodaySection icon="schedule" title="Expected arrivals" customers={customers.filter(c => c.arrivalStatus === 'expected')} empty="No more arrivals expected today." />
         <TodaySection icon="warning" title="Needs check-in" customers={customers.filter(c => c.arrivalStatus === 'arrived' && !c.eligible)} empty="Everyone who has arrived is checked in." />
           <TodaySection icon="inventory_2" title="Waiting for a load" customers={customers.filter(c => c.eligible && !c.hasActiveAssignment)} empty="Nobody is waiting for a load." />

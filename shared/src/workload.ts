@@ -103,6 +103,7 @@ export interface AdminSettings {
   durationMinutes: number
   operatingDayStart: string
   minimumSamples: number
+  groupSizeLimit: number
 }
 
 export interface AdminView {

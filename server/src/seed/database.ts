@@ -82,7 +82,7 @@ export async function seedDemoFile(path: string, mode: DemoMode, production = pr
     const db = openDatabase(path)
     try {
       migrate(db)
-      await seed(db, mode)
+      await seed(db, mode, new Date(), { includeGroups: true })
     } finally { db.close() }
   })
 }
@@ -104,7 +104,7 @@ export async function resetDemoFile(
       const db = openDatabase(replacement)
       try {
         migrate(db)
-        await seed(db, mode)
+        await seed(db, mode, new Date(), { includeGroups: true })
       } finally { db.close() }
       settleSidecars(replacement)
       await withDatabaseLock(path, () => {

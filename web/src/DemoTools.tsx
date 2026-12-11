@@ -52,6 +52,16 @@ export function DemoTools({ live }: { live: LiveData }) {
         <FormRowActions><Button type="submit" disabled={disabled}>Add demo arrivals</Button></FormRowActions>
       </FormRow>
     </form>
+    <form onSubmit={event => {
+      event.preventDefault()
+      const count = Number(new FormData(event.currentTarget).get('size'))
+      void write<{ count: number }>('/groups', 'POST', { count }, result => setMessage(`Added a demo group of ${result.count}.`))
+    }}>
+      <FormRow>
+        <TextField label="Demo group size" name="size" type="number" min={2} max={8} defaultValue={5} required disabled={disabled} />
+        <FormRowActions><Button type="submit" disabled={disabled}>Add demo group</Button></FormRowActions>
+      </FormRow>
+    </form>
     <FormRow>
       <TextField label="Interval (minutes)" type="number" min={2} max={10} value={Number.isFinite(minutes) ? minutes : ''}
         onChange={event => setIntervalDraft(event.currentTarget.valueAsNumber)} disabled={disabled} />

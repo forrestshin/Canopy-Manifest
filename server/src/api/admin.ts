@@ -1,3 +1,4 @@
+import { groupSize } from '../../../shared/src/groups.js'
 import { mediaAttributes } from '../../../shared/src/media.js'
 import type { MediaAttributes } from '../../../shared/src/media.js'
 import { maximumPriceCents } from '../../../shared/src/money.js'
@@ -55,11 +56,12 @@ export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: Re
     staff: workload.roster(), restrictions: workload.restrictions(),
   } satisfies AdminView))
 
-  app.patch<{ Body: AdminSettings }>('/api/admin/settings', { schema: { body: objectSchema({
+  app.patch<{ Body: Omit<AdminSettings, 'groupSizeLimit'> & Partial<Pick<AdminSettings, 'groupSizeLimit'>> }>('/api/admin/settings', { schema: { body: objectSchema({
     version: revision, overweightLimitLb: integer(40, 500), minimumSamples: integer(1, 100),
     durationMinutes: integer(durationBounds.min, durationBounds.max),
+    groupSizeLimit: integer(groupSize.min, groupSize.max),
     operatingDayStart: { type: 'string', pattern: '^(?:[01]\\d|2[0-3]):[0-5]\\d$' },
-  }) } }, request => commit(request.session!.staffId, now => {
+  }, ['version', 'overweightLimitLb', 'minimumSamples', 'durationMinutes', 'operatingDayStart']) } }, request => commit(request.session!.staffId, now => {
     const before = settings()
     const values = request.body
     requireVersion(before, values.version)
@@ -68,8 +70,8 @@ export function registerAdmin(app: FastifyInstance, db: DatabaseSync, commit: Re
     }
     db.prepare(`
       UPDATE settings SET overweight_limit_lb = ?, load_duration_minutes = ?, operating_day_start = ?,
-        turnaround_min_samples = ?, version = version + 1, updated_at = ? WHERE id = 'default'
-    `).run(values.overweightLimitLb, values.durationMinutes, values.operatingDayStart, values.minimumSamples, now)
+        turnaround_min_samples = ?, group_size_limit = ?, version = version + 1, updated_at = ? WHERE id = 'default'
+    `).run(values.overweightLimitLb, values.durationMinutes, values.operatingDayStart, values.minimumSamples, values.groupSizeLimit ?? before.groupSizeLimit, now)
     const result = settings()
     return { action: 'settings_updated', topic: 'settings', entityId: 'default', before: { ...before }, after: { ...result },
       related: flags.reconcile(now), result }

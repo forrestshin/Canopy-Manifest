@@ -196,3 +196,7 @@ To be decided.
 ### Demo arrivals
 
 On a marked demo hub running in development, open **Admin → Demo tools** to add 1–20 unassigned fictional arrivals for the current Denver day. The optional automatic timer adds one arrival every 2–10 minutes while the hub runs. The timer starts off by default. Set `CANOPY_DEMO_AUTO_ARRIVALS` to start it on boot, or use the switch for the current process. Stop the hub before running `npm run demo:reset`. Reset backs up the generated arrivals, starts a new dataset, and the next hub process uses its startup configuration. Production and unmarked databases reject demo-tool requests. The hub audits batches and timer changes with a demo-tools marker and no customer details.
+
+### Try group booking and placement
+
+Open **Customers → New booking**, turn on **Group booking**, and enter the caller and size. Use **Add details** to name each guest. Check members in individually. In the tray, choose **Place group** or drag the group header onto an open load. Review the pairings and seat count, then confirm. The snackbar offers **Undo** while the load version still matches. **Today** summarizes group readiness, and **Admin** sets the size limit. Both demo profiles include fictional groups. **Admin → Demo tools** can add another group.

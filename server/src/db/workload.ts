@@ -7,7 +7,7 @@ import { schedulingConflict } from '../domain/manifest.js'
 
 const settingsSql = `
   SELECT version, overweight_limit_lb AS overweightLimitLb, load_duration_minutes AS durationMinutes,
-    operating_day_start AS operatingDayStart, turnaround_min_samples AS minimumSamples
+    operating_day_start AS operatingDayStart, turnaround_min_samples AS minimumSamples, group_size_limit AS groupSizeLimit
   FROM settings WHERE id = 'default'
 `
 const staffSql = `

@@ -1,4 +1,4 @@
-import type { GroupMark } from './groups.js'
+import type { GroupCluster, GroupMark } from './groups.js'
 import type { MediaAttributes, MediaLetter } from './media.js'
 
 export const jumpTypes = ['tandem', 'fun_jumper', 'aff'] as const
@@ -114,6 +114,7 @@ export interface CustomerDetail {
 }
 
 export interface TodayView {
+  groups?: GroupCluster[]
   date: string
   customers: Customer[]
 }

@@ -133,7 +133,8 @@ export function registerCustomers(app: FastifyInstance, db: DatabaseSync, commit
   })
   app.get('/api/today', () => {
     const date = denverDay(new Date())
-    return { date, customers: store.list('', denverDayRange(date)!) }
+    return { date, customers: store.list('', denverDayRange(date)!),
+      groups: groups.onDay(date).flatMap(group => { const summary = groups.summary(group); return summary ? [summary] : [] }) }
   })
 
   app.post<{ Body: BookingInput & { bookingType: BookingType; groupSize?: number; groupName?: string } }>('/api/customers', {

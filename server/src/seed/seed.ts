@@ -1,3 +1,4 @@
+import { seedGroups } from './groups.js'
 import type { DatabaseSync } from 'node:sqlite'
 import { hashPassword } from '../api/auth.js'
 import { writeTransaction } from '../db/connection.js'
@@ -7,7 +8,7 @@ import { seedReadiness } from './readiness.js'
 import { seedManifest } from './manifest.js'
 import type { DemoMode } from './database.js'
 
-export async function seed(db: DatabaseSync, mode: DemoMode | 'bookings' = 'history', clock = new Date()) {
+export async function seed(db: DatabaseSync, mode: DemoMode | 'bookings' = 'history', clock = new Date(), { includeGroups = false } = {}) {
   const passwordHash = await hashPassword(demoCredentials.password)
   writeTransaction(db, () => {
     const insertStaff = db.prepare(`
@@ -64,6 +65,7 @@ export async function seed(db: DatabaseSync, mode: DemoMode | 'bookings' = 'hist
       const now = clock.toISOString()
       for (const id of ['demo-load-1', 'demo-load-2']) insert.run(id, now, now)
     }
+    if (includeGroups) seedGroups(db, clock)
     if (mode !== 'bookings') {
       db.prepare("INSERT INTO demo_dataset (id, mode) VALUES ('demo', ?) ON CONFLICT(id) DO NOTHING").run(mode)
     }

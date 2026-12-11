@@ -1,3 +1,4 @@
+import { groupSize } from '../../shared/src/groups.js'
 import { DemoTools } from './DemoTools.js'
 import { TurnaroundAdmin } from './Turnaround.js'
 import { Appearance } from './Appearance.js'
@@ -58,7 +59,7 @@ function Numeric({ label, name, value, min, max }: {
 function Settings({ settings, controls }: { settings: AdminSettings; controls: AdminControls }) {
   return <Editor controls={controls} label="Operating settings" submit="Save settings" save={fields => controls.write(`${admin}/settings`, {
     version: settings.version, overweightLimitLb: number(fields, 'overweight'),
-    durationMinutes: number(fields, 'duration'), operatingDayStart: clock(fields, 'start'), minimumSamples: number(fields, 'samples'),
+    durationMinutes: number(fields, 'duration'), operatingDayStart: clock(fields, 'start'), minimumSamples: number(fields, 'samples'), groupSizeLimit: number(fields, 'groupSize'),
   })}>
     <FormRow>
       <Numeric label="Overweight limit (lb)" name="overweight" min={40} max={500} value={settings.overweightLimitLb} />
@@ -66,6 +67,7 @@ function Settings({ settings, controls }: { settings: AdminSettings; controls: A
       <FormField label="Operating day start (Denver)">
         <Input name="start" type="time" defaultValue={settings.operatingDayStart} required />
       </FormField>
+      <Numeric label="Group size limit" name="groupSize" min={groupSize.min} max={groupSize.max} value={settings.groupSizeLimit} />
       <Numeric label="Turnaround minimum samples" name="samples" min={1} max={100} value={settings.minimumSamples} />
     </FormRow>
   </Editor>

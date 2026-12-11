@@ -1,3 +1,6 @@
+import { groupStore, blankPartyName } from '../db/groups.js'
+import { customerStore } from '../db/customers.js'
+import { nameDemoGuest } from '../seed/groups.js'
 import { randomInt, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { FastifyInstance } from 'fastify'
@@ -18,18 +21,21 @@ export function seededRandom(seed: number) {
 
 export function registerDemoTools(app: FastifyInstance, db: DatabaseSync, commit: ReturnType<typeof createChangeWriter>,
   production: boolean, random = seededRandom(randomInt(2 ** 32)), startupMinutes = 0) {
+  const groups = groupStore(db)
+  const customers = customerStore(db)
   const allowed = () => !production && Boolean(db.prepare("SELECT 1 FROM demo_dataset WHERE id='demo'").get())
   const ensureDemo = () => { if (!allowed()) throw new ManifestError(404, 'DEMO_TOOLS_DISABLED', 'Demo tools are unavailable on this hub.') }
   const interval = { min: 2, max: 10 }
   const draw = (size: number) => Math.floor(random() * size)
   let timer: ReturnType<typeof setInterval> | undefined
   let minutes = 5
+  let ticks = 0
   const status = () => ({ enabled: timer !== undefined, minutes })
   function stop() {
     clearInterval(timer)
     timer = undefined
   }
-  function add(actor: string, count: number, automatic: boolean) {
+  function add(actor: string, count: number, automatic: boolean, asGroup = false) {
     return commit(actor, now => {
       const names = new Set(db.prepare('SELECT name FROM customers').all().map(row => String(row.name).trim().toLowerCase()))
       const pool = firstNames.flatMap(first => lastNames.map(last => first + ' ' + last))
@@ -41,6 +47,20 @@ export function registerDemoTools(app: FastifyInstance, db: DatabaseSync, commit
           arrival_status,waiver_signed,payment_status,created_at,updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
+      if (asGroup) {
+        groups.validateSize(count)
+        const id = randomUUID()
+        const name = pool.splice(draw(pool.length), 1)[0]
+        const remaining = Math.max(1, count - 2)
+        insert.run(id, name, '303-555-0188', 'tandem', 'reservation', now, 'demo-tandem', 165, now, 'arrived', 1, 'paid', now, now)
+        const party = groups.create(customers.get(id)!, count, blankPartyName(name), now)
+        for (const guest of party.members.filter(member => member.isPlaceholder).slice(0, remaining)) {
+          nameDemoGuest(db, guest.id, { name: pool.splice(draw(pool.length), 1)[0],
+            packageId: ['demo-tandem', 'demo-photos', 'demo-ultimate'][draw(3)], weight: 135 + draw(80) }, now)
+        }
+        return { action: 'demo_group_added', topic: 'customers' as const, entityId: party.id, before: null,
+          after: { demoTools: true, count, automatic }, result: { count } }
+      }
       const threshold = Number(db.prepare("SELECT overweight_limit_lb AS lb FROM settings WHERE id='default'").get()?.lb ?? 220)
       for (let index = 0; index < count; index++) {
         const name = pool.splice(draw(pool.length), 1)[0]
@@ -73,7 +93,11 @@ export function registerDemoTools(app: FastifyInstance, db: DatabaseSync, commit
       timer = setInterval(() => {
         try {
           if (!allowed() || !db.prepare("SELECT 1 FROM accounts WHERE role='dzm' AND enabled=1 AND staff_id=?").get(actor)) stop()
-          else add(actor, 1, true)
+          else {
+            ticks++
+            const asGroup = ticks % 5 === 0
+            add(actor, asGroup ? Math.min(groups.limit(), 2 + draw(7)) : 1, true, asGroup)
+          }
         } catch {
           stop()
           app.log.warn('Demo auto-arrivals stopped after an unsuccessful insert.')
@@ -87,6 +111,9 @@ export function registerDemoTools(app: FastifyInstance, db: DatabaseSync, commit
   app.post<{ Body: { count: number } }>('/api/admin/demo-tools/arrivals', {
     schema: { body: objectSchema({ count: integer(1, 20) }) },
   }, request => { ensureDemo(); return add(request.session!.staffId, request.body.count, false) })
+  app.post<{ Body: { count: number } }>('/api/admin/demo-tools/groups', {
+    schema: { body: objectSchema({ count: integer(2, 8) }) },
+  }, request => { ensureDemo(); return add(request.session!.staffId, request.body.count, false, true) })
   app.patch<{ Body: { enabled: boolean; minutes: number } }>('/api/admin/demo-tools/auto', {
     schema: { body: objectSchema({ enabled: { type: 'boolean' }, minutes: integer(interval.min, interval.max) }) },
   }, request => {
