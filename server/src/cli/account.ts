@@ -33,7 +33,7 @@ export async function setDzmPassword(db: DatabaseSync, password: string, firstRu
         INSERT INTO staff(id,name) VALUES ('local-dzm','Drop Zone Manager');
         INSERT INTO staff_roles(id,staff_id,role) VALUES ('local-dzm-role','local-dzm','dzm');
         INSERT INTO packages(id,name,price_cents,jump_type) VALUES
-          ('base-tandem','Tandem Jump',0,'tandem'),('base-sport','Sport Jump',0,'fun_jumper'),('base-aff','AFF Student Jump',0,'aff');
+          ('base-tandem','Tandem Jump',0,'tandem'),('base-sport','Fun Jump',0,'fun_jumper'),('base-aff','AFF Student Jump',0,'aff');
         INSERT INTO aircraft(id,name,seat_capacity) VALUES ('local-aircraft','Aircraft',18);
         INSERT INTO settings(id) VALUES ('default') ON CONFLICT(id) DO NOTHING;
       `)

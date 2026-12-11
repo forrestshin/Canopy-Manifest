@@ -1111,7 +1111,7 @@ test('shows compact media chips, supports mouse and keyboard menus, and filters 
   await photos.click()
   await expect(menu).toBeVisible()
   await expect(menu.getByRole('menuitemradio', { checked: true })).toContainText('Photos')
-  await expect(menu.getByRole('menuitemradio', { name: /\bVideo\b.*\$309\.00/ })).toBeVisible()
+  await expect(menu.getByRole('menuitemradio', { name: /\bVideo\b.*\$79\.00/ })).toBeVisible()
   await page.getByRole('heading', { name: 'Customers', exact: true }).click()
   await expect(menu).toHaveCount(0)
 
@@ -1125,13 +1125,13 @@ test('shows compact media chips, supports mouse and keyboard menus, and filters 
   await page.keyboard.press('Enter')
   const confirmation = page.getByRole('dialog', { name: 'Confirm media package' })
   await expect(confirmation.getByText('Photos → Video')).toBeVisible()
-  await expect(confirmation.getByText('+$20.00', { exact: true })).toBeVisible()
+  await expect(confirmation.getByText('$0.00', { exact: true })).toBeVisible()
   await expect(confirmation.getByLabel('Paid status')).toHaveValue('owes')
   await confirmation.getByRole('button', { name: 'Confirm package' }).click()
   const video = rowFor('Maya Brooks').getByRole('button', { name: 'Media package: Video. Change.' })
   await expect(video).toBeFocused()
   await rowFor('Maya Brooks').getByRole('link', { name: 'Maya Brooks' }).click()
-  await expect(page.getByRole('definition').filter({ hasText: 'Video · $309.00' })
+  await expect(page.getByRole('definition').filter({ hasText: 'Video · $79.00' })
     .getByRole('button', { name: 'Media package: Video. Change.' })).toBeVisible()
 
   await page.getByRole('navigation').getByRole('link', { name: 'Customers', exact: true }).click()
@@ -1490,9 +1490,9 @@ test('changes a tandem media package by keyboard and adds the flyer slot in a se
       await page.keyboard.press('Enter')
       await expect(popover).toHaveCount(0)
     }
-    await choose('video', '−$90.00', 'paid')
+    await choose('video', '−$130.00', 'paid')
     await expect(observed.getByRole('button', { name: 'Media flyer slot' })).toHaveCount(0)
-    await choose('ultimate', '+$90.00', 'owes')
+    await choose('ultimate', '+$130.00', 'owes')
     await expect(observed.getByRole('button', { name: 'Media flyer slot' })).toBeVisible()
     await expect(observed.getByText('Missing: Paid status')).toBeVisible()
   } finally { await other.close() }

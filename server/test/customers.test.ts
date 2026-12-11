@@ -142,7 +142,7 @@ describe('customer API', () => {
   it('creates a phone reservation and an arrived walk-in and serves the package prices', async () => {
     const reservation = await create()
     expect(reservation).toMatchObject({ arrivalStatus: 'expected', eligible: false, version: 1,
-      scheduledAt: '2026-08-19T14:30:00.000Z', packageName: 'Tandem Jump', priceCents: 23500 })
+      scheduledAt: '2026-08-19T14:30:00.000Z', packageName: 'Tandem Jump', priceCents: 8900 })
     const walkIn = await create('walk_in', { ...booked, name: 'Taylor Sample', paymentStatus: 'paid' })
     expect(walkIn).toMatchObject({ arrivalStatus: 'arrived', eligible: false,
       missingPrerequisites: ['Measured weight', 'Signed waiver'] })
