@@ -60,13 +60,13 @@ export function UnassignedTray({ live, manifest, placeGroup }: {
     return (<li key={person.id} data-motion-block={person.id} data-dragging={manifest?.dragging && manifest.picked?.id === person.id} className={`person-block block-${person.blockType}${person.overweight ? ' block-flagged' : ''}${manifest?.pending === person.id ? ' block-pending' : ''}`}
                   draggable={manifest?.enabled ?? false} onDragStart={manifest ? event => manifest.start(event, fromTray(person)) : undefined}
                   onDragEnd={manifest?.end}>
-                  {person.groupMark && <GroupChip mark={person.groupMark} short />}
-                  <span className="tray-identity"><span className="block-title">{person.name}</span> <MediaBadge type={person.blockType} media={person.media} /></span>
-                  <span className="block-type"><Icon name={blockIcons[person.blockType]} /> {blockLabels[person.blockType]}{person.weightLb !== null && ` · ${person.weightLb} lb`}</span>
+                  <span className="tray-identity">{person.groupMark && <GroupChip mark={person.groupMark} short />}<span className="block-title" title={person.name}>{person.name}</span> <MediaBadge type={person.blockType} media={person.media} /></span>
+                  <span className="block-type"><Icon name={blockIcons[person.blockType]} /> {blockLabels[person.blockType]}</span>
                   <span className="block-state">
                     {manifest?.pending === person.id ? <><Progress circular label="Saving assignment" /> Saving assignment</>
                       : <><Icon name={person.overweight ? 'warning' : 'check'} />
-                        {person.overweight ? 'Ready · Overweight' : person.source === 'customer' ? 'Ready' : 'Available'}</>}
+                        {person.overweight ? 'Ready · Overweight' : person.source === 'customer' ? 'Ready' : 'Available'}
+                        {person.weightLb !== null && ` · ${person.weightLb} lb`}</>}
                   </span>
                   {manifest && <Button type="button" icon="drag_indicator" className="subtle tray-pick" disabled={!manifest.enabled}
                     aria-pressed={manifest.picked?.id === person.id} aria-label={`Pick ${person.name}`}
@@ -106,12 +106,12 @@ export function UnassignedTray({ live, manifest, placeGroup }: {
                         liftDragImage(event.currentTarget, event.nativeEvent)
                       }}>
                       <GroupChip mark={entry.cluster} />
-                      <span>{entry.cluster.readyIds.length} of {entry.cluster.total} ready</span>
                       {placeGroup && <Button type="button" variant="tonal"
                         className="place-group-button" disabled={!live.connected || manifest?.enabled === false || !entry.cluster.readyIds.length}
                         onClick={() => placeGroup(entry.cluster.id)}>Place group</Button>}
-                      {entry.cluster.notReady > 0 && <a className="text-link tray-cluster-details"
-                        href={`#customers/${entry.cluster.detailId}`}>{entry.cluster.notReady} not ready</a>}
+                      <span className="tray-cluster-status"><span>{entry.cluster.readyIds.length} of {entry.cluster.total} ready</span>
+                        {entry.cluster.notReady > 0 && <> · <a className="text-link tray-cluster-details"
+                          href={`#customers/${entry.cluster.detailId}`}>{entry.cluster.notReady} not ready</a></>}</span>
                     </header>
                     {entry.cluster.readyIds.length > 0 && <ul className="tray-cluster-people" aria-label={`Ready members of ${entry.cluster.name}`} tabIndex={0}>
                       {people.filter(person => entry.cluster.readyIds.includes(person.id)).map(card)}

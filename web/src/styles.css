@@ -1017,21 +1017,26 @@ time, .count, .seat-count, input:is([type='number'], [type='date'], [type='datet
 .group-chip .group-dot { border: 1px solid transparent; }
 .group-tab { justify-self: start; grid-column: 1; min-inline-size: 0; border: 1px solid var(--group-color, var(--outline)); border-start-start-radius: 0; font-size: var(--type-body-sm-size); font-weight: var(--type-label-weight); }
 
-.tray-cluster { flex: none; max-inline-size: min(38rem, 68vw); min-inline-size: min(23rem, 68vw);
+.tray-cluster { flex: none; max-inline-size: min(60rem, 80vw); min-inline-size: 0;
   background: var(--surface-container-low); border: 1px solid var(--outline-variant); border-radius: var(--shape-md); }
-.tray-cluster > section { max-inline-size: 100%; }
-.tray-cluster-header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
-  gap: var(--space-half) var(--space-1); padding: var(--space-1); }
-.tray-cluster-header .group-chip { justify-self: start; }
-.tray-cluster-details { grid-column: 1 / -1; }
-.tray-cluster-people { display: flex; max-inline-size: 100%; overflow-x: auto; gap: var(--space-1);
-  list-style: none; margin: 0; padding: var(--space-half) var(--space-1) var(--space-1); }
-.tray-cluster-people .person-block { flex: 0 0 min(15rem, 50vw); }
-.tray-list .person-block:has(.group-tab) .tray-pick { grid-row: 1 / span 4; }
+.tray-cluster > section { display: flex; align-items: center; block-size: 100%; max-inline-size: 100%; }
+.tray-cluster-header { flex: none; display: grid; grid-template-columns: minmax(0, auto) auto; align-items: center;
+  gap: var(--space-4px) var(--space-8px); max-inline-size: 19rem; padding: var(--space-4px) var(--space-4px) var(--space-4px) var(--space-8px); }
+.tray-cluster-header .group-chip { justify-self: start; min-inline-size: 0; max-inline-size: 100%; }
+.tray-cluster-header .group-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray-cluster-status { grid-column: 1 / -1; font-size: var(--type-body-sm-size); white-space: nowrap; }
+.tray-cluster-people { display: flex; min-inline-size: 0; max-inline-size: 100%; overflow-x: auto; gap: var(--space-4px);
+  list-style: none; margin: 0; padding: var(--space-4px); }
+.tray-cluster-people .person-block { flex: 0 0 16.5rem; }
+.tray-list .tray-identity { display: flex; align-items: center; min-inline-size: 0; white-space: nowrap; }
+.tray-list .tray-identity .block-title { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.tray-list .tray-identity > :not(.block-title) { flex: none; }
+.tray-list :is(.block-type, .block-state) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tray-identity .group-tab { margin-inline-end: var(--space-4px); vertical-align: baseline; }
 
 .tray-cluster-header[draggable="true"] { cursor: grab; }
 .tray-cluster-header[draggable="true"]:active { cursor: grabbing; }
-.place-group-button { grid-column: 3; grid-row: 1; justify-self: end; }
+.place-group-button { grid-column: 2; grid-row: 1; justify-self: end; }
 .load-column[data-group-target] { outline: var(--focus-width) dashed var(--primary); outline-offset: calc(-1 * var(--focus-offset)); }
 .ui-dialog.group-placement { inline-size: min(40rem, calc(100% - var(--space-4))); }
 .group-plan-rows { list-style: none; padding: 0; display: grid; gap: var(--space-1); }

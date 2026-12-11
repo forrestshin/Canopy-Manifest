@@ -254,8 +254,8 @@ test('creates, checks in, reschedules, and cancels a phone reservation', async (
   await expect(page.getByText('Missing: Arrival, Measured weight, Signed waiver, Paid status')).toBeVisible()
   await saveChecklist(page, '231')
   const block = tray.getByRole('listitem').filter({ hasText: name })
-  await expect(block).toContainText('Tandem passenger · 231 lb')
-  await expect(block).toContainText('Ready · Overweight')
+  await expect(block).toContainText('Tandem passenger')
+  await expect(block).toContainText('Ready · Overweight · 231 lb')
   await expect(block).toHaveClass(/block-flagged/)
   await expect(page.getByText('Ready for assignment', { exact: true })).toBeVisible()
 
